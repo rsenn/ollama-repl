@@ -1,0 +1,21 @@
+/* runCommand runs through shish when installed (sh otherwise) */
+import { exitCode, runCommand } from '../lib/run-command.js';
+
+let fails = 0;
+const eq = (n, got, want) => JSON.stringify(got) === JSON.stringify(want) || (console.log(`FAIL ${n}: ${JSON.stringify(got)} != ${JSON.stringify(want)}`), fails++);
+
+let r = await runCommand('echo $((1+2)) | tr 1-9 a-i; exit 4');
+eq('pipe and exit', [r.output, r.status], ['c\n', 4]);
+r = await runCommand('cat <<EOF\nx $(echo y)\nEOF');
+eq('heredoc', r.output, 'x y\n');
+r = await runCommand('cd /tmp && pwd');
+eq('cd', r.output, '/tmp\n');
+eq('exit 0', (await runCommand('true')).status, 0);
+eq('exit 127', (await runCommand('nonexistent-cmd-xyz 2>/dev/null')).status, 127);
+eq('timeout kill', (await runCommand('sleep 5', { timeoutMs: 200 })).status, 137);
+eq('exitCode', [exitCode(0), exitCode(1024), exitCode(9)], [0, 4, 137]);
+r = await runCommand('echo $0');
+console.log('shell:', r.output.trim());
+
+if(fails) throw new Error(`${fails} failed`);
+console.log('ok');

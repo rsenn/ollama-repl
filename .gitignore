@@ -1,0 +1,5 @@
+build/
+gmon.out
+*.sublime-workspace
+# session transcripts saved by hand: may hold keys and prompts
+20*-*.txt
