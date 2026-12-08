@@ -95,3 +95,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 00:10 - roman
 
 > Task: Web UI Network Pane (Live Socket Telemetry): net_state over the control socket, forwarded by web/server.js, drawn in web/app.js with rates; then: stack the Reasoning/Tools/Execution panes vertically.
+
+## 2026-12-09 00:30 - roman
+
+> Task: Fix Stale System Prompt on /cd: rebuild or clear the project context for the new root, warn when stale, and run the /brief logic after a successful /cd when a README.md exists.

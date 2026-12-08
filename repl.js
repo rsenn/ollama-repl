@@ -1669,6 +1669,12 @@ const systemNotes = root => (isQuickJsProject(root) ? QJS_NOTES : '') + (editsHa
 /** Replace [INSERT_ROOT_HERE] placeholder with actual root in SYSTEM_PROMPT */
 const formatSystemPrompt = root => SYSTEM_PROMPT.replace('[INSERT_ROOT_HERE]', root);
 
+/**
+ * Whether a system message is still the built-in prompt (root filled in), not one set by /system.
+ * SYSTEM_PROMPT holds the placeholder, so only the text before it can be compared.
+ */
+const isDefaultSystem = m => m?.role === 'system' && m.content.startsWith(SYSTEM_PROMPT.split('[INSERT_ROOT_HERE]')[0]);
+
 /** the memory's key of a model: the provider keeps a gateway's name apart from an Ollama one */
 const delegateKey = (opts, id) => `${opts.label ?? opts.provider}:${id}`;
 
@@ -4845,11 +4851,16 @@ async function main() {
       control?.update({ root: opts.root });
 
       /* the system prompt's QuickJS notes and the project scan describe the old root */
-      if(messages[0]?.role === 'system' && messages[0].content.startsWith(SYSTEM_PROMPT)) messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root);
+      if(isDefaultSystem(messages[0])) messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root);
+      else if(messages[0]?.role === 'system' && prevRoot && messages[0].content.includes(prevRoot)) console.log(note('System prompt context is now stale (it names the old root). Run /system default or /system <text> to set the new context.', 'warn'));
+
+      /* the scan (layout, README, CMakeLists) of the new root replaces the old one, or is added to a resumed session that has none */
       const scan = messages.findIndex(m => m.role === 'user' && m.content.startsWith('(automatic project scan'));
-      if(scan >= 0) {
+      if(scan >= 0 || (!opts.failsafe && opts.label !== 'bridge')) {
         const projectContext = await gatherProjectContext(opts.root);
-        messages[scan].content = `(automatic project scan at session start)\n\n${projectContext}`;
+        const content = `(automatic project scan at session start)\n\n${projectContext}`;
+        if(scan >= 0) messages[scan].content = content;
+        else messages.splice(messages[0]?.role === 'system' ? 1 : 0, 0, { role: 'user', content }, { role: 'assistant', content: "Got it - I have the project's layout and README/CMakeLists.txt contents above." });
         log.toolResults(projectContext);
       }
 
@@ -5516,7 +5527,7 @@ async function main() {
       const key = id => (id.includes(':') && /^(openai|freellm|ollama|bridge|gemini):/.test(id) ? id : delegateKey(opts, id));
       const plain = id => id.replace(/^[a-z]+:/, '');
       const refreshPrompt = () => {
-        if(messages[0]?.role === 'system' && messages[0].content.startsWith(SYSTEM_PROMPT)) messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root);
+        if(isDefaultSystem(messages[0])) messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root);
       };
 
       if(verb === 'on' || verb === 'off') {

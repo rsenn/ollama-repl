@@ -1,5 +1,12 @@
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+	* repl.js (isDefaultSystem, /cd, /delegate): /cd left the system
+	prompt naming the old root: the check for the built-in prompt compared
+	with SYSTEM_PROMPT, which still holds [INSERT_ROOT_HERE], so it never
+	matched.  It compares the text before the placeholder now.  A prompt
+	set by /system that names the old root gets a stale warning, and the
+	project scan of the new root is added to a session that has none.
+
 	* lib/project/resources.js (netState), lib/agent/control-socket.js
 	(hasClients), repl.js (startControl), web/server.js (onSessionLine),
 	web/app.js (updateNet), web/console.html, web/style.css,
