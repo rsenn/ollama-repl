@@ -135,3 +135,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 02:10 - roman
 
 > fix TUI output bleeding into the prompt line (warning: file not found: ... drawing over the >> prompt row): route warnings, errors and status updates through the scrollable client region, clip client-area lines, re-anchor the cursor to the prompt row, add a regression test, reinstall and verify in tmux.
+
+## 2026-12-09 03:00 - roman
+
+> 47% Claude quota left: make agnes* and nemotron-3-ultra* complete bounded tasks cleanly and stop after each micro-task with minimal tool rounds and token spillage: micro-task completion and loop guard, anti-spillage tool guard (bound large outputs, dedupe repeated read/grep/list), action-first prompting and nudges, optional per-model family defaults; tests, install.

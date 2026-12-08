@@ -1,5 +1,18 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent/model-profiles.js (profileFor, toolLimits), tests/test-model-profiles.js,
+	lib/agent/loop-control.js (isFailure, createStopGate, stalled),
+	lib/agent/tool-requests.js (clipMiddle, TIMEOUT_HINT, executeTool,
+	readFile), lib/run-command.js, repl.js (runToolLoop, systemNotes,
+	isDefaultSystem), doc/ARCHITECTURE.md: tighter defaults for the agnes and
+	nemotron-3-ultra families (also when a gateway route names them): a smaller
+	whole-file read limit, a command output cut to head and tail, the stop
+	gate at two failures, stale rounds at three, one nudge, and a work-style
+	note in the prompt (do the task, check once, stop, yield_control).  The
+	stop gate also counts a command killed by the time limit and a shell that
+	could not run it (exit 126/127); a timeout tells the model not to rerun it
+	unchanged.  run_command keeps the tail of a long output, not only the head.
+
 	* lib/tui/tui.js (constructor, start, close), tests/test-tui-stderr.js,
 	doc/ARCHITECTURE.md: console.warn and console.error write to std.err,
 	which was the terminal itself: a warning (warning: file not found:

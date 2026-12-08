@@ -1781,3 +1781,17 @@ The right pane of the web console is a set of tabs, one per detail view of the T
 `console.warn` and `console.error` write to `std.err`, `console.log` to `std.out`. The TUI redirects both `puts` into the
 transcript (`Tui.start`); anything that writes to fd 2 by another route (a child process sharing the terminal, `os.write(2,
 ...)`) still lands on the prompt row. Test: `tests/test-tui-stderr.js`.
+
+### Model profiles and token guards (decided 2026-12-09)
+
+From the triage of the session cache: the costly turns were repeated timeouts (48), a failing command run again (47),
+repeated identical calls (36), interrupts after long read-only loops, and tool results of 30-60 KB.
+
+- Already in place: repeated identical calls return the cached result until a write clears it; stale rounds withdraw the
+  tools; nudges are capped; old tool results are elided when the window fills.
+- New, for every model: the stop gate counts timeouts and exit 126/127 as failures of the tool; a timed-out command's
+  result says not to rerun it unchanged; `run_command` keeps head (a third) and tail (two thirds) of a long output.
+- New, per family (`lib/agent/model-profiles.js`, `agnes*`, `nemotron-3-ultra*`, matched on the model or, under the
+  gateway, `routedVia` of the last request): `readBytes`, `cmdBytes`, `stopGate`, `maxStale`, `maxNudges`, and a
+  work-style note appended to the system prompt. A user-set `--max-stale` wins over a profile.
+- Limit: the note is added when the session's model name matches; under `auto` only the limits follow the routed model.

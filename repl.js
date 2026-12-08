@@ -89,6 +89,7 @@ import { diagnose } from './lib/agent/diagnose.js';
 import { modelHeadroom, platformShares } from './lib/gateway/headroom.js';
 import { editRejection, isCommentOnly, repeatsChange } from './lib/agent/edit-check.js';
 import { changedKeys, inspectPayload } from './lib/agent/inspect.js';
+import { PROFILE_NOTES, profileFor, toolLimits } from './lib/agent/model-profiles.js';
 import { createCoverage, createProgress, createStopGate, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from './lib/agent/loop-control.js';
 import { deepBudget } from './lib/gateway/probe-context.js';
 import { proxyLatency } from './lib/session/usage-baseline.js';
@@ -1729,7 +1730,7 @@ let statsRef = null; /* main()'s stats, for the helpers outside it */
 let lastDelegate = null; /* { id, kind } of the newest delegated run, for /delegate good|bad */
 let delegateCache = { at: 0, ids: [] };
 
-const systemNotes = root => (isQuickJsProject(root) ? QJS_NOTES : '') + (editsHarness(root) ? SELF_NOTES() : '') + (delegateNotesOn && delegates.enabled ? DELEGATE_NOTES : '');
+const systemNotes = (root, model) => (isQuickJsProject(root) ? QJS_NOTES : '') + (editsHarness(root) ? SELF_NOTES() : '') + (delegateNotesOn && delegates.enabled ? DELEGATE_NOTES : '') + (profileFor(model)?.notes ?? '');
 
 /** Replace [INSERT_ROOT_HERE] placeholder with actual root in SYSTEM_PROMPT */
 const formatSystemPrompt = root => SYSTEM_PROMPT.replace('[INSERT_ROOT_HERE]', root);
@@ -1738,7 +1739,7 @@ const formatSystemPrompt = root => SYSTEM_PROMPT.replace('[INSERT_ROOT_HERE]', r
  * Whether a system message is exactly the built-in prompt for `root`, untouched by /system.
  * Only the built-in notes may follow it: a /system +text addition must survive.
  */
-const isDefaultSystem = (m, root = opts.root) => m?.role === 'system' && m.content.startsWith(formatSystemPrompt(root)) && ![QJS_NOTES, SELF_NOTES(), DELEGATE_NOTES].reduce((rest, n) => rest.replace(n, ''), m.content.slice(formatSystemPrompt(root).length)).trim();
+const isDefaultSystem = (m, root = opts.root) => m?.role === 'system' && m.content.startsWith(formatSystemPrompt(root)) && ![QJS_NOTES, SELF_NOTES(), DELEGATE_NOTES, ...PROFILE_NOTES].reduce((rest, n) => rest.replace(n, ''), m.content.slice(formatSystemPrompt(root).length)).trim();
 
 /** the memory's key of a model: the provider keeps a gateway's name apart from an Ollama one */
 const delegateKey = (opts, id) => `${opts.label ?? opts.provider}:${id}`;
@@ -1970,7 +1971,7 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
   }
 
   // Build isolated messages for sub-agent
-  const systemPrompt = parentMessages[0]?.role === 'system' ? parentMessages[0].content : SYSTEM_PROMPT + systemNotes(opts.root);
+  const systemPrompt = parentMessages[0]?.role === 'system' ? parentMessages[0].content : SYSTEM_PROMPT + systemNotes(opts.root, opts.model);
   
   const subMessages = [
     { role: 'system', content: systemPrompt },
@@ -2058,6 +2059,8 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
   let repeatRounds = 0;
   const writesAtStart = writeCount; // this loop's own changes, not an earlier item's
   const progress = createProgress({ limit: opts.maxStale ?? DEFAULT_MAX_STALE });
+  /* the family of the model that answers (a gateway route names it in routedVia) can tighten the limits, see lib/agent/model-profiles.js */
+  const profileNow = () => profileFor(statsRef?.last()?.routedVia ?? client.model ?? opts.model);
   let stopNoted = false;
   const coverage = createCoverage();
   /* circuit breaker: the same tool failing 3 times in a row ends the turn (lib/agent/loop-control.js) */
@@ -2074,7 +2077,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
     checkStop();
     /* a takeover candidate is being assessed (considerTakeover): the running model pauses at this step */
     await takeoverHook?.hold(messages);
-    const stalled = progress.stalled();
+    const stalled = progress.stalled(opts.maxStale ?? profileNow()?.maxStale ?? DEFAULT_MAX_STALE);
     const final = round >= opts.maxRounds - 1 || repeatRounds >= MAX_REPEAT_ROUNDS || stalled;
     const stopText = stopLine({ round, maxRounds: opts.maxRounds, repeatRounds, maxRepeat: MAX_REPEAT_ROUNDS, staleRounds: progress.staleRounds, stalled });
     if(stopText && !stopNoted) {
@@ -2115,7 +2118,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
          printing the "updated" file) without touching anything - qwen2.5-coder
          does this. Send it back to work, up to MAX_NUDGES times. */
       const last = messages.filter(m => m.role === 'user' && m.content !== NUDGE).at(-1);
-      if(shouldNudge({ request: last?.request ?? last?.content ?? '', reply: result.content, nudges, max: MAX_NUDGES, wrote: writeCount !== writesAtStart, final, mode: opts.mode })) {
+      if(shouldNudge({ request: last?.request ?? last?.content ?? '', reply: result.content, nudges, max: profileNow()?.maxNudges ?? MAX_NUDGES, wrote: writeCount !== writesAtStart, final, mode: opts.mode })) {
         nudges++;
         if(!opts.quiet) console.log(note(`nudge: ${NUDGE}`));
         messages.push({ role: 'user', content: NUDGE });
@@ -2123,7 +2126,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       }
 
       /* the nudges are used up and the model still answered in prose: say so instead of ending silently */
-      if(nudges >= MAX_NUDGES && shouldNudge({ request: last?.request ?? last?.content ?? '', reply: result.content, nudges: 0, max: MAX_NUDGES, wrote: writeCount !== writesAtStart, final, mode: opts.mode })) {
+      if(nudges >= (profileNow()?.maxNudges ?? MAX_NUDGES) && shouldNudge({ request: last?.request ?? last?.content ?? '', reply: result.content, nudges: 0, max: MAX_NUDGES, wrote: writeCount !== writesAtStart, final, mode: opts.mode })) {
         const text = `stopped: no change after ${nudges} nudges, the model answered in prose`;
         if(!opts.quiet) console.log(note(text));
         emit('loop', text, 'warn');
@@ -2162,7 +2165,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
         if(!opts.quiet) console.log(note(`repeated ${tc.name} call - ${cached ? 'returned cached result' : 'skipped'}`));
         log.toolResults(`${tc.name}(${JSON.stringify(tc.args)})\n${output}`);
         progress.result(output, { repeat: true });
-        gateTripped ??= gate.result(tc.name, output);
+        gateTripped ??= gate.result(tc.name, output, profileNow()?.stopGate);
         messages.push({ role: 'tool', name: tc.name, toolCallId: tc.id, content: output });
         continue;
       }
@@ -2234,7 +2237,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
         try {
           if(tc.name === 'for_each') usedForEach = true;
           if(tc.name === 'shell_execute_harness') shellRun = shellUi?.begin(String(tc.args?.script ?? ''), shellLeft) ?? 0;
-          output = await executeTool(tc.name, tc.args, opts.root, confirmRun, askUser, forEach, confirmAst);
+          output = await executeTool(tc.name, tc.args, opts.root, confirmRun, askUser, forEach, confirmAst, toolLimits(profileNow()));
           if(tc.name === 'shell_execute_harness' && shellRun) shellUi.finish(shellRun, output);
           // cache the result for duplicate detection
           toolCache.set(sig, { output, round });
@@ -2296,7 +2299,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       }
 
       progress.result(output, { write: WRITE_TOOLS.has(tc.name) && !/^(error|\(declined)/.test(output ?? ''), repeat: covered });
-      gateTripped ??= gate.result(tc.name, output);
+      gateTripped ??= gate.result(tc.name, output, profileNow()?.stopGate);
       messages.push({ role: 'tool', name: tc.name, toolCallId: tc.id, content: output });
     }
 
@@ -4944,7 +4947,7 @@ async function main() {
       control?.update({ root: opts.root });
 
       /* the system prompt's QuickJS notes and the project scan describe the old root */
-      if(isDefaultSystem(messages[0], prevRoot)) messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root);
+      if(isDefaultSystem(messages[0], prevRoot)) messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root, opts.model);
       else if(messages[0]?.role === 'system' && prevRoot.length > 1 && messages[0].content.includes(prevRoot)) console.log(note('System prompt context is now stale (it names the old root). Run /system default or /system <text> to set the new context.', 'warn'));
 
       /* the scan (layout, README, CMakeLists) of the new root replaces the old one, or is added to a resumed session that has none */
@@ -5620,7 +5623,7 @@ async function main() {
       const key = id => ((id = plainModel(id)).includes(':') && /^(openai|freellm|ollama|bridge|gemini):/.test(id) ? id : delegateKey(opts, id));
       const plain = id => id.replace(/^[a-z]+:/, '');
       const refreshPrompt = () => {
-        if(isDefaultSystem(messages[0])) messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root);
+        if(isDefaultSystem(messages[0])) messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root, opts.model);
       };
 
       if(verb === 'on' || verb === 'off') {
@@ -5838,7 +5841,7 @@ async function main() {
     if(prompt === '/system' || prompt.startsWith('/system ')) {
       const arg = prompt.slice('/system'.length).trim();
       const has = messages[0]?.role === 'system';
-      const defaultPrompt = formatSystemPrompt(opts.root) + systemNotes(opts.root);
+      const defaultPrompt = formatSystemPrompt(opts.root) + systemNotes(opts.root, opts.model);
 
       if(!arg) return void console.log(has ? messages[0].content : '(no system prompt)');
 
