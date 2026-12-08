@@ -1,5 +1,12 @@
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+	* runit/phalanxd/run.in, runit/phalanxd/log/run, CMakeLists.txt
+	(PHALANXD_*), TODO.md, doc/ARCHITECTURE.md: runit service phalanxd,
+	web/server.js on qjsm.  cmake --install puts the web files in
+	<prefix>/share/phalanx/web and the service directory in
+	PHALANXD_SERVICE_DIR (default /var/service); the run script gets the
+	full paths of the install.  New.
+
 	* lib/tui/quips.js (slotQuip), repl.js (plainSpinner, tuiSpinner,
 	setPhase, paneSoon), tests/test-slot-quip.js, doc/ARCHITECTURE.md:
 	spinner flicker with fast models.  The quip was picked from the phase

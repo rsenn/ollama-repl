@@ -12,8 +12,9 @@ Monitor view only (the raw view gets a one-line pointer).
 
 - DONE: `OLLAMA_REPL_*` env vars are `PHALANX_*`; `~/.cache/phalanx` and `~/.config/phalanx` moved to `phalanx`;
   sublime project files renamed. Sessions started before the install (`/usr/local/bin/phalanx`) still write the old dirs.
-- IN PROGRESS: `phalanxd` (web server: process name and runit service name). Open: rename `web/server.js` (or a `bin/phalanxd`
-  wrapper), `CMakeLists.txt` install rule, the runit `run` script under `cmake/` or `tools/`, `--help` text and README.
+- DONE (2026-12-08): the runit service `phalanxd` (`runit/phalanxd/`, runs `web/server.js` on qjsm; installed by
+  `cmake --install` into `PHALANXD_SERVICE_DIR`, default /var/service, so runsvdir starts it). Open: the process is
+  still `qjsm server.js` (no renamed file or wrapper), `--help` text and README do not mention the service.
 - Postponed: run `cmake --install build` and `/restart` the live sessions so `phalanx` replaces the old `phalanx` binary.
 
 ## Open from the hiccup investigation of the REPL (2026-11-25, stdin unresponsive)

@@ -111,3 +111,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 02:00 - roman
 
 > Task: Fix TUI Progress Spinner Flickering with fast models (agnes-2.5-flash): throttle the spinner redraw, keep its clock and quip independent of stream state, limit status redraws to about 10-15 fps.
+
+## 2026-12-09 02:30 - roman
+
+> make a runit service phalanxd which runs the server.js using qjsm; put that service into the source tree, but also install it during cmake install; substitute the CMAKE_INSTALL_PREFIX if files in runit service need a full path

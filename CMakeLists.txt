@@ -134,3 +134,21 @@ foreach(LIB_FILE ${LIB_FILES})
 endforeach()
 
 install(DIRECTORY "${LIB_BUILD_DIR}/" DESTINATION "${CMAKE_INSTALL_BINDIR}/lib" FILES_MATCHING PATTERN "*.js")
+
+# ---- phalanxd: the web console, a runit service ---------------------------------------------------------------
+
+# PHALANXD_SERVICE_DIR is where the service directory goes (runsvdir picks it up there and starts it); "" installs
+# the web files only.  The run script gets the full paths of this install: CMAKE_INSTALL_PREFIX is substituted.
+set(PHALANXD_SERVICE_DIR "/var/service" CACHE PATH "directory runsvdir watches; the phalanxd service goes in it, empty: no service")
+set(PHALANXD_USER "roman" CACHE STRING "user phalanxd runs as (its sessions' control sockets are his)")
+set(PHALANXD_HOST "127.0.0.1" CACHE STRING "address phalanxd listens on")
+set(PHALANXD_PORT "8080" CACHE STRING "port phalanxd listens on")
+
+install(DIRECTORY web/ DESTINATION "share/phalanx/web" FILES_MATCHING PATTERN "*.html" PATTERN "*.js" PATTERN "*.css")
+
+if(PHALANXD_SERVICE_DIR)
+  find_program(PHALANXD_QJSM qjsm HINTS "${CMAKE_INSTALL_PREFIX}/bin" REQUIRED)
+  configure_file(runit/phalanxd/run.in "${CMAKE_CURRENT_BINARY_DIR}/runit/phalanxd/run" @ONLY)
+  install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/runit/phalanxd/run" DESTINATION "${PHALANXD_SERVICE_DIR}/phalanxd")
+  install(PROGRAMS runit/phalanxd/log/run DESTINATION "${PHALANXD_SERVICE_DIR}/phalanxd/log")
+endif()

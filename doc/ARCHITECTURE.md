@@ -1726,3 +1726,13 @@ quip was picked from the phase of every frame, so the text jumped. Rules now:
   instead of showing two in a row;
 - the facts (phase text, rates) are rebuilt twice a second at most, and the rule is written only when its text changed;
 - `setPhase` redraws the status pane at most every 80 ms (leading edge at once, one trailing redraw).
+
+### phalanxd service (decided 2026-12-08)
+
+`phalanxd` is `web/server.js` run by qjsm under runit; it needs no Bun (qjsm has `Bun.serve`/`Bun.connect`).
+
+- Source: `runit/phalanxd/run.in` and `log/run` (svlogd). cmake fills `@CMAKE_INSTALL_PREFIX@`, the qjsm found, user,
+  host and port (`PHALANXD_USER|HOST|PORT`, defaults roman, 127.0.0.1, 8080) into `run` and installs it into
+  `PHALANXD_SERVICE_DIR` (default `/var/service`; empty: no service). The web files go to `<prefix>/share/phalanx/web`.
+- Installing into a watched directory starts the service by itself; a restart of the server is `sv restart phalanxd`.
+- The run script sets `XDG_RUNTIME_DIR=/run/user/<uid>`: runsv has none, and the sessions' control sockets are there.
