@@ -1689,3 +1689,16 @@ The harness can edit and restart itself (`/restart`, the `restart_harness` tool)
 - **handoff / compaction**: the summarised conversation given to a new model.
 - **sweep**: `/model explore PATTERN`, re-probing matching models.
 - **verbose-only line**: transcript line of kind 1, visible only with Ctrl-O.
+
+### Web network pane (decided 2026-12-08)
+
+The harness pushes its lws sockets to control-socket clients; the web console draws them.
+
+- repl.js: while a control client is connected, once a second `control.event({ type: 'net_state', data })`, with
+  `data = netState(ownSockets())` (lib/project/resources.js): `[{ id, protocol, state, local, peer, bytesSent,
+  bytesReceived, rtt, bufferedAmount }]`. Sent only when it differs from the last one; the read is synchronous (tcpInfo).
+- web/server.js forwards it unchanged as `{ type: 'net_state', data }`.
+- web/app.js keeps the last payload per session and works out the rates itself (bytes/s against the previous payload,
+  as `annotateRates` does in the TUI); the pane shows 10 rows at most. Chip: `SOCKS` when the peer port is 9050, else
+  `DIRECT`; a red `✗` for a state other than ESTAB.
+- Open: `#pane-network` sits in the right column of `web/console.html` (the 3-pane monitor grid is Reasoning/Tools/Execution).

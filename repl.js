@@ -124,7 +124,7 @@ import { modelStatusTable } from './lib/gateway/model-status.js';
 import { recordLatency } from './lib/gateway/latency.js';
 import { Tui } from './lib/tui/tui.js';
 import { exitAfterNewnym, exitIp, measure, newExit, proxied, proxySettings, setProxyEnabled, torHost } from './lib/gateway/proxy-probe.js';
-import { PORT_NAMES, ownSockets, pollDelay, processInfo } from './lib/project/resources.js';
+import { PORT_NAMES, netState, ownSockets, pollDelay, processInfo } from './lib/project/resources.js';
 import { MarkdownStream } from './lib/tui/markdown.js';
 import { isHarnessError } from './lib/agent/harness-error.js';
 import { done as doneQuip, quip } from './lib/tui/quips.js';
@@ -6372,6 +6372,25 @@ async function main() {
       control = null;
       return false;
     }
+
+    /* the web console's network pane: the sockets once a second while a client listens, only when changed */
+    let lastNet = '';
+    const mine = control;
+    const pushNet = () => {
+      if(control !== mine) return;
+      if(control.hasClients) {
+        try {
+          const data = netState(ownSockets());
+          const json = JSON.stringify(data);
+          if(json !== lastNet) {
+            lastNet = json;
+            control.event({ type: 'net_state', data });
+          }
+        } catch(e) {}
+      } else lastNet = '';
+      setTimeout(pushNet, 1000);
+    };
+    setTimeout(pushNet, 1000);
 
     tui?.drawStatus();
     console.log(controlNote(control.path, name));

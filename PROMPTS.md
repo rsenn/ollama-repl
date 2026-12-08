@@ -91,3 +91,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-08 23:58 - roman
 
 > Task: Harness Hardening Phase 3, second version. Tasks 1-4 as before with shorter messages ("Error: File [path] already exists. You MUST use edit_file or insert_above to modify existing files." and "Error: Do not run interactive commands."). New: 5 Stop Gate in repl.js (runToolLoop): 3 consecutive failures of the same tool abort the turn and inject "STOP GATE TRIGGERED: You have failed [tool] 3 times in a row. The turn has been halted to save tokens. Review the last error or ask the user for help."; 6 the prompt queue must not persist (remove `queue` from session.json in lib/session/session-store.js, clear it on startup, start idle, never auto-fire a queued prompt); 7 Ctrl-C/Esc: 1st aborts the running request/tool, 2nd within 2 s clears the whole queue, kills queue timers and halts the loops back to the idle prompt, Ctrl-C on an empty line (or a 3rd press) opens the exit dialog, never quits while a request runs (lib/tui/chat-repl.js, repl.js, lib/tui/tui.js); 8 tests in tests/test-edit-check.js (1, 2) and tests/test-loop-control.js (5, 7), run `qjsm tests/test-edit-check.js && qjsm tests/test-loop-control.js && ./smoke.sh`, update ChangeLog, commit.
+
+## 2026-12-09 00:10 - roman
+
+> Task: Web UI Network Pane (Live Socket Telemetry): net_state over the control socket, forwarded by web/server.js, drawn in web/app.js with rates; then: stack the Reasoning/Tools/Execution panes vertically.

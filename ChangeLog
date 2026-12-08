@@ -1,5 +1,16 @@
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/project/resources.js (netState), lib/agent/control-socket.js
+	(hasClients), repl.js (startControl), web/server.js (onSessionLine),
+	web/app.js (updateNet), web/console.html, web/style.css,
+	tests/test-net-state.js, doc/ARCHITECTURE.md: network pane in the web
+	console.  The harness sends a net_state event with the lws sockets
+	once a second while a client listens, only when changed; the page
+	works out the rates.  New netState and test.
+
+	* web/style.css (.workspace-grid): the Reasoning, Tools and Execution
+	panes stack vertically instead of side by side.
+
 	* lib/project/resources.js (ownSockets, toEntry, pollDelay), repl.js
 	(paneLines, split poll), lib/tui/net-pane.js, tests/test-own-sockets.js,
 	tests/test-poll-delay.js, README.md, doc/ARCHITECTURE.md: the socket

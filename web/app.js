@@ -552,6 +552,35 @@ function updateTelemetry(t) {
   }
 }
 
+/* ---- network pane: lws sockets pushed once a second, rates worked out here ---- */
+
+const NET_MAX = 10;
+const netPrev = new Map();   // "local>peer" -> { t, sent, received }
+
+const fmtBytes = n => n == null ? '-' : n < 1024 ? `${Math.round(n)}B` : n < 1048576 ? `${(n / 1024).toFixed(1)}KB` : `${(n / 1048576).toFixed(1)}MB`;
+
+function updateNet(socks) {
+  const now = Date.now();
+  const seen = new Set();
+  const rows = [];
+
+  for(const s of socks.slice(0, NET_MAX)) {
+    const key = `${s.local}>${s.peer}`;
+    const p = netPrev.get(key);
+    const up = p && now > p.t ? Math.max(0, (s.bytesSent - p.sent) * 1000 / (now - p.t)) : 0;
+    const down = p && now > p.t ? Math.max(0, (s.bytesReceived - p.received) * 1000 / (now - p.t)) : 0;
+    const socks5 = /:9050$/.test(s.peer);
+    const bad = s.state && s.state != 'ESTAB';
+
+    seen.add(key);
+    netPrev.set(key, { t: now, sent: s.bytesSent, received: s.bytesReceived });
+    rows.push(`<div class="sock"><span class="chip ${socks5 ? 'socks' : 'direct'}">${socks5 ? 'SOCKS' : 'DIRECT'}</span> ${esc(s.protocol ?? '')} ${bad ? '<span class="err">✗</span> ' : ''}${esc(s.state ?? '')}<br>${esc(s.local)} → ${esc(s.peer)}<br><span class="up">↑${fmtBytes(s.bytesSent)} ${fmtBytes(up)}/s</span> <span class="down">↓${fmtBytes(s.bytesReceived)} ${fmtBytes(down)}/s</span>${s.rtt != null ? ` rtt ${Number(s.rtt).toFixed(1)}ms` : ''}</div>`);
+  }
+
+  for(const k of netPrev.keys()) if(!seen.has(k)) netPrev.delete(k);
+  $('pane-network').querySelector('.content').innerHTML = rows.join('') + (socks.length > NET_MAX ? `<div class="muted">+${socks.length - NET_MAX} more</div>` : '') || 'no sockets';
+}
+
 function setView(v) {
   $('middle').dataset.view = v;
   for(const b of document.querySelectorAll('#viewtabs button[data-view]'))
@@ -589,6 +618,7 @@ function connect() {
       case 'history': history(v, m); break;
       case 'event': sessionEvent(v, m.data); break;
       case 'telemetry': if(isShown(v)) updateTelemetry(m.data); break;
+      case 'net_state': if(isShown(v)) updateNet(m.data); break;
     }
   };
 }
