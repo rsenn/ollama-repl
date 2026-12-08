@@ -13,7 +13,8 @@ Monitor view only (the raw view gets a one-line pointer).
 - DONE: `OLLAMA_REPL_*` env vars are `PHALANX_*`; `~/.cache/phalanx` and `~/.config/phalanx` moved to `phalanx`;
   sublime project files renamed. Sessions started before the install (`/usr/local/bin/phalanx`) still write the old dirs.
 - DONE (2026-12-08): the runit service `phalanxd` (`runit/phalanxd/`, runs `web/server.js` on qjsm; installed by
-  `cmake --install` into `PHALANXD_SERVICE_DIR`, default /var/service, so runsvdir starts it). Open: the process is
+  `cmake --install` into `PHALANXD_SERVICE_DIR`, default /var/service). Open: enable it once with
+  `sudo ln -s /var/service/phalanxd /etc/service/phalanxd` (the install cannot, /etc/service is root's); the process is
   still `qjsm server.js` (no renamed file or wrapper), `--help` text and README do not mention the service.
 - Postponed: run `cmake --install build` and `/restart` the live sessions so `phalanx` replaces the old `phalanx` binary.
 

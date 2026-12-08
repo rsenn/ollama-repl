@@ -1733,6 +1733,8 @@ quip was picked from the phase of every frame, so the text jumped. Rules now:
 
 - Source: `runit/phalanxd/run.in` and `log/run` (svlogd). cmake fills `@CMAKE_INSTALL_PREFIX@`, the qjsm found, user,
   host and port (`PHALANXD_USER|HOST|PORT`, defaults roman, 127.0.0.1, 8080) into `run` and installs it into
-  `PHALANXD_SERVICE_DIR` (default `/var/service`; empty: no service). The web files go to `<prefix>/share/phalanx/web`.
-- Installing into a watched directory starts the service by itself; a restart of the server is `sv restart phalanxd`.
+  `PHALANXD_SERVICE_DIR` (default `/var/service`; empty: no service; not yet enabled by the install). The web files go to `<prefix>/share/phalanx/web`.
+- Installing only puts the directory in `/var/service`; runsvdir watches `/etc/service` (-> /etc/runit/runsvdir/current),
+  where each service is a symlink, so enabling is `sudo ln -s /var/service/phalanxd /etc/service/phalanxd` (root).
+  A restart of the server is `sv restart phalanxd`.
 - The run script sets `XDG_RUNTIME_DIR=/run/user/<uid>`: runsv has none, and the sessions' control sockets are there.
