@@ -26,3 +26,9 @@
 - piped-prompt-syscallerror (lib/tui/chat-repl.js:#awaitPipedAnswer): a session started with stdin from a pipe prints "SyscallError {  }" right after a choose/ask prompt is shown (seen with /export sent through phalanx-ctl); the prompt still works. not checked whether it predates the 2026-12-08 broker change
 
     qjsm repl.js --listen --name t --provider ollama --model x < fifo   (then: phalanx-ctl -s t send /export)
+
+- relative-path-not-under-root (lib/agent/tool-requests.js:readFile): with --root DIR where DIR is not the process working directory, read_file of a relative path that exists under DIR answers "not found", because the file is stat-ed against the process cwd, not the root; found by a nemotron run in a scratch root.
+
+    mkdir /tmp/r && echo hi > /tmp/r/notes.txt && echo 'read notes.txt' | qjsm repl.js --root /tmp/r --model auto   (then: warning: file not found: notes.txt)
+
+- lws-context-destroyed-on-retry (lib/clients/openai-client.js, qjs-lws lib/lws/protocols.js:270): after a gateway request dropped (13 bytes received) and "asking once more", the retry fails with "LWSContext internal lws_context has been destroyed" at clientConnect and the piped run does not end; seen in a nemotron-3-ultra-550b run, 2026-12-09.

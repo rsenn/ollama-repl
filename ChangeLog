@@ -1,5 +1,14 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent/tool-requests.js (TOOLS), repl.js (BUILTIN_SYSTEM_PROMPT),
+	BUGS: the tool descriptions say what fails (read_file over the size
+	limit, write_file on an existing file, a command over 20 s, a long
+	output, bash-isms, a big directory) and what to use instead; the prompt
+	gets a failure-recovery rule (never repeat a failed call unchanged, one
+	list_directory for a missing path, slices for a big file, change the
+	approach after a timeout, stop after 3 failures in a row).  From the
+	session triage.  Two bugs found by the benchmark are in BUGS.
+
 	* lib/agent/model-profiles.js (profileFor, toolLimits), tests/test-model-profiles.js,
 	lib/agent/loop-control.js (isFailure, createStopGate, stalled),
 	lib/agent/tool-requests.js (clipMiddle, TIMEOUT_HINT, executeTool,

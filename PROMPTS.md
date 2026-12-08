@@ -139,3 +139,11 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 03:00 - roman
 
 > 47% Claude quota left: make agnes* and nemotron-3-ultra* complete bounded tasks cleanly and stop after each micro-task with minimal tool rounds and token spillage: micro-task completion and loop guard, anti-spillage tool guard (bound large outputs, dedupe repeated read/grep/list), action-first prompting and nudges, optional per-model family defaults; tests, install.
+
+## 2026-12-09 03:40 - roman
+
+> Root and pillage the session logs with zero mercy: rewrite /tmp/session-triage.js (agnes and nemotron-3-ultra grouping, flags for interrupts, nudges, errors, no-op edits, duplicate calls, >3 read-only rounds, outputs >4 KB; side-by-side clean vs failed table; grep -C 3 slices and a clean baseline per model; --target, --max-chars 14000); run a 3-task micro-task benchmark on agnes and nemotron-3-ultra with XDG_CACHE_HOME=/tmp/phalanx-raid and a scratch copy; run the triage on both caches and bring back the evidence, no harness edits.
+
+## 2026-12-09 04:30 - roman
+
+> Data-driven system prompt and tool schema refactoring: extract the failure modes from the triage, rewrite the tool descriptions in lib/agent/tool-requests.js as guardrails, add a Failure Recovery section to the base prompt, A/B the 3-task micro-benchmark on agnes-2.5-flash, run smoke.sh, update ChangeLog and commit.

@@ -438,6 +438,14 @@ How to work:
   neighbouring code, no reformatting, no renaming.
 - If an edit_file call returns an error, read the file again and retry
   with corrected text.
+- Failure recovery: never repeat a failed tool call unchanged. Read the
+  error and change the call. "not found": one list_directory (or grep -l)
+  of the parent directory gives the real path - do not guess a second
+  path. "too large" or a cut output: read_file with start/end, or
+  run_command with head, tail, sed -n, grep -n - never the whole file
+  again. A command that timed out or failed the same way twice: change
+  the approach (smaller scope, background job), do not rerun it. If the
+  same tool fails 3 times in a row, stop and tell the user what blocked you.
 - When finished, check with run_command (\`git diff\`, build, tests) if
   that is possible, then reply with a short summary of what you changed.
   Do not paste the whole file into your reply.
