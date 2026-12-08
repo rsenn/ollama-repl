@@ -1,5 +1,14 @@
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+	CMakeLists.txt, cmake/Functions.cmake: qjs-lws is found (QJS_LWS_ROOT,
+	../quickjs/qjs-lws, ../qjs-lws, third_party/qjs-lws) or, with
+	BUILD_QJS_LWS=AUTO|ON, cloned (one-time source step, GIT_TAG pinned,
+	CMP0097 NEW, only the libwebsockets submodule) and built as an
+	ExternalProject with toolchain_cache_args; BUILD_QUICKJS and
+	QUICKJS_ENGINE are passed on so qjs-lws finds or builds quickjs
+	through its own FindQuickJS/BuildQuickJS. Functions.cmake is the
+	cmake-scripting copy.
+
 	CMakeLists.txt, .gitignore, CLAUDE.md, TODO.md, README.md,
 	doc/PLAN.md: New repository (extracted from qjs-lws
 	examples/ollama-repl). Own CMakeLists.txt for the install (bin/,

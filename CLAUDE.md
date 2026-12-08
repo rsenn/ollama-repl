@@ -68,7 +68,7 @@ of "Uncommitted and open right now", mark the one in progress, and say what is p
   `script -qec "qjsm tests/test-NAME.js" /dev/null`. A change is not done until the tests that touch it pass; a new
   behaviour gets a test.
 - After a change under `lib/` or `repl.js` that a running session should get: run `cmake -S . -B build && cmake --install build`
-  here (`CMakeLists.txt`: installs `repl.js`, `ctl.js` and `lib/` with the qjs-lws import prefix stripped), then `/restart` the session. A
+  here (`CMakeLists.txt`: installs `repl.js`, `ctl.js` and `lib/` with the qjs-lws import prefix stripped; finds qjs-lws, else clones and builds it, `BUILD_QJS_LWS`), then `/restart` the session. A
   running session keeps the code it started with.
 - Keyboard table: a new or changed key goes in `lib/tui/keys-help.js` (`KEY_SECTIONS`); the README block is made from
   it (`UPDATE=1 qjsm tests/test-keys-help.js`). A new slash command also goes in `HELP_TEXT`, `HELP_SECTIONS` and the
