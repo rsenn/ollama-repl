@@ -1,3 +1,21 @@
+## Async ask prompts over the control socket (2026-12-08, DONE; installs pending)
+
+Approvals/ask dialogs (`choose`/`ask`/`confirm` in `lib/tui/chat-repl.js`) are mirrored to every socket client and
+can be answered from the TUI, the web page or `phalanx-ctl`. Design: `doc/ARCHITECTURE.md` section 17 "Async prompts".
+Built and tested end to end (TUI dialog, piped session, web client, `phalanx-ctl asks|reply`). Left: run
+`cmake -S . -B build && cmake --install build`, `/restart` the live sessions (the installed binary does not send
+`ask_open`) and restart `web/server.js`. Postponed: a client `note` is only shown in the transcript (not injected as a
+steer line); concurrent prompts need a queue of dialog views (`#dialog` is one slot); the web card is drawn in the
+Monitor view only (the raw view gets a one-line pointer).
+
+## Rename phalanx -> phalanx (2026-12-08)
+
+- DONE: `OLLAMA_REPL_*` env vars are `PHALANX_*`; `~/.cache/phalanx` and `~/.config/phalanx` moved to `phalanx`;
+  sublime project files renamed. Sessions started before the install (`/usr/local/bin/phalanx`) still write the old dirs.
+- IN PROGRESS: `phalanxd` (web server: process name and runit service name). Open: rename `web/server.js` (or a `bin/phalanxd`
+  wrapper), `CMakeLists.txt` install rule, the runit `run` script under `cmake/` or `tools/`, `--help` text and README.
+- Postponed: run `cmake --install build` and `/restart` the live sessions so `phalanx` replaces the old `phalanx` binary.
+
 ## Open from the hiccup investigation of the REPL (2026-11-25, stdin unresponsive)
 
 The two causes found are fixed (the blocking pipe read in `lib/run-command.js`; the slow `Array.sort` comparators in
@@ -5,7 +23,7 @@ The two causes found are fixed (the blocking pipe read in `lib/run-command.js`; 
 - `/split status|net` spawns `ss` only while the pane is open, every 3 s (1 s with a request in flight, never under 5 times the last
   poll's duration: `pollDelay`); dropping `ss` altogether needs byte counters on LWSSocket (qjs-lws TODO.md).
 - After the restart (A4): confirm that `/events lag` no longer names `limitsText` or `modelStatusTable`; (the comparators of `limitedText` and the ready-models list look the rating up once per model since 2026-11-26).
-- Waiting for the next hiccup: read `/events lag` or `~/.cache/ollama-repl/lag.jsonl` first (the perf data of 23:09:38 shows no long CPU
+- Waiting for the next hiccup: read `/events lag` or `~/.cache/phalanx/lag.jsonl` first (the perf data of 23:09:38 shows no long CPU
   burst: that stall was waiting, not running).
 - The 4.8 s stall is explained and fixed (2026-11-26): it is `/model skip` of a spent provider (listModels download, then the loop, then
   the load's 7 requests, as in the strace). The loop called `skipModels(name)` per model and each call filtered and sorted the whole
@@ -14,7 +32,7 @@ The two causes found are fixed (the blocking pipe read in `lib/run-command.js`; 
   (real lag.jsonl 00:37:59 to 00:38:12), and `writeQuota` rows of 300 to 980 ms (25 ms of work measured on the real files). `timed` rows
   now carry `where` (the callers); for the untimed ones record perf (`perf record -g -p PID`) while it happens.
 
-# ollama-repl TODO (status 2026-11-26)
+# phalanx TODO (status 2026-11-26)
 
 Every pending task of `doc/PLAN.md`, in the order to do them. The IDs are the plan's: the plan has the steps, files,
 checks and details of each, this list has the order and the reasons for it. Size: S under an hour, M a session, L several
@@ -32,7 +50,7 @@ change under `lib/` run `cmake -S . -B build` before `cmake --install build` (th
 
 ## Priority order (most leverage first, 2026-12-04)
 
-The metric: it helps ollama-repl get more useful work done, fail over better, or explore providers and models better. This is
+The metric: it helps phalanx get more useful work done, fail over better, or explore providers and models better. This is
 a judgement from the task descriptions, not a measurement. Work down this list; the IDs are those of the sections below and of
 `doc/PLAN.md`, which have the detail. Tiers 1 and 2 are what the next sessions take; re-rank when B1 has data.
 
@@ -96,7 +114,7 @@ Tier 6, agents and peers:
 42. J7, J3, J5 delegation hygiene, non-blocking `spawn_agent`, peer updates
 43. J6 a `load_skill` tool
 44. J4 Claude Code as a provider (research spike first)
-45. J1, J2 several conversations in one process; `ollama-repl-ctl -a NAME`
+45. J1, J2 several conversations in one process; `phalanx-ctl -a NAME`
 
 Tier 7, UI polish:
 46. Theme editor steps: look at the prompt flicker and the repaint in a real terminal, a hex value in the picker, named themes, colour literals into `palette.js`, drag on a slider, confirm no cached colours
@@ -111,18 +129,47 @@ Tier 8, lowest leverage:
 
 ## Uncommitted and open right now
 
-- **Extracted from qjs-lws (2026-12-08, DONE; open items)**: own repository `~/Sources/ollama-repl` (no remote yet: create the GitHub
+- **shish gaps (asked 2026-12-08; detection DONE, closing the gaps OPEN)**: the harness records what the model uses and shish
+  lacks (`lib/shish-gaps.js`, `~/.cache/phalanx/shish-gaps.jsonl`, `qjsm lib/shish-gaps.js` for the counts). Scan of the saved
+  session logs (2026-11-25..12-08), checked again against the installed shish on 2026-12-08: `grep -r` 127 times, FIXED in shish;
+  `grep -A` 5 and `grep --version` 4 and `sed -i` 1, STILL OPEN; `X: write error: Broken pipe` 15 times (ls/grep/echo before
+  `| head`), not reproduced now; `unexpected token (` and `//: Is a directory` from multi-line `node -e "..."` scripts (2026-11-25):
+  not yet checked whether real sh parses them (the recorder now stores `shParses`). Next: have the shish session implement the open
+  ones, then read the file after a few days of use; a backfill of the old logs into the file is not done.
+
+- **Web remote-control console (`web/console.html`, `app.js`, `style.css`, `server.js`; started 2026-12-08, IN PROGRESS)**: a Bun
+  server proxies browser WebSockets to the sessions' control sockets (`Bun.connect({ unix })`); the page shows the coloured
+  monitor (activity events), the raw output, the AST confirm modal and mobile tabs. Run `bun run web/server.js`. Open:
+  1. verbose toggle in the page = `/verbose on|off` sent to the session (same `setVerbose` as Ctrl-O); the page learns the state from the
+     reply `verbose: on|off`; Ctrl-O at the terminal sends no event, so the button can be stale until its next click. DONE
+     2026-12-08 (mock session tested; not yet clicked on a real session, that flips its TUI).
+  2. choose the displayed session: the server keeps one socket per session per browser, the page one buffer per session, a select
+     (also on mobile) and the left list switch the view. IN PROGRESS.
+  3. qjsm attach (DONE 2026-12-08): `Bun.connect` now exists under qjsm (qjs-lws `lib/connect.js`, commits 9e156eb 6e89fc7; qjs-modules
+     `lib/bun.js` lazy member, commit 3236d8cf; both installed and pushed). `qjsm web/server.js` attached to the live session
+     qjs-modules (history + hello event). Not done there: `Bun.listen` (so no demo session under qjsm), end/timeout handlers, tls.
+     Fixed here: `send` swallows the throw of a closed ws (qjsm throws where bun returns -1).
+  4. history on attach (DONE 2026-12-08): the server sends the last 200 messages of `~/.cache/phalanx/sessions/<name>/session.json`
+     (and the saved `verbose` of `state.json`) as `history` before the live events. Reasoning is not saved there, so past turns
+     show no reasoning box; older than 200 messages and sessions without `--name` (key = dir-hash) are not covered yet.
+  4b. demo session (2026-12-08): `server.js` starts a mock UNIX socket `/tmp/phalanx-demo.sock` (echo + a fake AST confirm every 5 s)
+     and lists it as session "demo"; `--no-demo` turns it off. Tested in Chrome: the modal appears, Yes sends `y\n`, the echo comes
+     back. Bun only (`Bun.listen`).
+  5. the real activity stream has only been checked with synthetic events; watch a live turn. The `web/index.html` page is the
+     older generated one (`tests/test-shell-ui.js`), untouched; do not write to it.
+
+- **Extracted from qjs-lws (2026-12-08, DONE; open items)**: own repository `~/Sources/phalanx` (no remote yet: create the GitHub
   repo, then push); the qjs-lws side is commit 2ee1ad8 there (not pushed). `CMakeLists.txt` finds or clones+builds qjs-lws
   (`BUILD_QJS_LWS`): checked: local find, the clone step, the nested qjs-lws configure; NOT run: the full compile of qjs-lws and
   libwebsockets from the clone, a cross build, a machine without quickjs. `CLAUDE.md` imports qjs-lws's CLAUDE.md (a
-  self-contained one is a decision for the user). The installed `/usr/local/bin/ollama-repl` is still the old one: `cmake -S . -B build
+  self-contained one is a decision for the user). The installed `/usr/local/bin/phalanx` is still the old one: `cmake -S . -B build
   && cmake --install build` here installs the new layout. The saved transcripts (`20*-*.txt`) are ignored, not deleted.
 - **shish.wasm in-process, portable qjsm + Bun (asked 2026-12-08, DONE 2026-12-08 incl. the web UI; option 1 approved by the user)**:
   Bun runs `~/Sources/shish/build/wasi/shish.wasm` in-process (`lib/wasm-bridge.js`), qjsm runs the native
   `build/harness-on/shish` as a subprocess (wasm3 and WAMR lack exception handling, which shish.wasm needs).
   `tests/test-shish-portable.js` passes on both. `shell_execute_harness` parses the strict contract and hands the payload to
   `confirm(info, payload)`, `confirmAst` emits it as a `shell` event. The installed `/usr/local/bin/shish` has `--ast-harness` since 2026-12-08, so the tool is offered by default.
-  3-pane UI: `--shell-ui PORT` (`lib/tui/shell-ui.js`), PoC `poc/index.html` (same page, `?demo` plays a run), checked in Chrome
+  3-pane UI: `--shell-ui PORT` (`lib/tui/shell-ui.js`), PoC `web/index.html` (same page, `?demo` plays a run), checked in Chrome
   (paused state, red blocked command, safe script); display only. Open: a live turn with a
   model calling the tool under `--shell-ui`; answering y/n from the page; the exact blocked range (heuristic: the `:` command);
   an in-process shish under qjsm later: bind Wasmtime as a third backend and have shish ship an exnref or no-EH build (`~/Sources/quickjs/qjs-modules/doc/wasm-runtime-evaluation.md`: the legacy-EH build fails on wasm3, WAMR and Wasmer 7.5.0); the in-memory VFS in the wasm bridge (only file builtins need it); a Bun run of `shell_execute_harness` (the harness runs on qjsm).
@@ -130,7 +177,7 @@ Tier 8, lowest leverage:
   harness: `lib/agent/shell-ast.js`, tools in `tool-requests.js`, red confirmation in `repl.js`, `tests/test-shell-ast.js`.
   shish (01 plan, its own session, uncommitted in `~/Sources/shish`, `-DBUILD_AST_HARNESS=ON`): the DoD checked 2026-12-08
   under `bwrap --ro-bind / /` (n: not run, exit 1; y: runs the transformed `echo hello; :`). Open: install a shish built with the
-  option (the installed one has no flag, so the tool is not offered; `OLLAMA_REPL_SHISH` for a build tree), a live turn
+  option (the installed one has no flag, so the tool is not offered; `PHALANX_SHISH` for a build tree), a live turn
   where a model calls `shell_execute_harness` and the panel shows, the visitor only blocks `rm -r /` and `/*` (nothing in `$(...)`/`eval`).
 - **Theme editor lag, steps and drag** (asked 2026-12-04, DONE 2026-12-04 incl. the mouse-mode re-send every second, the rest of this entry is the record, design in `doc/ARCHITECTURE.md` "Speed and steps"; the
   multi-select task below is paused on one open question, the key repeat in the picker came first): (1) cheap redraw per
@@ -215,7 +262,7 @@ Tier 8, lowest leverage:
 2. **A5** (U, S) look at a real automatic skip once (the hop line, colours, a piped run) and say whether the wording is right.
 3. **A2** (U, S) who takes the gateway proposals D4 to D8: the user changes freellmapi, a patch is prepared against
    `~/Sources/freellmapi`, or the harness keeps working around them. Needed before D4 to D8.
-4. **A4** (U, S) DONE 2026-12-04: the installed copy is current (`/usr/local/bin/ollama-repl`, `bin/lib/<group>/`), the traced session is gone. The running session `qjs-lws` (pid 2528038) still has older code: `/restart` it.
+4. **A4** (U, S) DONE 2026-12-04: the installed copy is current (`/usr/local/bin/phalanx`, `bin/lib/<group>/`), the traced session is gone. The running session `qjs-lws` (pid 2528038) still has older code: `/restart` it.
 
 ### 2. Bugs and enablers (small, they unblock later work)
 
@@ -246,7 +293,7 @@ Do the terminal pass first, then the gateway passes. Every failure becomes a `BU
 26. **C7** (H, M) Ollama and Gemini `onMeta` token counts and failed-request records, `OllamaClient` with `tools` and streaming
     `tool_calls`, `/brief` built by the local model.
 27. **C8** (H, L) agents: `spawn_agent` with `kind`, read-only switch, a worker waiting for approval, `restart_harness`, self-edit dialog,
-    `ask_user`, repeat guard, standby switch-over on a real 429/5xx, `ollama-repl-ctl monitor`.
+    `ask_user`, repeat guard, standby switch-over on a real 429/5xx, `phalanx-ctl monitor`.
 28. **C9** (H, M) `--provider bridge`: names and context meter, standby switch-over, strength, the "/min" label, the dropped-input report.
 
 ### 5. Measured failover work (against the health baseline)
@@ -321,8 +368,8 @@ Do the terminal pass first, then the gateway passes. Every failure becomes a `BU
 77. **J5** (H, M) peers: update a worker's mode on `/mode`, cancel a peer task, tell the primary the candidate models, an automatic check of delegate output, N waiting `qjsm` processes after N restarts.
 78. **J6** (H, M) a `load_skill` tool, skills in the system prompt, plugin skills and `allowed-tools`.
 79. **J1** (H, L, after H3 and J3) several conversations in one process (an `Agent` class, per-agent state, an agent list in the TUI).
-80. **J2** (H, M, after J1) `ollama-repl-ctl -a NAME` and a `multi` NDJSON mode.
-81. **J4** (H, L, research first) Claude Code as a provider through headless `claude -p` stream-json; verify `--resume` with stream-json and Agent SDK attach first. Proposed 2026-12-03, not agreed or started: a throwaway spike that spawns `claude -p --input-format stream-json --output-format stream-json`, two turns with `--resume`, prints the events; then choose between a pure-model provider (Claude's tools off, ollama-repl's tool format) and a front-end over Claude's own loop. Never read the subscription's OAuth token out of `~/.claude/`.
+80. **J2** (H, M, after J1) `phalanx-ctl -a NAME` and a `multi` NDJSON mode.
+81. **J4** (H, L, research first) Claude Code as a provider through headless `claude -p` stream-json; verify `--resume` with stream-json and Agent SDK attach first. Proposed 2026-12-03, not agreed or started: a throwaway spike that spawns `claude -p --input-format stream-json --output-format stream-json`, two turns with `--resume`, prints the events; then choose between a pure-model provider (Claude's tools off, phalanx's tool format) and a front-end over Claude's own loop. Never read the subscription's OAuth token out of `~/.claude/`.
 
 ### 13. Bridge (when chat-bridge work resumes)
 

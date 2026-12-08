@@ -19,13 +19,18 @@ const put = (p, text) => {
 const store = new SessionStore(path);
 check('nothing yet', store.load() === null && store.corrupt === null);
 
-check('save works', store.save([{ role: 'user', content: 'hi' }], 1, ['next']) === true);
+check('save works', store.save([{ role: 'user', content: 'hi' }], 1) === true);
 check('no tmp left', readdir(dir)[0].every(n => !n.endsWith('.tmp')));
 const raw = JSON.parse(loadFile(path));
 check('version and time', raw.version === 1 && /^\d{4}-\d\d-\d\dT/.test(raw.updatedAt));
 
 const got = store.load();
-check('round trip', got.messages.length === 1 && got.baseMessageCount === 1 && got.queue[0] === 'next');
+check('round trip', got.messages.length === 1 && got.baseMessageCount === 1);
+check('no queue in the file', !('queue' in raw) && !('queue' in got));
+
+/* a file of an older run that still has a queue: it is ignored */
+put(path, JSON.stringify({ messages: [{ role: 'user', content: 'hi' }], baseMessageCount: 1, queue: ['stale'] }));
+check('an old queue is dropped', !('queue' in store.load()));
 
 /* a file of the old form (no version) still loads */
 put(path, JSON.stringify({ messages: [{ role: 'user', content: 'old' }], baseMessageCount: 0 }));

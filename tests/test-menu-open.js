@@ -11,7 +11,7 @@ const check = (what, ok) => {
   if(!ok) throw new Error(`test-menu-open: ${what}`);
 };
 
-const path = `${process.env.TMPDIR ?? '/tmp'}/ollama-repl-test-menu-${Date.now()}.out`;
+const path = `${process.env.TMPDIR ?? '/tmp'}/phalanx-test-menu-${Date.now()}.out`;
 const repl = new ChatREPL('m', () => {}, '/tmp', () => false, `${path}.hist`);
 const tui = new Tui({ status: () => 'status', out: open(path, 'w'), mouse: false });
 tui.start();

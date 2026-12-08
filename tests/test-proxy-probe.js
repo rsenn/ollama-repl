@@ -44,7 +44,7 @@ setenv('TORHOST', '');
 
 /* the control cookie of a local Tor */
 {
-  const dir = `/tmp/ollama-repl-test-cookie-${Date.now()}`;
+  const dir = `/tmp/phalanx-test-cookie-${Date.now()}`;
   const hex = '1a2b3c4d5e6f7011'.repeat(4); /* bytes below 0x80: writeConfigFile writes text */
   const bytes = hex.match(/../g).map(h => String.fromCharCode(parseInt(h, 16))).join('');
   writeConfigFile(`${dir}/cookie`, bytes);

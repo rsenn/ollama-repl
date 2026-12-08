@@ -1,9 +1,9 @@
 # Model health, exploration and switchover: what the data says and what was done (2026-11-25)
 
 Status: the fixes below are built and tested (Phases 1 to 3, 4.1, 4.3); the numbers are the
-state before them. What is left is in the last section. Data: the live session `qjs-modules` read through `ollama-repl-ctl` (`/gateway
+state before them. What is left is in the last section. Data: the live session `qjs-modules` read through `phalanx-ctl` (`/gateway
 status|usage|limited|keys|quota|providers|models`, `/events`, `/proxy`,
-`/standby`), and the files under `~/.cache/ollama-repl/` of that day:
+`/standby`), and the files under `~/.cache/phalanx/` of that day:
 `usage.jsonl` (4206 requests, 07:22 to 21:42), `exploration.json` (276 models),
 `ratings.json` (69), `cooldowns.json`, `quota.jsonl`. Numbers below are from
 that one day and one gateway (freellmapi at localhost:3001, 699 models, 83 keys).

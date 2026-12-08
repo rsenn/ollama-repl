@@ -20,10 +20,10 @@
  * `--provider gemini`, GEMINI_API_KEY must be exported instead, and for
  * `--provider openai`, OPENAI_API_KEY):
  *   qjsm repl.js [--provider ollama|gemini|openai|bridge] [--model NAME|list] [--host localhost] [--port 11434] [--root .]
- * Or, once installed (see CMakeLists.txt - installs to bin/ollama-repl,
+ * Or, once installed (see CMakeLists.txt - installs to bin/phalanx,
  * lib/clients/ollama-client.js's cross-tree imports rewritten to the installed
  * `lws/*.js` module path):
- *   ollama-repl [--model ...] [...]
+ *   phalanx [--model ...] [...]
  *
  * `--failsafe` drops all of the above scaffolding: no system prompt, no
  * project scan, no file-ref attachment, no tool-calling loop, no
@@ -34,7 +34,7 @@
  * Three separate logs, not one - each answers a different question:
  *   - `session.log` in the session's cache dir (lib/session/session-log.js) - the conversation transcript
  *     (prompts/replies/tool calls/files written), always on.
- *   - `DATE-TIME-NAME-PROVIDER.log` in ~/.cache/ollama-repl/logs/ (lib/logger.js's `RequestLogger`, one
+ *   - `DATE-TIME-NAME-PROVIDER.log` in ~/.cache/phalanx/logs/ (lib/logger.js's `RequestLogger`, one
  *     per client) - the raw request/response JSON each provider actually
  *     sent/received, turned on by `-x`/`--debug` here or by setting the
  *     `DEBUG` env var to any non-empty value (not a numeric "level" -
@@ -88,7 +88,7 @@ import { shouldAskAgain, withContinuation } from './lib/failover/continuation.js
 import { diagnose } from './lib/agent/diagnose.js';
 import { modelHeadroom, platformShares } from './lib/gateway/headroom.js';
 import { editRejection, isCommentOnly, repeatsChange } from './lib/agent/edit-check.js';
-import { createCoverage, createProgress, shouldNudge, shouldRetryItem, stopLine, wantsChange } from './lib/agent/loop-control.js';
+import { createCoverage, createProgress, createStopGate, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from './lib/agent/loop-control.js';
 import { deepBudget } from './lib/gateway/probe-context.js';
 import { proxyLatency } from './lib/session/usage-baseline.js';
 import { costText, Exploration, isTransientProbe, probeBrief, probeCells } from './lib/gateway/exploration.js';
@@ -206,8 +206,8 @@ const USAGE = [
   '@Failover (when a chat model hits its limit)',
   ['--no-failover', 'stay on the chosen model instead of switching to another.'],
 ['--local-model NAME', 'local Ollama model the last-resort failover uses when the endpoint refuses (bad key), is out of quota or down (default qwen3:4b-instruct if installed, else the first installed).'],
-  ['--self-edit', 'let the model change ollama-repl\'s own files (when it runs from the source tree) without asking, even in auto mode; without it every such edit asks and is never remembered.'],
-  ['--worker', 'run as a worker for other ollama-repl instances: listens (--listen), never delegates itself; a session on the same --root may hand it tasks (spawn_agent kind ..., /delegate), so jobs can run on another --provider'],
+  ['--self-edit', 'let the model change phalanx\'s own files (when it runs from the source tree) without asking, even in auto mode; without it every such edit asks and is never remembered.'],
+  ['--worker', 'run as a worker for other phalanx instances: listens (--listen), never delegates itself; a session on the same --root may hand it tasks (spawn_agent kind ..., /delegate), so jobs can run on another --provider'],
   ['--no-delegate', 'do not tell the model it may hand documentation, build wiring, summaries and repetitive jobs to weaker sub-agent models (/delegate)'],
   ['--standby', 'with a freellmapi gateway: keep the model the gateway would use next probed and warm, as a switch-over target and sub-agent model (/standby)'],
   ['--compact-at PCT', 'compact the conversation (older turns summarized by a local model, as for a failover) when it uses this percent of the context window (default 80, 0 = never). /compact does it at once.'],
@@ -217,9 +217,9 @@ const USAGE = [
   ['--handoff-model NAME', 'local ollama model that writes the summary (default qwen3:4b-instruct).'],
   '',
   '@Control and debugging',
-  ['--listen [PATH]', 'open a control socket so another process (ollama-repl-ctl, Claude Code) can type into this session and read its output.'],
-  ['--name NAME', 'session name for --listen (default: the model name, made unique); ollama-repl-ctl -s NAME picks it among several.'],
-  ['-x, --debug', 'log raw request/response JSON to ~/.cache/ollama-repl/logs/DATE-TIME-NAME-PROVIDER.log (same as setting DEBUG=1).'],
+  ['--listen [PATH]', 'open a control socket so another process (phalanx-ctl, Claude Code) can type into this session and read its output.'],
+  ['--name NAME', 'session name for --listen (default: the model name, made unique); phalanx-ctl -s NAME picks it among several.'],
+  ['-x, --debug', 'log raw request/response JSON to ~/.cache/phalanx/logs/DATE-TIME-NAME-PROVIDER.log (same as setting DEBUG=1).'],
   ['-h, --help', 'show this help and exit.'],
   '',
   '@Environment',
@@ -240,7 +240,7 @@ const USAGE = [
 ];
 
 function parseArgs(argv) {
-  loadEnvFile(); /* ~/.config/ollama-repl/env, before anything reads FREELLMAPI_* */
+  loadEnvFile(); /* ~/.config/phalanx/env, before anything reads FREELLMAPI_* */
   const base = { ...{ mode: DEFAULT_MODE, provider: 'freellm', model: undefined, host: 'localhost', port: 11434, root: '.', stream: true, debug: false, failsafe: false, numCtx: 16384, temperature: 0.2, maxRounds: DEFAULT_MAX_ROUNDS, maxStale: DEFAULT_MAX_STALE, yes: false, listen: undefined, noSystem: false, name: undefined, think: 'detect', resume: undefined, fallbackModel: undefined, compactAt: 80, sessionId: undefined }, ...globalSettings() };
   /* the options the command line sets (not the defaults or settings.json): saved session settings never override them */
   const given = new Set();
@@ -449,7 +449,7 @@ File: path/to/file.ext
 The project's top-level layout and README are given below, gathered when
 the session started.`;
 
-/* ~/.config/ollama-repl/system.md replaces the built-in prompt */
+/* ~/.config/phalanx/system.md replaces the built-in prompt */
 const SYSTEM_PROMPT = userSystemPrompt() ?? BUILTIN_SYSTEM_PROMPT;
 
 /* Only appended for QuickJS projects (see main()) - it is noise, and costs
@@ -970,7 +970,7 @@ function statusPane(width) {
   out.push(`\x1b[1msockets\x1b[0m \x1b[2m(pid ${getpid()}, ss)\x1b[0m`);
   for(const so of split.sockets) {
     const port = /:(\d+)$/.exec(so.peer)?.[1];
-    const name = PORT_NAMES[port] ?? (so.kind === 'unix' && /ollama-repl/.test(so.local) ? 'control' : '');
+    const name = PORT_NAMES[port] ?? (so.kind === 'unix' && /phalanx/.test(so.local) ? 'control' : '');
     out.push(`${so.kind === 'tcp' ? 'tcp ' : 'unix'} ${so.state.padEnd(6)} ${so.peer}${name ? ` \x1b[2m(${name})\x1b[0m` : ''}`);
     if(so.kind === 'tcp') out.push(`     \x1b[2m↑ ${fmtBytes(so.sent)} ↓ ${fmtBytes(so.received)}${so.rtt != null ? ` rtt ${so.rtt}ms` : ''}${so.sendQ || so.recvQ ? ` queued ${so.sendQ}/${so.recvQ}` : ''}\x1b[0m`);
   }
@@ -1539,7 +1539,7 @@ function elideOldToolResults(messages, numCtx) {
 
 /* the running harness (script as a realpath, directory, whether that is the source tree: smoke.sh sits next to it,
    the installed copy in bin/ has none), and its `target`: the source tree edits and restarts are about. That is
-   the running one when it is a source tree, else the examples/ollama-repl found at or above the project root
+   the running one when it is a source tree, else the examples/phalanx found at or above the project root
    (the installed copy is run from a checkout to work on it). `snap` is the startup snapshot. */
 const harness = { script: '', dir: '', source: false, target: null, snap: null, snapDir: null };
 
@@ -1549,7 +1549,7 @@ const isSourceTree = dir => stat(`${dir}/smoke.sh`)[1] === 0 && stat(`${dir}/rep
 function findSourceTree(root) {
   for(let dir = realpath(root)[0] ?? root; dir; dir = dir.replace(/\/[^/]*$/, '')) {
     if(isSourceTree(dir)) return dir;
-    if(isSourceTree(`${dir}/examples/ollama-repl`)) return `${dir}/examples/ollama-repl`;
+    if(isSourceTree(`${dir}/examples/phalanx`)) return `${dir}/examples/phalanx`;
     if(!dir.includes('/', 1)) break;
   }
 
@@ -1569,7 +1569,7 @@ function retargetHarness(root) {
 }
 
 /**
- * Copies what runs (source: repl.js, ctl.js and lib/ next to .ollama-repl-snap-PID beside the harness
+ * Copies what runs (source: repl.js, ctl.js and lib/ next to .phalanx-snap-PID beside the harness
  * directory, the same depth so lib/'s ../../../quickjs/qjs-lws/lib imports still resolve; installed: the script and its
  * lib/ into the control directory) as the version a restart falls back to when the edited one dies at
  * startup. Snapshots of dead processes are removed.
@@ -1577,7 +1577,7 @@ function retargetHarness(root) {
 function snapshotHarness() {
   purgeSnapshots();
 
-  const snap = harness.source ? `${harness.dir.replace(/\/[^/]*$/, '') || '.'}/.ollama-repl-snap-${getpid()}` : `${controlDir()}/snap-${getpid()}`;
+  const snap = harness.source ? `${harness.dir.replace(/\/[^/]*$/, '') || '.'}/.phalanx-snap-${getpid()}` : `${controlDir()}/snap-${getpid()}`;
   const files = harness.source ? `'${harness.dir}/repl.js' '${harness.dir}/ctl.js' '${harness.dir}/lib'` : `'${harness.script}' '${harness.dir}/lib'`;
   const pipe = popen(`mkdir -p '${snap}' && cp -r ${files} '${snap}/' 2>&1`, 'r');
   if(!pipe) return;
@@ -1592,7 +1592,7 @@ function snapshotHarness() {
 /** removes the snapshots of processes that are gone (a crash does not clean up) */
 function purgeSnapshots() {
   for(const [dir, re] of [
-    [harness.dir.replace(/\/[^/]*$/, '') || '.', /^\.ollama-repl-snap-(\d+)$/],
+    [harness.dir.replace(/\/[^/]*$/, '') || '.', /^\.phalanx-snap-(\d+)$/],
     [controlDir(), /^snap-(\d+)$/],
   ]) {
     const [names] = readdir(dir);
@@ -1702,9 +1702,6 @@ async function delegateCandidates(opts) {
  *
  * @returns {Promise<string | { argv: string[] }>} an error message, or the argv for qjsm
  */
-/** the prompts waiting in the queue (main() points this at the REPL), kept across a restart */
-let queuedPrompts = () => [];
-
 async function prepareRestart(opts, messages, baseMessageCount, overrides = {}) {
   /* the source tree (running, or found next to the project when the installed copy runs): the real check, the
      REPL starts and runs commands (smoke.sh); with no source tree the running script only has to load */
@@ -1713,7 +1710,7 @@ async function prepareRestart(opts, messages, baseMessageCount, overrides = {}) 
   const { output, status } = await runCommand(check, { cwd: opts.root, timeout: harness.target ? 180000 : 10000 });
   if(status !== 0) return `error: the harness failed its check (${harness.target ? 'smoke.sh' : '--help'}), so it was not restarted and this session is unchanged:\n${output}`;
 
-  const tempPath = `${getenv('TMPDIR') || '/tmp'}/ollama-repl-resume-${Date.now()}-${Math.random().toString(36).slice(2)}.json`;
+  const tempPath = `${getenv('TMPDIR') || '/tmp'}/phalanx-resume-${Date.now()}-${Math.random().toString(36).slice(2)}.json`;
   const now = Date.now();
   const skipped = [];
   for(const [name, info] of skippedModels) if(info.until > now) skipped.push({ name, until: info.until, reason: info.reason });
@@ -1746,7 +1743,6 @@ async function prepareRestart(opts, messages, baseMessageCount, overrides = {}) 
     sessionName: opts.name,
     sessionId: opts.sessionId,
     skippedModels: skipped,
-    queue: queuedPrompts(),
   };
 
   const f = fopen(tempPath, 'w');
@@ -1814,7 +1810,7 @@ function prepareSwitch(opts, key, saved = {}) {
 
   if(sameProvider && !hadModel) args.push('--model', saved.model);
   args.push('--name', key);
-  return { argv: ['qjsm', script, ...args], moved: script !== harness.script ? script : null, fallback: null, backup: `${getenv('TMPDIR') || '/tmp'}/ollama-repl-switch-${getpid()}.none` };
+  return { argv: ['qjsm', script, ...args], moved: script !== harness.script ? script : null, fallback: null, backup: `${getenv('TMPDIR') || '/tmp'}/phalanx-switch-${getpid()}.none` };
 }
 
 let restartHook = null;
@@ -1847,7 +1843,7 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
   let peer = null;
 
   /* no model named: the one that worked best for this kind of job, among the discovered and the set ones;
-     workers (other ollama-repl instances, maybe on another provider) come first in the order of discovery */
+     workers (other phalanx instances, maybe on another provider) come first in the order of discovery */
   if((!subModel || subModel === 'auto') && delegates.enabled && delegateNotesOn) {
     const prefix = delegateKey(opts, '');
     const peers = findPeers({ root: opts.root, selfPid: getpid() }).filter(p => !p.busy);
@@ -1859,19 +1855,19 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
     if(subModel && subModel !== opts.model) chosen = delegateKey(opts, subModel);
   } else if(typeof subModel === 'string' && subModel.startsWith('peer:')) {
     peer = findPeers({ root: opts.root, selfPid: getpid(), all: true }).find(p => `peer:${p.name}` === subModel);
-    if(!peer) return `Sub-agent failed: no ollama-repl session "${subModel.slice(5)}" listens on this project (ollama-repl-ctl list)`;
+    if(!peer) return `Sub-agent failed: no phalanx session "${subModel.slice(5)}" listens on this project (phalanx-ctl list)`;
   } else if(subModel && subModel !== opts.model) chosen = delegateKey(opts, subModel);
   if(subModel === 'auto') subModel = undefined;
   const t0 = Date.now();
 
-  /* another ollama-repl instance does the job: its own provider, model and tools, isolated by /reset when it is a worker */
+  /* another phalanx instance does the job: its own provider, model and tools, isolated by /reset when it is a worker */
   if(peer) {
     const id = `peer:${peer.name}`;
     if(tui?.active) setPhase('sub-agent', { tool: `spawn_agent via ${peer.name}: ${task.slice(0, 40)}` });
 
     try {
       const pre = [...(peer.worker ? ['/reset'] : []), ...(read_only && peer.mode !== 'plan' ? ['/mode plan'] : [])];
-      const line = `[task delegated by ollama-repl ${opts.name ?? 'primary'}: do it yourself, never delegate it further, finish with a short summary of what you did and changed] ${read_only ? '(read-only: change nothing) ' : ''}${task}`;
+      const line = `[task delegated by phalanx ${opts.name ?? 'primary'}: do it yourself, never delegate it further, finish with a short summary of what you did and changed] ${read_only ? '(read-only: change nothing) ' : ''}${task}`;
       const r = await askPeer(peer, pre, line, { timeoutMs: (max_turns * 90 + 120) * 1000 });
       if(read_only && peer.mode !== 'plan') await askPeer(peer, [], `/mode ${peer.mode}`, { timeoutMs: 20000 });
 
@@ -1993,6 +1989,9 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
   const progress = createProgress({ limit: opts.maxStale ?? DEFAULT_MAX_STALE });
   let stopNoted = false;
   const coverage = createCoverage();
+  /* circuit breaker: the same tool failing 3 times in a row ends the turn (lib/agent/loop-control.js) */
+  const gate = createStopGate();
+  let gateTripped = null;
   /* the pre-write rules of lib/agent/edit-check.js: the request of this turn, whether for_each was used, whether it was asked for */
   const request = messages.findLast(m => m.request)?.request;
   const canForEach = tools.some(t => t.name === 'for_each');
@@ -2079,6 +2078,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
         if(!opts.quiet) console.log(note(`repeated ${tc.name} call - ${cached ? 'returned cached result' : 'skipped'}`));
         log.toolResults(`${tc.name}(${JSON.stringify(tc.args)})\n${output}`);
         progress.result(output, { repeat: true });
+        gateTripped ??= gate.result(tc.name, output);
         messages.push({ role: 'tool', name: tc.name, toolCallId: tc.id, content: output });
         continue;
       }
@@ -2206,7 +2206,17 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       }
 
       progress.result(output, { write: WRITE_TOOLS.has(tc.name) && !/^(error|\(declined)/.test(output ?? ''), repeat: covered });
+      gateTripped ??= gate.result(tc.name, output);
       messages.push({ role: 'tool', name: tc.name, toolCallId: tc.id, content: output });
+    }
+
+    /* every call of the round has its result now: the turn ends here, the model gets the reason for the next one */
+    if(gateTripped) {
+      const text = stopGateText(gateTripped);
+      messages.push({ role: 'system', content: text });
+      if(!opts.quiet) console.log(note(text, 'warn'));
+      emit('loop', text, 'warn');
+      return text;
     }
 
     progress.endRound();
@@ -2340,17 +2350,17 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /each <cmd> :: <task> - run <task> once per output line of <cmd> ({} = the item), each in a fresh conversation
 /mode [NAME]    - show or set the mode: ${MODES.map(m => `${m} (${MODE_INFO[m]})`).join(', ')}. Shift-Tab or Alt-Tab cycles it
 /verbose [on|off] - show full tool results, every request and response with all gateway headers (Ctrl-O toggles)
-/remote-control [PATH|off] - open the control socket now (like --listen), so ollama-repl-ctl or Claude Code can type into this session; off closes it. /listen is the same command
+/remote-control [PATH|off] - open the control socket now (like --listen), so phalanx-ctl or Claude Code can type into this session; off closes it. /listen is the same command
 /queue [list|clear|drop N] - the prompts waiting behind the running request (Enter queues one while the model works, Ctrl-X Ctrl-S sends the typed one now and cancels the running request); the queue is saved with the session and runs again after a restart
 /env [forget]    - the environment variables this session records (API keys, masked); forget deletes the record
 /sessions [list|prune [DAYS]] - browse the saved sessions (Enter loads one, i inspects it); list prints them, prune deletes the ones unused for DAYS (30)
-/theme [list|reset] - edit the colour palette full-screen (rgb sliders, every change shows at once, s saves ~/.config/ollama-repl/theme.json); list prints the colours, reset puts the defaults back and saves
-/rename [NAME]  - rename the session (ollama-repl-ctl -s NAME picks it); without NAME a funny one is made up
+/theme [list|reset] - edit the colour palette full-screen (rgb sliders, every change shows at once, s saves ~/.config/phalanx/theme.json); list prints the colours, reset puts the defaults back and saves
+/rename [NAME]  - rename the session (phalanx-ctl -s NAME picks it); without NAME a funny one is made up
 /model [NAME|next|key:ID[,key:ID..]|key:off|list [all]|skip|unskip] - show provider/model/endpoint; list hides the models the endpoint calls unavailable (no key, disabled), list all shows them; switch model by #, name, or pattern; /model skip marks current as skipped (10m cooldown), /model unskip removes skip; key:ID,key:ID lists the models reachable through those gateway keys (/gateway keys shows the ids) and restricts the model selection to them (list, /model NAME and patterns, skip, standby, takeover, exploration; the model in use moves to the strongest usable one of them), key:off lifts it - the gateway still picks the key of a request itself; next lists the models most likely to work now (the warm standby, then the best rated ones verified lately) and switches to the one you choose; skip (typed by you) asks the same way after skipping, a round that skips by itself takes the warm standby, else the best rated
 /model sweep - /model a,b,c with the usable models of the last /model explore sweep
 /model a,b,c - restrict /model next, /model skip, the standby and the failover to these models (the best rated of them becomes the model); /model scope shows the list, /model scope off lifts it
 /model explore [--tier0] [--workers N] PATTERN.. - sweep the READY models matching a glob (nemotron*) or part of a name through both exploration tiers again (--tier0: the first only; --workers N: N at once, 1 to 8), update their ratings and show the ranking, so they appear in /model next
-/model health - display real-time health, quota and rate-limit status of all available models; the first call starts the async exploration of the READY ones in the background (what is it, obeys a system prompt, calls tools), cached in ~/.cache/ollama-repl/exploration.json and shown in the Probe and Says columns
+/model health - display real-time health, quota and rate-limit status of all available models; the first call starts the async exploration of the READY ones in the background (what is it, obeys a system prompt, calls tools), cached in ~/.cache/phalanx/exploration.json and shown in the Probe and Says columns
 /provider [NAME] - show or switch the provider (ollama, gemini, openai, freellm, bridge)
 /fallback [NAME|off] - show or set fallback model for auto-failover
 /route [list|smart|fast|cheap|reliable|balanced|auto|profile NAME|MODEL|new] - freellmapi routing: show what the gateway does with this session, pick a sort axis, a named chain or one pinned model; new restarts sticky routing
@@ -2359,13 +2369,13 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /handoff [--local] [--size N] [--replace] [TEXT] - the model in use writes a document for another assistant (a web chat, another model) from this conversation, reading more files first when the knowledge is not in it yet; TEXT says what to keep and is given to the reader as its instructions. Then copy it to the clipboard / save it. --local has the local summarizer take notes from the results already read instead. The conversation stays unless --replace swaps it for the document. Esc cancels
 /compact [N]    - summarize the older turns now with a local model and keep the last N (default 3) verbatim; also done automatically at --compact-at percent of the context window
 /standby [on|off|probe|switch|MODEL|auto] - the warm standby model: what the gateway would use next, probed with a tool call (--standby starts it on); switch takes it over, MODEL pins one, spawn_agent with model "standby" runs a sub-agent on it
-/config [set KEY VALUE|unset KEY] - the global settings in ~/.config/ollama-repl/settings.json: defaults for options (provider, model, mode, compactAt, standby, ...), a command-line option wins; without arguments shows saved and current values
-/skill [NAME [request]|off [NAME]|loaded] - load a skill (SKILL.md from ~/.config/ollama-repl/skills/ or ~/.claude/skills/) into the conversation, then answer the request if one follows; without arguments lists the skills; off unloads one (or all)
+/config [set KEY VALUE|unset KEY] - the global settings in ~/.config/phalanx/settings.json: defaults for options (provider, model, mode, compactAt, standby, ...), a command-line option wins; without arguments shows saved and current values
+/skill [NAME [request]|off [NAME]|loaded] - load a skill (SKILL.md from ~/.config/phalanx/skills/ or ~/.claude/skills/) into the conversation, then answer the request if one follows; without arguments lists the skills; off unloads one (or all)
 /delegate [on|off|add MODEL [KIND..]|remove MODEL|pin KIND [MODEL]|ban MODEL|unban MODEL|good|bad|forget] - sub-agent delegation: the model is told it may hand docs, build wiring, summaries and repetitive jobs to weaker models; the harness discovers candidates (gateway or Ollama), picks per kind by what worked before and remembers it; good/bad rates the last delegated run
 /restart        - restart the harness with current session state (serializes to temp file and re-execs)
 /events [KIND|WORD] [N] - the recent background events: exploration results, what the gateway inspection saw change (limited, back, quota thresholds, unreachable), skips and switches, standby, takeover, failing models, proxy; in verbose mode (Ctrl+O) they also appear as one line each as they happen
 /budget [N|off] - the token budget of this run (--token-budget): tokens spent and the limit; N sets it, off removes it. The tool loop stops before a request that would start over it.
-/usage [history [DAYS]] - tokens and requests of this session, per routed model and platform; history DAYS (default 7) sums up the earlier sessions from usage.jsonl in ~/.cache/ollama-repl
+/usage [history [DAYS]] - tokens and requests of this session, per routed model and platform; history DAYS (default 7) sums up the earlier sessions from usage.jsonl in ~/.cache/phalanx
 /last [N]       - everything known about the last request (or request #N of /requests): route, provider, request id, tokens, timings, fallbacks
 /requests [N]   - the last N (10) requests of this session, one line each
 /gateway [usage|status|providers [sort:rating|use]|keys [all|FILTER] [sort:use|requests|quota|ok|status|provider|id]|forecast|quota [FILTER]|limits [FILTER]|limited [FILTER]|models [FILTER]|login] - ask the freellmapi gateway: month usage of all clients, upstream health, provider quotas, per-model quotas (dashboard session), models ready now; limits shows tokens and requests used per minute/day/month and when each limit ends, limited lists the models that cannot serve a request now and when they are back (/model list shows them too, not selectable). login fetches the dashboard token from the browser (CDP, --cdp-port), opening a dashboard tab if needed
@@ -3325,7 +3335,7 @@ async function main() {
   /* the standby: probes the model the gateway would use next, in the background, after turns */
   const makeClient = model => {
     const c = new OpenAIClient({ ...opts, model });
-    c.extraHeaders = gatewayHeaders(`${opts.sessionId ?? 'ollama-repl'}-standby`);
+    c.extraHeaders = gatewayHeaders(`${opts.sessionId ?? 'phalanx'}-standby`);
     return watchNet(c, 'standby');
   };
 
@@ -3849,7 +3859,7 @@ async function main() {
 
   const makeExploreClient = id => {
     const c = new OpenAIClient({ ...opts, model: id });
-    c.extraHeaders = gatewayHeaders(`${opts.sessionId ?? 'ollama-repl'}-explore`);
+    c.extraHeaders = gatewayHeaders(`${opts.sessionId ?? 'phalanx'}-explore`);
     return watchNet(c, 'explore');
   };
 
@@ -4165,7 +4175,7 @@ async function main() {
 
     if((await gateway.detect()) && gateway.isBridge) {
       /* a chat-bridge: usage, health and limits per site, auto and auto:AXIS routing, no named profiles, dashboard or proxy */
-      opts.sessionId ??= `ollama-repl-${Date.now().toString(36)}-${getpid().toString(36)}`;
+      opts.sessionId ??= `phalanx-${Date.now().toString(36)}-${getpid().toString(36)}`;
       client.extraHeaders = { 'x-session-id': opts.sessionId };
       await gateway.refresh(true);
       if(gateway.hasLimits) availability = await loadAvailability(gateway).catch(() => null);
@@ -4177,7 +4187,7 @@ async function main() {
       if(!opts.modelGiven) opts.model = client.model = 'auto';
       /* sticky routing and the gateway's context handoff are keyed by this id: it lives as long as the
          conversation (kept over /restart), not as long as the process */
-      opts.sessionId ??= `ollama-repl-${Date.now().toString(36)}-${getpid().toString(36)}`;
+      opts.sessionId ??= `phalanx-${Date.now().toString(36)}-${getpid().toString(36)}`;
       client.extraHeaders = gatewayHeaders(opts.sessionId);
       if(await gateway.login({ cdp: { host: opts.cdpHost, port: opts.cdpPort } })) await loadProxy(true);
       await gateway.refresh(true);
@@ -4238,7 +4248,7 @@ async function main() {
 
   if(opts.provider === 'ollama') console.log(dim(await thinkNote(client)));
 
-  /* the session's files live in ~/.cache/ollama-repl/sessions/KEY/, not in the current directory */
+  /* the session's files live in ~/.cache/phalanx/sessions/KEY/, not in the current directory */
   /* no --name: the funny one made at the start (lib/session/session-name.js); the cache key is the project (or --name), see lib/session/session-cache.js */
   usageSession = cacheKey;
   usageProvider = opts.label ?? opts.provider;
@@ -4249,7 +4259,6 @@ async function main() {
 
   /* Handle --resume: load serialized state from temp file */
   let saved = store.load();
-  let pendingQueue = [];
   let messages;
   let baseMessageCount = 0;
 
@@ -4290,7 +4299,6 @@ async function main() {
       opts.cdpPort = state.cdpPort ?? opts.cdpPort;
       opts.name = state.sessionName ?? opts.name;
       opts.sessionId = state.sessionId ?? opts.sessionId;
-      pendingQueue = Array.isArray(state.queue) ? state.queue.filter(q => typeof q === 'string') : [];
       for(const m of state.skippedModels ?? []) if(m.until > Date.now()) skippedModels.set(m.name, { until: m.until, reason: m.reason });
       
       console.log(note(`resumed session from ${opts.resume}: ${messages.length} messages`, 'resume'));
@@ -4304,7 +4312,6 @@ async function main() {
   } else {
     saved = store.load();
     if(store.corrupt) console.log(red(`error: ${store.path} could not be read: it was kept as ${store.corrupt} and this session starts cold`));
-    pendingQueue = saved?.queue ?? [];
     delegateNotesOn = !opts.noDelegate && !opts.failsafe && !opts.noSystem && !opts.noTools && (opts.provider === 'openai' || opts.provider === 'ollama');
     messages = saved ? saved.messages : opts.failsafe || opts.noSystem ? [] : [{ role: 'system', content: opts.noTools ? NOTOOLS_PROMPT : opts.label === 'bridge' ? BRIDGE_PROMPT : formatSystemPrompt(opts.root) }];
     baseMessageCount = saved ? saved.baseMessageCount : messages.length;
@@ -4342,7 +4349,7 @@ async function main() {
     saveSessionState(cacheKey, patch);
   };
 
-  const saveSession = () => (store.save(messages, baseMessageCount, repl?.queue ?? []), persistState());
+  const saveSession = () => (store.save(messages, baseMessageCount), persistState());
 
   /* context window of the model, for the status line */
   /* the model a /model command picked outlives the process: the next start of this session goes on with it unless --model is given */
@@ -4397,7 +4404,7 @@ async function main() {
   if(tui) {
     console.log(banner(aboutRows(), TIPS, tui.width));
   } else {
-    console.log(`ollama-repl: ${opts.provider}/${opts.model} @ ${endpoint}  (root: ${opts.root})${opts.failsafe ? '  [failsafe: no system prompt/project scan/tools]' : ''}`);
+    console.log(`phalanx: ${opts.provider}/${opts.model} @ ${endpoint}  (root: ${opts.root})${opts.failsafe ? '  [failsafe: no system prompt/project scan/tools]' : ''}`);
     if(gateway?.enabled) console.log(dim(gateway.isBridge ? '(chat-bridge: /gateway usage|providers|forecast|limits|limited, /model list shows the sites with their limits)' : '(freellmapi gateway: each reply names the model that served it, /usage /last /requests /gateway for the rest)'));
     console.log(`/help for commands.`);
     console.log(`Logging this session to ${log.path}`);
@@ -4464,7 +4471,7 @@ async function main() {
 
     const before = { ...phase };
     setPhase('you');
-    const k = await repl.choose(question, options, tui?.active ? { view: () => repl.openPager(title, detail) } : {});
+    const k = await repl.choose(question, options, { message: title, detail: stripAnsi(detail), ...(tui?.active ? { view: () => repl.openPager(title, detail) } : {}) });
     Object.assign(phase, before, { since: Date.now() });
     if(k === 1) allowedAlways.add(name);
     return k < 2;
@@ -4483,14 +4490,14 @@ async function main() {
 
     const [head, ...body] = text.split('\n');
     const detail = tui?.active ? numberedDiff(name, args, loadFile(underRoot(opts.root, args.path)), false) : body.join('\n');
-    const title = `⚠ ${head} - changes ollama-repl itself`;
+    const title = `⚠ ${head} - changes phalanx itself`;
 
     if(tui?.active) showPanel(title, detail || head, { type: 'warn' });
     else console.log(`${title}\n  ${stripAnsi(detail || head).split('\n').join('\n  ')}`);
 
     const before = { ...phase };
     setPhase('you');
-    const k = await repl.choose('Change the harness itself?', ['Yes, this edit', 'Yes, whole session', 'No'], tui?.active ? { view: () => repl.openPager(title, detail) } : {});
+    const k = await repl.choose('Change the harness itself?', ['Yes, this edit', 'Yes, whole session', 'No'], { message: title, detail: stripAnsi(detail || head), ...(tui?.active ? { view: () => repl.openPager(title, detail) } : {}) });
     Object.assign(phase, before, { since: Date.now() });
     if(k === 1) selfAllowed = true;
     return k < 2;
@@ -4509,7 +4516,7 @@ async function main() {
 
     const before = { ...phase };
     setPhase('you');
-    const k = await repl.choose('Allow execution?', ['Yes, run it', 'No'], tui?.active ? { view: () => repl.openPager(title, detail) } : {});
+    const k = await repl.choose('Allow execution?', ['Yes, run it', 'No'], { message: title, detail: stripAnsi(detail), ...(tui?.active ? { view: () => repl.openPager(title, detail) } : {}) });
     Object.assign(phase, before, { since: Date.now() });
     return k === 0;
   };
@@ -5560,7 +5567,7 @@ async function main() {
       }
 
       const peerList = findPeers({ root: opts.root, selfPid: getpid(), all: true });
-      lines.push(`  ${dim('workers'.padEnd(11))}${peerList.length ? peerList.map(p => `${p.name} (${p.provider}/${p.model}${p.worker ? '' : ', not a worker: no /reset'})`).join(', ') : `(none on this project: ollama-repl --worker --provider gemini --root ${opts.root})`}`);
+      lines.push(`  ${dim('workers'.padEnd(11))}${peerList.length ? peerList.map(p => `${p.name} (${p.provider}/${p.model}${p.worker ? '' : ', not a worker: no /reset'})`).join(', ') : `(none on this project: phalanx --worker --provider gemini --root ${opts.root})`}`);
 
       const mem = memoryLines(delegates, fmtMs);
       if(mem.length) lines.push('', dim('memory:'), ...mem.map(l => `  ${l}`));
@@ -5608,7 +5615,7 @@ async function main() {
       }
 
       if(arg === 'new') {
-        opts.sessionId = `ollama-repl-${Date.now().toString(36)}-${getpid().toString(36)}`;
+        opts.sessionId = `phalanx-${Date.now().toString(36)}-${getpid().toString(36)}`;
         client.extraHeaders = gatewayHeaders(opts.sessionId);
         return void console.log(waveNote(`sticky routing restarts: ${opts.sessionId}`));
       }
@@ -5968,7 +5975,7 @@ async function main() {
     try {
       reply = await runToolLoop(client, messages, opts, log, confirmRun, askUser, abortRef, forEach);
     } catch(e) {
-      if(e.stopped || stopRequested) console.log(note('stopped (Esc ×3): the loop was interrupted', 'warn'));
+      if(e.stopped || stopRequested) console.log(note('stopped (Esc ×3 or Ctrl-C ×2): the loop was interrupted', 'warn'));
       else PrintError(e);
       /* a turn that changed files or ran commands keeps its finished rounds (the model must know), anything else goes whole */
       const ran = messages.slice(Math.max(0, messages.indexOf(turnMsg))).some(m => m.role === 'tool' && m.name === 'run_command');
@@ -6092,6 +6099,8 @@ async function main() {
     control?.event({ type: 'ready' });
   };
   repl.onPrompt = (kind, text) => control?.event({ type: 'waiting', kind, text });
+  repl.onPromptEvent = ev => control?.event(ev);   // ask_open / ask_resolved
+  repl.addCleanupHandler(() => repl.prompts.cancelAll('exit'));   // nothing waits on a session that ends
   repl.addCleanupHandler(() => control?.close());
   repl.addCleanupHandler(() => restarting || removeSnapshot());
 
@@ -6272,7 +6281,7 @@ async function main() {
   };
 
   /* /restart, /provider and the restart_harness tool: run the new process in the foreground, leave with its
-     status. Restarts do not nest: a process that was itself started by a restart (OLLAMA_REPL_RESTART_FILE
+     status. Restarts do not nest: a process that was itself started by a restart (PHALANX_RESTART_FILE
      names a file) writes what to run next there and exits with RESTART_EXIT; the process that started it
      (the first one, which keeps the terminal) runs that, so a session restarted ten times is still two
      processes, not eleven */
@@ -6289,9 +6298,9 @@ async function main() {
 
     /* only the process that started this one may take the request: a session this one started (a worker, say)
        inherits the variables but has another parent */
-    const via = getenv('OLLAMA_REPL_RESTART_FILE');
+    const via = getenv('PHALANX_RESTART_FILE');
 
-    if(via && +getenv('OLLAMA_REPL_RESTART_PARENT') === parentPid()) {
+    if(via && +getenv('PHALANX_RESTART_PARENT') === parentPid()) {
       const f = fopen(via, 'w');
       f.puts(JSON.stringify({ argv: r.argv, fallback: r.fallback, backup: r.backup }));
       f.close();
@@ -6299,8 +6308,8 @@ async function main() {
     }
 
     /* each run gets the file; a run that asks for the next one leaves its request in it */
-    const file = `/tmp/ollama-repl-restart-${getpid()}.json`;
-    const run = (argv, block = true) => exec(argv, { block, env: { ...getenviron(), OLLAMA_REPL_RESTART_FILE: file, OLLAMA_REPL_RESTART_PARENT: String(getpid()) } });
+    const file = `/tmp/phalanx-restart-${getpid()}.json`;
+    const run = (argv, block = true) => exec(argv, { block, env: { ...getenviron(), PHALANX_RESTART_FILE: file, PHALANX_RESTART_PARENT: String(getpid()) } });
     let req = r;
     let code;
 
@@ -6346,6 +6355,11 @@ async function main() {
       },
       () => repl.busy,
       path,
+      {
+        /* an ask_reply from any client: choice (an index) or text, once; the broker answers the rest */
+        reply: ({ promptId, choice, text, note, by }) => repl.prompts.reply(promptId, { choice, text, note }, by),
+        pending: () => repl.prompts.pending(),
+      },
     );
 
     try {
@@ -6401,23 +6415,14 @@ async function main() {
     bridgeProc?.stop();
   });
 
-  queuedPrompts = () => repl.queue;
-  repl.onQueue = () => saveSession();
   repl.onStop = () => {
     stopRequested = true;
   };
 
-  /* the prompts that were still waiting when the session was saved run again, in their order */
-  if(pendingQueue.length)
-    setTimeout(() => {
-      console.log(note(`${pendingQueue.length} queued prompt${pendingQueue.length > 1 ? 's' : ''} restored from the saved session: /queue shows them, /queue clear drops them`, 'resume'));
-      repl.restoreQueue(pendingQueue);
-    }, 0);
-
   /* a kill (SIGTERM, a closed terminal) must not lose the 20 s quota snapshot, the 5 s cooldowns and the ratings */
   for(const sig of [15, 1]) signal(sig, () => (flushState(), repl.exit(128 + sig)));
 
-  /* where the loop stalls: /events lag, ~/.cache/ollama-repl/lag.jsonl (lib/lag.js) */
+  /* where the loop stalls: /events lag, ~/.cache/phalanx/lag.jsonl (lib/lag.js) */
   startLagWatch({ describe: () => `${phase.name}${phase.tool ? ` ${phase.tool}` : ''}` });
   await repl.run();
   flushState();

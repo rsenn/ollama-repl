@@ -5,8 +5,8 @@
  *
  * Why two paths: shish.wasm needs WebAssembly exception handling, which
  * the wasm module of qjsm (wasm3, WAMR) does not have; Bun runs it.
- * Binaries: OLLAMA_REPL_SHISH_WASM (default ~/Sources/shish/build/wasi/shish.wasm)
- * for Bun, OLLAMA_REPL_SHISH (default ~/Sources/shish/build/harness-on/shish,
+ * Binaries: PHALANX_SHISH_WASM (default ~/Sources/shish/build/wasi/shish.wasm)
+ * for Bun, PHALANX_SHISH (default ~/Sources/shish/build/harness-on/shish,
  * built with BUILD_AST_HARNESS=ON) for qjsm. A missing binary is a skip, exit 0.
  * qjsm also defines a Bun global (qjs-lws), so the engine is told by a native WebAssembly.
  * The blocked script is `rm -rf /`: the wasm has no filesystem; the subprocess runs
@@ -22,7 +22,7 @@ const fail = msg => {
   process.exit(1);
 };
 const skip = what => {
-  console.log(`skipped: no ${what} (set OLLAMA_REPL_SHISH_WASM / OLLAMA_REPL_SHISH)`);
+  console.log(`skipped: no ${what} (set PHALANX_SHISH_WASM / PHALANX_SHISH)`);
   process.exit(0);
 };
 
@@ -31,7 +31,7 @@ let run;
 let blockedTest = true;
 
 if(native) {
-  const path = env.OLLAMA_REPL_SHISH_WASM || `${env.HOME}/Sources/shish/build/wasi/shish.wasm`;
+  const path = env.PHALANX_SHISH_WASM || `${env.HOME}/Sources/shish/build/wasi/shish.wasm`;
   if(!fs.existsSync(path)) skip(`shish.wasm at ${path}`);
 
   const bytes = new Uint8Array(await Bun.file(path).arrayBuffer());
@@ -39,7 +39,7 @@ if(native) {
 
   run = (script, confirm) => runHarnessWasm(WebAssembly, bytes, script, confirm, parseConfirm);
 } else {
-  const path = env.OLLAMA_REPL_SHISH || `${env.HOME}/Sources/shish/build/harness-on/shish`;
+  const path = env.PHALANX_SHISH || `${env.HOME}/Sources/shish/build/harness-on/shish`;
   if(!fs.existsSync(path)) skip(`shish at ${path}`);
 
   const { runHarness, setHarnessCommand } = await import('../lib/agent/shell-ast.js');

@@ -1,5 +1,111 @@
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+	* repl.js (runToolLoop), lib/agent/loop-control.js (createStopGate,
+	stopGateText), tests/test-loop-control.js: stop gate.  The same
+	tool failing 3 times in a row ends the turn once the round's
+	results are in, with a system message "STOP GATE TRIGGERED: ...".
+
+	* lib/session/session-store.js (load, save), repl.js (main,
+	prepareRestart), tests/test-session-store.js, README.md,
+	doc/ARCHITECTURE.md: the prompt queue is volatile.  It is no longer
+	written to session.json or the restart file and never restored
+	(an old queue field is ignored), so a start is idle.
+
+	* lib/tui/chat-repl.js (sigintHandler, #haltAll),
+	lib/tui/press-counter.js (createInterrupt), lib/tui/keys-help.js,
+	README.md: Ctrl-C while a request runs aborts it; a second press
+	within 2 s clears the queue and stops every loop (as Esc x3).  It
+	does not quit while a request runs.
+
+	* lib/agent/tool-requests.js (runTool): the write_file and
+	run_command refusals use the short wording.
+
+	* lib/agent/tool-requests.js (runTool, readFile, editFile,
+	insertAbove, interactiveCommand), tests/test-edit-check.js,
+	doc/ARCHITECTURE.md: tool hardening.  write_file only creates: an
+	existing path is refused with a message that names edit_file and
+	insert_above.  edit_file warns when new_string is more than 2
+	lines shorter than a small (under 15 lines) old_string.  A read
+	whose range overlaps an earlier read returns the lines with a note
+	in front, and a write to the file forgets its reads.  run_command
+	refuses nc, netcat, top, htop, vim, nano, less and more as command
+	words (not as arguments, quoted text or heredoc bodies).  The
+	refusals start with lowercase "error:", the form the tool loop
+	tests for.
+
+	* web/app.js (scroll), web/style.css (.workspace-grid, .content):
+	the page scrolls as one: the panes grow with their content (no
+	scrollbar of their own) and #middle is the only scroller.  It
+	follows new output only while the reader is at the bottom.
+
+	* web/app.js (activity): the "done in Ns" line also shows when the
+	page attached mid-turn; the time runs from the first event seen
+	and the model and request count are left out when no request
+	event came.
+
+	* web/app.js (hl, inline, codeLine), web/style.css: fenced code in
+	model text is drawn as a bordered, labelled block (green strings,
+	dim # comments); a fence still open while streaming shows as it
+	grows.  The inline `code` and number colouring moved to inline().
+
+	* web/console.html, web/app.js (view, mon, select, scroll),
+	web/style.css: the Monitor view is a three-pane workspace
+	(.workspace-grid): Reasoning (reasoning box, answer), Tools / AST
+	(tool calls, write cards, asks), Execution (requests, results,
+	timing).  Panes are floating panels with a box-shadow; colours
+	--reasoning-color, --tool-color, --error-color come from the PANEL
+	defaults of lib/palette.js.  Stacked below 768px.  The old mobile
+	pane rules are scoped to #grid > .pane.
+
+	* lib/agent/prompt-broker.js, lib/tui/chat-repl.js (choose, ask,
+	confirm, #linePrompt), lib/agent/control-socket.js (askReply),
+	repl.js (startControl), ctl.js, tests/test-prompt-broker.js,
+	doc/ARCHITECTURE.md, README.md, TODO.md, BUGS: approvals and
+	questions are pending prompts in a PromptBroker keyed by promptId.
+	New.  choose/ask/confirm open one and settle through it from every
+	path (dialog key, terminal line, remote line, ask_reply, cancel), so
+	each answer is broadcast once as ask_resolved.  The control socket
+	sends ask_open (and the still open ones right after hello), takes
+	{"type":"ask_reply"} lines, answers a refused one with ask_error.
+	Ctrl-C, Esc x3, steer and exit decline every open prompt.
+	phalanx-ctl gets asks and reply.
+
+	lib/run-command.js, lib/agent/shell-ast.js, repl.js, tests/,
+	doc/ARCHITECTURE.md, TODO.md: the OLLAMA_REPL_* environment
+	variables are now PHALANX_* (SHELL, SHISH, SHISH_WASM,
+	RESTART_FILE, RESTART_PARENT).
+	doc/ARCHITECTURE.md (section 17): the names phalanx, phalanx-ctl and
+	phalanxd.
+	TODO.md: rename tracking entry.
+	phalanx.sublime-project: renamed from phalanx.sublime-project.
+
+	lib/shish-gaps.js: New. detectGaps finds what shish could not do in
+	a tool result (`<string>:L:C:` lines: invalid option, write error:
+	Broken pipe, unexpected token, command not found); noteShellGaps
+	appends a row per gap to ~/.cache/phalanx/shish-gaps.jsonl (a
+	syntax gap with whether real sh parses the command); summarizeGaps
+	and `qjsm lib/shish-gaps.js` print the counts.
+	lib/run-command.js (shellIsShish): New.
+	lib/agent/tool-requests.js (executeTool): the grep and run_command
+	tools call noteShellGaps with their output.
+	tests/test-shish-gaps.js: New.
+	doc/ARCHITECTURE.md ("Shell gaps", persistence table): New.
+
+	web/: Renamed from poc/ (git mv of index.html). New there:
+	console.html, app.js, style.css, server.js, a Bun proxy from
+	browser WebSockets to the sessions' control sockets (sessions list,
+	attach, input, coloured monitor from the activity events, saved
+	history, verbose toggle, session select, AST confirm modal, mobile
+	tabs, mock UNIX socket session "demo").
+	tests/test-shell-ui.js, doc/ARCHITECTURE.md, TODO.md: paths follow.
+
+	doc/phalanx/SPEC.md, doc/phalanx/PITCH.md: New. Draft spec of the
+	Phalanx Stack (shish AST gate and WASM sandbox, this harness and
+	its 3-pane view): JSON contract v1 and the additive v2, allowlist
+	mode, threat model, milestones. PITCH.md is the write-up for a
+	client. The allowlist, bypass corpus, contract v2 and host limits
+	are specified, not built.
+
 	CMakeLists.txt, cmake/Functions.cmake: qjs-lws is found (QJS_LWS_ROOT,
 	../quickjs/qjs-lws, ../qjs-lws, third_party/qjs-lws) or, with
 	BUILD_QJS_LWS=AUTO|ON, cloned (one-time source step, GIT_TAG pinned,
@@ -11,7 +117,7 @@
 
 	CMakeLists.txt, .gitignore, CLAUDE.md, TODO.md, README.md,
 	doc/PLAN.md: New repository (extracted from qjs-lws
-	examples/ollama-repl). Own CMakeLists.txt for the install (bin/,
+	examples/phalanx). Own CMakeLists.txt for the install (bin/,
 	bin/lib/ with the qjs-lws import prefix stripped); build/ and the
 	saved transcripts are ignored; CLAUDE.md imports the qjs-lws rules.
 
@@ -133,7 +239,7 @@
 
 	README.md, doc/ARCHITECTURE.md: /context usage.
 
-	CLAUDE.md, PROMPTS.md: New. The rules that apply to ollama-repl on top of
+	CLAUDE.md, PROMPTS.md: New. The rules that apply to phalanx on top of
 	the root CLAUDE.md: comments, track detours, ChangeLog, primer, tests,
 	install, keyboard table, prompt log.
 
@@ -552,7 +658,7 @@
 	label; it printed "cerebras/undefined".
 
 	* smoke.sh: the REPL run uses its own XDG_CACHE_HOME, so a run no longer
-	leaves a tmp.* session in ~/.cache/ollama-repl.
+	leaves a tmp.* session in ~/.cache/phalanx.
 
 	* lib/lag.js (slicer), lib/gateway/availability.js (availabilityFrom,
 	loadAvailabilityNow), tests/test-lag.js: availabilityFrom is async and

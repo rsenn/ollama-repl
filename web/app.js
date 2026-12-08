@@ -1,0 +1,648 @@
+/* web client: live view of phalanx sessions over the /ws proxy.
+ * `?demo` (explicit only) shows the mock confirm payload without a server.
+ *
+ * every attached session keeps its own buffers (monitor blocks, raw text,
+ * pending stream tail, verbose state); the select and the left list only
+ * choose which one is shown, the others keep filling in the background.
+ */
+const DEMO = {
+  harness: 'confirm',
+  ast: [{ type: 'pipeline', children: [{ type: 'command', argv: ['rm', '-rf', '/'] }] }],
+  blocked: [{ command: 'rm -rf /', reason: 'root filesystem destruction' }],
+  script: 'echo hello; :',
+};
+const ROUTES = [
+  ['60/m', 'qwen3-coder:30b', '41%', 'ok'],
+  ['30/m', 'llama3.3:70b', '12%', 'ok'],
+  ['10/m', 'deepseek-r1:14b', '88%', 'warn'],
+];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const RS = '\x1e';
+const ANSI = /\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\r/g;
+
+/* ANSI escape sequence to HTML span converter */
+function formatAnsi(text) {
+  let out = esc(text);
+
+  // TrueColor: \x1b[38;2;R;G;Bm
+  out = out.replace(/\x1b\[38;2;(\d+);(\d+);(\d+)m/g, '<span style="color: rgb($1,$2,$3)">');
+
+  // Standard colors 30-37 (foreground)
+  const fgColors = [
+    '#000000', // 30 black
+    '#cd3131', // 31 red
+    '#0dbc0d', // 32 green
+    '#e5e510', // 33 yellow
+    '#2472c8', // 34 blue
+    '#bc3fbc', // 35 magenta
+    '#11a8cd', // 36 cyan
+    '#e5e5e5', // 37 white
+  ];
+  for (let i = 0; i < 8; i++) {
+    out = out.replace(new RegExp(`\\x1b\\[${30 + i}m`, 'g'), `<span style="color: ${fgColors[i]}">`);
+  }
+
+  // Bright colors 90-97 (foreground)
+  const brightFgColors = [
+    '#666666', // 90 bright black (gray)
+    '#f14c4c', // 91 bright red
+    '#23d18b', // 92 bright green
+    '#f5f543', // 93 bright yellow
+    '#3b8eea', // 94 bright blue
+    '#d670d6', // 95 bright magenta
+    '#29b8db', // 96 bright cyan
+    '#ffffff', // 97 bright white
+  ];
+  for (let i = 0; i < 8; i++) {
+    out = out.replace(new RegExp(`\\x1b\\[${90 + i}m`, 'g'), `<span style="color: ${brightFgColors[i]}">`);
+  }
+
+  // Bold: \x1b[1m
+  out = out.replace(/\x1b\[1m/g, '<span style="font-weight: bold">');
+
+  // Reset: \x1b[0m - close all spans
+  out = out.replace(/\x1b\[0m/g, '</span>');
+
+  return out;
+}
+
+let ws = null;
+let sessions = [];          // last sessions_list
+let shown = null;           // id of the displayed session
+const PANES = ['reasoning', 'tools', 'execution'];
+const views = new Map();    // id -> { mon, raw, cur, pending, verbose, block, busy }
+
+/* ---- per-session view state ---- */
+
+function view(id) {
+  let v = views.get(id);
+
+  if(!v) {
+    const raw = document.createElement('div');
+    const mon = {};
+    raw.hidden = true;
+    for(const k of PANES) {
+      mon[k] = document.createElement('div');
+      mon[k].hidden = true;
+      $('pane-' + k).querySelector('.content').appendChild(mon[k]);
+    }
+    $('term').appendChild(raw);
+    v = { id, mon, raw, cur: null, pending: '', verbose: null, block: null, busy: false, attn: false };
+    views.set(id, v);
+  }
+
+  return v;
+}
+
+const isShown = v => v.id == shown;
+
+/* block class -> pane: model text, tool calls and asks, everything else */
+const PANE_OF = { box: 'reasoning', answer: 'reasoning', tool: 'tools', card: 'tools', ask: 'tools' };
+
+/* the page follows new output only while the reader is at the bottom (data-away on #middle) */
+$('middle').addEventListener('scroll', e => {
+  const m = e.currentTarget;
+  if(m.scrollHeight - m.scrollTop - m.clientHeight > 24) m.dataset.away = '1'; else delete m.dataset.away;
+});
+
+function scroll() {
+  const m = $('middle');
+  if(!m.dataset.away) m.scrollTop = m.scrollHeight;
+  $('term').scrollTop = $('term').scrollHeight;
+}
+
+/* ---- raw stream ---- */
+
+function term(v, text) {
+  v.raw.textContent += text;
+  if(isShown(v)) scroll();
+}
+
+/* stream text goes to the raw pane and, as one growing answer block, to the monitor pane */
+function stream(v, text) {
+  term(v, text);
+
+  if(!v.mirror || (!v.out && !text.trim())) return;
+  if(!v.out) { v.out = mon(v, 'answer', ''); v.outRaw = ''; }
+  v.outRaw += text;
+  v.out.innerHTML = hl(v.outRaw);
+  if(isShown(v)) scroll();
+}
+
+/* appends stream text; a \x1e line is a payload: {"harness":"confirm",...} up to the newline */
+function feed(v, chunk) {
+  const seen = /(?:^|\n)verbose: (on|off)\s*$/m.exec(chunk);
+
+  if(seen) setVerboseState(v, seen[1] == 'on');
+  v.pending += chunk;
+
+  for(;;) {
+    const at = v.pending.indexOf(RS);
+
+    if(at == -1) {
+      stream(v, v.pending.replace(ANSI, ''));
+      v.pending = '';
+      return;
+    }
+
+    stream(v, v.pending.slice(0, at).replace(ANSI, ''));
+
+    const nl = v.pending.indexOf('\n', at);
+
+    if(nl == -1) {
+      v.pending = v.pending.slice(at);   // wait for the rest of the line
+      return;
+    }
+
+    const body = v.pending.slice(at + 1, nl);
+    v.pending = v.pending.slice(nl + 1);
+
+    try {
+      const p = JSON.parse(body);
+      if(p.harness == 'confirm') block(v, p);
+      else term(v, `[payload ${p.harness}]\n`);
+    } catch {
+      term(v, `[bad payload] ${body}\n`);
+    }
+  }
+}
+
+/* ---- monitor: activity events as coloured blocks (the TUI's palette) ---- */
+
+/* `code` spans and numbers in escaped text */
+const inline = s => esc(s).replace(/`([^`\n]+)`/g, '<span class="code">$1</span>').replace(/(^|\n)(\d+\.)(?=\s)/g, '$1<span class="num">$2</span>');
+
+/* a fenced line: quoted strings green, a whole-line # comment dim */
+const codeLine = l => /^\s*#/.test(l) ? `<span class="cmt">${esc(l)}</span>` : esc(l).replace(/("[^"\n]*"|'[^'\n]*')/g, '<span class="str">$1</span>');
+
+/* text with ```lang fences: prose through inline(), a fence as a bordered block (an open one while streaming) */
+function hl(text) {
+  let out = '', prose = [], code = null;
+
+  const flush = () => { if(prose.length) out += inline(prose.join('\n')); prose = []; };
+
+  for(const l of text.split('\n')) {
+    const f = /^\s*```(\S*)\s*$/.exec(l);
+
+    if(code) {
+      if(f) { out += `<div class="fence"><span class="label">${esc(code.lang || 'code')}</span><pre>${code.lines.map(codeLine).join('\n')}</pre></div>`; code = null; } else code.lines.push(l);
+    } else if(f) { flush(); code = { lang: f[1], lines: [] }; } else prose.push(l);
+  }
+
+  flush();
+  if(code) out += `<div class="fence open"><span class="label">${esc(code.lang || 'code')}</span><pre>${code.lines.map(codeLine).join('\n')}</pre></div>`;
+  return out;
+}
+
+function mon(v, cls, html) {
+  v.out = null;   // a new block ends the growing stream block
+  const d = document.createElement('div');
+  d.className = cls;
+  d.innerHTML = html;
+  v.mon[PANE_OF[cls.split(' ')[0]] ?? 'execution'].appendChild(d);
+  if(isShown(v)) scroll();
+  return d;
+}
+
+/* verbose off: a tool result shows 3 lines and a count; on: what the session sent (cut at 2000 chars) */
+function resultText(v, text) {
+  const lines = (text ?? '').split('\n');
+  const keep = v.verbose ? 12 : 3;
+  const more = lines.length > keep ? `\n… ${lines.length - keep} more lines (Verbose shows them)` : '';
+  return esc(lines.slice(0, keep).join('\n')).replace(/\b\d+\b/g, '<span class="num">$&</span>') + (v.verbose || !more ? '' : more);
+}
+
+const WRITE_TOOLS = new Set(['edit_file', 'insert_above', 'write_file']);
+
+/* what a write tool changes, as [sign, line] rows: edit_file -> old lines '-', new lines '+' */
+function diffRows(name, a = {}) {
+  const rows = (t, sign) => String(t ?? '').split('\n').map(l => [sign, l]);
+
+  if(name == 'edit_file') return [...rows(a.old_string, '-'), ...rows(a.new_string, '+')];
+  if(name == 'insert_above') return [[' ', `above: ${a.anchor ?? '?'}`], ...rows(a.text, '+')];
+  return rows(a.content, '+');
+}
+
+/* a write tool call as a bordered card with a red/green diff; toolresult closes it with the check or cross */
+function writeCard(v, ev) {
+  const rows = diffRows(ev.name, ev.args);
+  const keep = v.verbose ? 200 : 20;
+  const cls = { '-': 'del', '+': 'add', ' ': 'ctx' };
+  const body = rows.slice(0, keep).map(([s, l]) => `<div class="${cls[s]}">${s} ${esc(l)}</div>`).join('') +
+    (rows.length > keep ? `<div class="idle">\u2026 ${rows.length - keep} more lines (Verbose shows them)</div>` : '');
+
+  return { name: ev.name, el: mon(v, 'card', `<span class="label"><b>\u2026</b> ${esc(ev.name)} ${esc(ev.args?.path ?? '')}</span>${body}`) };
+}
+
+function activity(v, ev) {
+  const { phase } = ev;
+
+  v.busy = phase != 'idle';
+  if(v.busy && !v.t0) { v.t0 = Date.now(); v.reqs = 0; }   // attached mid-turn: time from the first event seen
+  renderSessions();
+
+  if(phase == 'reasoning' || phase == 'answer') {
+    if(v.cur?.phase != phase) v.cur = { phase, raw: '', el: mon(v, phase == 'reasoning' ? 'box' : 'answer', '') };
+    v.cur.raw += ev.text ?? '';
+    v.cur.el.innerHTML = (phase == 'reasoning' ? '<span class="label">reasoning</span>' : '') + hl(v.cur.raw);
+    if(isShown(v)) scroll();
+    return;
+  }
+
+  v.cur = null;
+
+  switch (phase) {
+    case 'request':
+      if(!v.t0) { v.t0 = Date.now(); v.reqs = 0; }
+      v.reqs++;
+      v.model = ev.model;
+      mon(v, 'ev-request', `&gt;&gt; request <span class="model">${esc(ev.model ?? '')}</span>, <span class="tok">${ev.messages ?? '?'}</span> messages`);
+      break;
+    case 'toolcall': {
+      if(WRITE_TOOLS.has(ev.name)) { v.card = writeCard(v, ev); break; }
+
+      const args = Object.entries(ev.args ?? {}).map(([k, x]) => `${k}=${typeof x == 'string' ? x : JSON.stringify(x)}`).join(' ').slice(0, v.verbose ? 600 : 240);
+      mon(v, 'tool', `<span class="dot">●</span> <span class="tname">${esc(ev.name)}</span> <span class="targs">${esc(args)}</span>`);
+      break;
+    }
+    case 'toolresult': {
+      const c = v.card?.name == ev.name ? v.card : null;
+
+      if(!c) { mon(v, 'result', `└ ${resultText(v, ev.text)}`); break; }
+
+      const failed = /^(error|\(declined)/.test(ev.text ?? '');
+
+      v.card = null;
+      c.el.classList.add(failed ? 'err' : 'done');
+      c.el.querySelector('.label b').textContent = failed ? '\u2718' : '\u2714';
+      if(failed) c.el.insertAdjacentHTML('beforeend', `<div class="del">${esc((ev.text ?? '').split('\n')[0])}</div>`);
+      break;
+    }
+    case 'idle':
+      if(v.t0) {
+        const secs = ((Date.now() - v.t0) / 1000).toFixed(1);
+        const seen = v.reqs ? ` - <span class="model">${esc(v.model ?? '')}</span>, <span class="tok">${v.reqs}</span> request${v.reqs == 1 ? '' : 's'}` : '';
+        mon(v, 'timing', `done in <span class="t">${secs}s</span>${seen}`);
+        v.t0 = null;
+      } else mon(v, 'idle', '— idle');
+      break;
+    default: mon(v, 'idle', esc(`-- ${phase}`));
+  }
+}
+
+/* ---- asks: the session's approvals and questions (ask_open), answered here, in the TUI or by phalanx-ctl ---- */
+
+/* the lines of a diff or command, coloured by their first character */
+const detailHtml = text => text.split('\n').map(l => `<div class="${l[0] == '-' ? 'del' : l[0] == '+' ? 'add' : 'ctx'}">${esc(l)}</div>`).join('');
+
+function askOpen(v, ev) {
+  v.asks ??= new Map();
+  if(v.asks.has(ev.promptId)) return;   // sent again on re-attach
+
+  const el = mon(v, 'ask', `<span class="label">? ${esc(ev.kind)}</span>` +
+    (ev.message ? `<div class="msg">${esc(ev.message)}</div>` : '') +
+    `<div class="q">${esc(ev.title)}</div>` +
+    (ev.detail ? `<div class="detail">${detailHtml(ev.detail)}</div>` : '') +
+    '<div class="opts"></div><div class="res"></div>');
+  const opts = el.querySelector('.opts');
+  const reply = body => {
+    for(const b of el.querySelectorAll('button, input')) b.disabled = true;
+    el.querySelector('.res').textContent = 'sent, waiting for the session...';
+    sendMsg({ type: 'ask_reply', session_id: v.id, promptId: ev.promptId, ...body });
+  };
+
+  if(ev.kind == 'ask') {
+    const input = document.createElement('input');
+    const send = document.createElement('button');
+
+    input.placeholder = 'answer';
+    send.textContent = 'Answer';
+    send.onclick = () => reply({ text: input.value });
+    input.onkeydown = e => { if(e.key == 'Enter') send.click(); };
+    opts.append(input, send);
+  } else
+    ev.options.forEach((o, i) => {
+      const b = document.createElement('button');
+      b.textContent = o;
+      b.className = i == ev.options.length - 1 ? 'no' : i == 0 ? 'yes' : '';
+      b.onclick = () => reply({ choice: i });
+      opts.append(b);
+    });
+
+  v.asks.set(ev.promptId, { el, ev });
+  v.attn = !isShown(v);
+  term(v, `? ${ev.title} (answer in the Monitor view, the TUI or phalanx-ctl)\n`);
+  if(isShown(v)) setView('monitor'); else renderSessions();
+  scroll();
+}
+
+function askResolved(v, ev) {
+  const a = v.asks?.get(ev.promptId);
+
+  if(!a) return;
+
+  const what = ev.choice != null ? a.ev.options[ev.choice] : ev.text;
+
+  for(const b of a.el.querySelectorAll('button, input')) b.disabled = true;
+  a.el.classList.add('done');
+  a.el.querySelector('.res').textContent = `answered by ${ev.by}: ${what ?? ''}${ev.note ? ` (${ev.note})` : ''}`;
+  term(v, `> ${what ?? ''} (${ev.by})\n`);
+
+  /* the same approval also came as the \x1e AST modal: close that one too */
+  if(a.ev.title == 'Allow execution?' && v.block) {
+    v.block = null;
+    if(isShown(v)) hideBlock();
+  }
+}
+
+function askError(v, ev) {
+  const a = v.asks?.get(ev.promptId);
+
+  if(!a) return;
+  a.el.querySelector('.res').textContent = `refused: ${ev.error}`;
+  if(ev.error != 'not pending') for(const b of a.el.querySelectorAll('button, input')) b.disabled = false;
+}
+
+/* the socket is gone: what is still open cannot be answered from here */
+function staleAsks() {
+  for(const v of views.values())
+    for(const { el } of v.asks?.values() ?? [])
+      if(!el.classList.contains('done')) {
+        el.classList.add('done');
+        for(const b of el.querySelectorAll('button, input')) b.disabled = true;
+        el.querySelector('.res').textContent = 'connection lost';
+      }
+}
+
+function sessionEvent(v, ev) {
+  switch (ev.type) {
+    case 'ask_open': askOpen(v, ev); break;
+    case 'ask_resolved': askResolved(v, ev); break;
+    case 'ask_error': askError(v, ev); break;
+    case 'activity': activity(v, ev); break;
+    case 'waiting':
+      v.attn = !isShown(v);
+      mon(v, 'waiting', `waiting for you at the terminal (${esc(ev.kind)}): ${esc(ev.text)}`);
+      renderSessions();
+      break;
+    case 'ready': v.cur = null; v.busy = false; renderSessions(); break;
+  }
+}
+
+/* ---- history: the saved conversation (session cache), shown before the live events ---- */
+
+const textOf = c => typeof c == 'string' ? c : Array.isArray(c) ? c.map(p => p?.text ?? '').join('') : String(c ?? '');
+const argsText = (args, max) => Object.entries(args ?? {}).map(([k, x]) => `${k}=${typeof x == 'string' ? x : JSON.stringify(x)}`).join(' ').slice(0, max);
+
+/* a long saved prompt shows its first lines and a count */
+function clip(text, max = 8) {
+  const lines = text.split('\n');
+  return lines.length > max ? `${lines.slice(0, max).join('\n')}\n\u2026 ${lines.length - max} more lines` : text;
+}
+
+/* the same blocks the live events make: user line, answer, tool call, tool result (reasoning is not saved) */
+function history(v, h) {
+  if(h.verbose != null && v.verbose == null) setVerboseState(v, h.verbose);
+
+  if(h.total > h.data.length) {
+    mon(v, 'idle', `\u2026 ${h.total - h.data.length} earlier messages not shown`);
+    term(v, `... ${h.total - h.data.length} earlier messages not shown\n`);
+  }
+
+  for(const m of h.data) {
+    const text = textOf(m.content);
+
+    if(m.role == 'user') {
+      mon(v, 'ev-request', `&gt; ${esc(clip(text))}`);
+      term(v, `> ${clip(text)}\n`);
+    } else if(m.role == 'assistant') {
+      if(text) {
+        mon(v, 'answer', hl(text));
+        term(v, `${text}\n`);
+      }
+
+      for(const tc of m.toolCalls ?? []) {
+        mon(v, 'tool', `<span class="dot">\u25cf</span> <span class="tname">${esc(tc.name)}</span> <span class="targs">${esc(argsText(tc.args, 240))}</span>`);
+        term(v, `* ${tc.name} ${argsText(tc.args, 240)}\n`);
+      }
+    } else if(m.role == 'tool') {
+      mon(v, 'result', `\u2514 ${resultText(v, text)}`);
+      term(v, `  ${text.split('\n').slice(0, 3).join('\n  ')}\n`);
+    }
+  }
+
+  mon(v, 'idle', '\u2014 saved history above, live below');
+  term(v, '--- live ---\n');
+}
+
+/* ---- verbose: the session's own switch (/verbose on|off = Ctrl-O), the page follows its reply ---- */
+
+function setVerboseState(v, on) {
+  v.verbose = on;
+  if(isShown(v)) paintVerbose();
+}
+
+function paintVerbose() {
+  const on = views.get(shown)?.verbose;
+  $('verbose').classList.toggle('on', !!on);
+  $('verbose').textContent = on == null ? 'Verbose ?' : `Verbose ${on ? 'on' : 'off'}`;
+}
+
+function toggleVerbose() {
+  const v = views.get(shown);
+
+  if(v) sendMsg({ type: 'input', session_id: v.id, data: `/verbose ${v.verbose ? 'off' : 'on'}\n` });
+}
+
+/* ---- AST intercept ---- */
+
+function block(v, p) {
+  v.block = p;
+  v.attn = !isShown(v);
+  term(v, `$ harness ${p.harness}: ${(p.blocked ?? []).length} command(s) blocked, awaiting approval\n`);
+  mon(v, 'waiting', `harness ${esc(p.harness)}: ${(p.blocked ?? []).length} command(s) blocked, awaiting approval`);
+  if(isShown(v)) showBlock(p);
+  else renderSessions();
+}
+
+function showBlock(p) {
+  const blocked = p.blocked ?? [];
+  let out = esc(JSON.stringify(p, null, 2));
+
+  for(const b of blocked)
+    out = out.replace(esc(JSON.stringify(b.command)).replace(/^"|"$/g, ''), m => `<span class="rm">${m}</span>`);
+  out = out.replace(/("rm",\s*"-rf",\s*"\/")/, '<span class="rm">$1</span>');
+  $('json').innerHTML = out;
+
+  $('diff').innerHTML = blocked.map(b => `<div class="rm">- ${esc(b.command)}</div>`).join('') +
+    `<div class="ok">+ ${esc(p.script ?? '')}</div>`;
+  $('reason').textContent = blocked.map(b => `${b.command}: ${b.reason}`).join('; ');
+  $('modal').hidden = false;
+  $('middle').classList.add('paused');
+}
+
+function hideBlock() {
+  $('modal').hidden = true;
+  $('middle').classList.remove('paused');
+}
+
+function decide(approved) {
+  const v = views.get(shown);
+
+  hideBlock();
+  if(!v) return;
+  v.block = null;
+  term(v, approved ? '> approved\n' : '> denied\n');
+  sendMsg({ type: 'input', session_id: v.id, data: approved ? 'y\n' : 'n\n' });
+}
+
+/* ---- left pane and select: sessions ---- */
+
+function renderSessions() {
+  $('sessions').innerHTML = sessions.map(s => {
+    const v = views.get(s.id);
+    const cls = [s.id == shown ? 'active' : '', v?.busy ? 'busy' : '', v?.attn ? 'attn' : ''].join(' ');
+    return `<li data-id="${esc(s.id)}" class="${cls}"><span class="dot ok"></span>${esc(s.name)}${s.model ? ` <span class="muted">${esc(s.model)}</span>` : ''}${s.mock ? ' <span class="muted">(mock)</span>' : ''}${v?.attn ? ' !' : ''}</li>`;
+  }).join('');
+
+  $('sessionpick').innerHTML = sessions.map(s => `<option value="${esc(s.id)}"${s.id == shown ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
+}
+
+/* show session `id`: its buffers, its pending block, its verbose state */
+function select(id) {
+  const v = view(id);
+
+  shown = id;
+  v.attn = false;
+
+  for(const x of views.values())
+    x.raw.hidden = x !== v;
+  for(const x of views.values()) for(const k of PANES) x.mon[k].hidden = x !== v;
+
+  if(!v.attached && id != 'demo') {
+    v.attached = true;
+    sendMsg({ type: 'attach', session_id: id });
+  }
+
+  setView(sessions.find(s => s.id == id)?.mock ? 'raw' : 'monitor');
+  if(v.block) showBlock(v.block); else hideBlock();
+  paintVerbose();
+  renderSessions();
+  scroll();
+}
+
+/* ---- right pane: telemetry (functions ready; the TUI may not send it yet) ---- */
+
+function updateContext(pct) {
+  $('ctx').style.width = `${pct}%`;
+  $('ctxlabel').textContent = `${pct}% of 32k`;
+}
+
+function updateGitDiff(text) {
+  $('gitdiff').innerHTML = esc(text).replace(/\+\d+/, m => `<span class="add">${m}</span>`).replace(/-\d+/, m => `<span class="del">${m}</span>`);
+}
+
+function updateTelemetry(t) {
+  if(t.context_pct != null) updateContext(t.context_pct);
+  if(t.git_diff != null) updateGitDiff(t.git_diff);
+  if(t.quota_pct != null) {
+    $('quota').style.width = `${t.quota_pct}%`;
+    $('quotalabel').textContent = `${t.quota_pct}% of daily tokens`;
+  }
+}
+
+function setView(v) {
+  $('middle').dataset.view = v;
+  for(const b of document.querySelectorAll('#viewtabs button[data-view]'))
+    b.classList.toggle('on', b.dataset.view == v);
+}
+
+function renderRouting() {
+  $('routing').tBodies[0].innerHTML = ROUTES.map(([r, m, c, h]) =>
+    `<tr><td>${r}</td><td>${m}</td><td>${c}</td><td><span class="dot ${h}"></span>${h}</td></tr>`).join('');
+}
+
+/* ---- websocket ---- */
+
+function sendMsg(m) {
+  if(ws && ws.readyState == 1) ws.send(JSON.stringify(m));
+}
+
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => $('wsstate').textContent = 'open';
+  ws.onclose = () => { $('wsstate').textContent = 'closed'; staleAsks(); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    const v = m.session_id != null ? view(String(m.session_id)) : null;
+
+    switch (m.type) {
+      case 'sessions_list': {
+        const first = !sessions.length;
+        sessions = m.data;
+        renderSessions();
+        if(first && sessions.length) select(sessions[0].id);
+        break;
+      }
+      case 'output': v.mirror = !!m.llm; feed(v, m.data); break;   // llm: text of the gateway proxy, not a session's own output
+      case 'history': history(v, m); break;
+      case 'event': sessionEvent(v, m.data); break;
+      case 'telemetry': if(isShown(v)) updateTelemetry(m.data); break;
+    }
+  };
+}
+
+renderRouting();
+
+for(const b of document.querySelectorAll('#tabs button'))
+  b.onclick = () => {
+    for(const x of document.querySelectorAll('#tabs button, #grid > .pane'))
+      x.classList.toggle('active', x === b || x.id === b.dataset.pane);
+  };
+
+for(const b of document.querySelectorAll('#viewtabs button[data-view]'))
+  b.onclick = () => setView(b.dataset.view);
+setView('raw');
+
+$('verbose').onclick = toggleVerbose;
+$('sessionpick').onchange = e => select(e.target.value);
+$('sessions').onclick = e => {
+  const li = e.target.closest('li');
+  if(li) select(li.dataset.id);
+};
+
+$('inputbar').onsubmit = e => {
+  e.preventDefault();
+  const text = $('input').value;
+  const v = views.get(shown);
+
+  if(!text.trim() || !v) return;
+  term(v, `> ${text}\n`);
+  mon(v, 'ev-request', `&gt; ${esc(text)}`);
+  sendMsg({ type: 'input', session_id: v.id, data: `${text}\n` });
+  $('input').value = '';
+};
+$('input').onkeydown = e => {
+  if(e.key == 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    $('inputbar').requestSubmit();
+  }
+};
+
+$('yes').onclick = () => decide(true);
+$('no').onclick = () => decide(false);
+addEventListener('keydown', e => {
+  if($('modal').hidden || e.target == $('input')) return;
+  if(/^y$/i.test(e.key)) decide(true);
+  if(/^n$/i.test(e.key)) decide(false);
+});
+
+if(new URLSearchParams(location.search).has('demo')) {
+  const v = view('demo');
+  select('demo');
+  block(v, DEMO);
+}
+
+connect();
+setInterval(() => sendMsg({ type: 'list' }), 5000);   // sessions started later show up

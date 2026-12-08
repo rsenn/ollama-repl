@@ -14,9 +14,9 @@ const write = (path, text) => {
 };
 
 /* the two directories live in a scratch HOME and XDG_CONFIG_HOME */
-for(const d of ['', '/cfg', '/cfg/ollama-repl', '/cfg/ollama-repl/skills', '/cfg/ollama-repl/skills/alpha', '/home', '/home/.claude', '/home/.claude/skills', '/home/.claude/skills/beta', '/home/.claude/skills/real', '/home/.claude/skills/real/alpha', '/home/.claude/skills/alphabet']) mkdir(root + d, 0o755);
-write(`${root}/cfg/ollama-repl/skills/alpha/SKILL.md`, '---\nname: alpha\ndescription: first line\n  continued here\n---\n\n# Alpha\nbody of the config alpha\n');
-write(`${root}/cfg/ollama-repl/skills/plain.md`, 'no front matter, just text\n');
+for(const d of ['', '/cfg', '/cfg/phalanx', '/cfg/phalanx/skills', '/cfg/phalanx/skills/alpha', '/home', '/home/.claude', '/home/.claude/skills', '/home/.claude/skills/beta', '/home/.claude/skills/real', '/home/.claude/skills/real/alpha', '/home/.claude/skills/alphabet']) mkdir(root + d, 0o755);
+write(`${root}/cfg/phalanx/skills/alpha/SKILL.md`, '---\nname: alpha\ndescription: first line\n  continued here\n---\n\n# Alpha\nbody of the config alpha\n');
+write(`${root}/cfg/phalanx/skills/plain.md`, 'no front matter, just text\n');
 write(`${root}/home/.claude/skills/beta/SKILL.md`, '---\nname: beta\ndescription: "quoted beta"\n---\nbeta body\n');
 write(`${root}/home/.claude/skills/alphabet/SKILL.md`, '---\ndescription: >\n  folded\n  text\n---\nabc\n');
 write(`${root}/home/.claude/skills/alpha.dup`, 'not a skill');

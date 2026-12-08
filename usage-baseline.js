@@ -1,6 +1,6 @@
 #!/usr/bin/env qjsm
 /**
- * usage-baseline: the numbers of usage.jsonl (the requests of every session, ~/.cache/ollama-repl/) that the health,
+ * usage-baseline: the numbers of usage.jsonl (the requests of every session, ~/.cache/phalanx/) that the health,
  * exploration and failover changes are measured against, see doc/HEALTH-EXPERIMENTS.md.
  *
  *   qjsm usage-baseline.js [--days N] [--origin URL] [--json]

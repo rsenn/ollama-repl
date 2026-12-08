@@ -6,7 +6,7 @@ const check = (what, ok) => {
   if(!ok) throw new Error(`test-pane-scroll: ${what}`);
 };
 
-const out = open('/tmp/ollama-repl-test-pane.out', 'w');
+const out = open('/tmp/phalanx-test-pane.out', 'w');
 const tui = new Tui({ status: () => 'status', out, mouse: false });
 tui.start();
 const lines = Array.from({ length: 100 }, (_, i) => `line ${i}`);

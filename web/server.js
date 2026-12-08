@@ -1,0 +1,517 @@
+/* web server: static files plus a WebSocket proxy to phalanx sessions.
+ *
+ *   browser <-- ws /ws --> this server <-- unix socket --> phalanx --listen
+ *
+ * runs on bun (Bun.connect for the sockets); without Bun.connect only the
+ * mock "local" session works.
+ */
+import fs from 'fs';
+
+const USAGE = `usage: server.js [options]
+
+  -h, --help       show this help
+  -H, --host HOST  address to listen on (default 127.0.0.1)
+  -p, --port PORT  port to listen on (default 8080)
+  -d, --dev        development mode: log requests, ws events, files read
+      --no-demo    do not start the mock UNIX socket session "demo"
+`;
+
+/* --host H, --host=H, -H H; returns { host, port, dev } or exits */
+function parseArgs(argv) {
+  const opts = { host: '127.0.0.1', port: 8080, dev: false, demo: true };
+  const fail = msg => {
+    process.stderr.write(`server.js: ${msg}\n\n${USAGE}`);
+    process.exit(2);
+  };
+
+  for(let i = 0; i < argv.length; i++) {
+    let [flag, value] = argv[i].startsWith('--') && argv[i].includes('=') ? argv[i].split(/=(.*)/s) : [argv[i]];
+    const need = () => value ?? argv[++i] ?? fail(`${flag} needs a value`);
+
+    switch (flag) {
+      case '-h': case '--help': process.stdout.write(USAGE); process.exit(0); break;
+      case '-d': case '--dev': opts.dev = true; break;
+      case '--no-demo': opts.demo = false; break;
+      case '-H': case '--host': opts.host = need(); break;
+      case '-p': case '--port':
+        opts.port = +need();
+        if(!Number.isInteger(opts.port) || opts.port < 0 || opts.port > 65535) fail('invalid port');
+        break;
+      default: fail(`unknown option ${argv[i]}`);
+    }
+  }
+
+  return opts;
+}
+
+const { host, port, dev, demo } = parseArgs(process.argv.slice(2));
+const log = (...a) => dev && console.log(new Date().toISOString().slice(11, 23), ...a);
+const dir = import.meta.dirname ?? import.meta.url.replace(/^file:\/\//, '').replace(/\/[^/]*$/, '');
+const types = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+/* a socket of a session can close after its browser left; qjsm throws on a closed ws, bun does not */
+const send = (ws, msg) => { try { ws.send(JSON.stringify(msg)); } catch {} };
+
+/* ---- demo session: a mock UNIX socket that echoes and sends a fake AST confirm every 5 s ---- */
+
+const DEMO_SOCK = '/tmp/phalanx-demo.sock';
+const DEMO_ID = 'demo-unix';
+const DEMO_PAYLOAD = `\x1e${JSON.stringify({
+  harness: 'confirm',
+  ast: [{ type: 'pipeline', children: [{ type: 'command', argv: ['rm', '-rf', '/'] }] }],
+  blocked: [{ command: 'rm -rf /', reason: 'demo' }],
+  script: 'echo hello; :',
+})}\n`;
+let demoUp = false;
+
+function startDemo() {
+  if(typeof Bun.listen != 'function') return;
+
+  try { fs.rmSync(DEMO_SOCK, { force: true }); } catch {}
+
+  const timers = new Map();
+
+  Bun.listen({
+    unix: DEMO_SOCK,
+    socket: {
+      open(s) {
+        log('demo: client connected');
+        s.write('demo socket: type anything (echoed); a confirm arrives every 5 s\n');
+        timers.set(s, setInterval(() => s.write(DEMO_PAYLOAD), 5000));
+      },
+      data(s, bytes) { s.write(bytes); },   // echo
+      close(s) { clearInterval(timers.get(s)); timers.delete(s); },
+      error(s) { clearInterval(timers.get(s)); timers.delete(s); },
+    },
+  });
+
+  demoUp = true;
+  process.on('exit', () => { try { fs.rmSync(DEMO_SOCK, { force: true }); } catch {} });
+  process.on('SIGINT', () => process.exit(0));
+}
+
+if(demo) startDemo();
+
+/* ---- sessions: $XDG_RUNTIME_DIR/phalanx/<pid>.json, same as ctl.js ---- */
+
+/* the renamed harness registers under phalanx/, the installed older one under ollama-repl/ */
+const controlDirs = () => ['phalanx', 'ollama-repl'].map(n => `${process.env.XDG_RUNTIME_DIR || `${process.env.HOME}/.cache`}/${n}`);
+
+/* live sessions with their private socket path; the browser never sees paths */
+function scanSessions() {
+  const out = [];
+
+  for(const d of controlDirs()) {
+    let names = [];
+
+    try { names = fs.readdirSync(d); } catch {}
+
+    for(const name of names) {
+      if(!name.endsWith('.json')) continue;
+
+      try {
+        const info = JSON.parse(fs.readFileSync(`${d}/${name}`, 'utf8'));
+        process.kill(info.pid, 0);   // throws when the process is gone
+        out.push({ id: String(info.pid), name: info.name ?? String(info.pid), model: info.model, sock: info.sock });
+      } catch {}
+    }
+  }
+
+  if(demoUp) out.push({ id: DEMO_ID, name: 'demo', model: 'mock socket', sock: DEMO_SOCK, mock: true });
+
+  return out;
+}
+
+const publicList = list => (list.length ? list : [{ id: 'local', name: 'local', mock: true }])
+  .map(({ id, name, model, mock }) => ({ id, name, model, mock }));
+
+/* ---- history: the session cache, ~/.cache/phalanx/sessions/<name>/ (lib/session/session-cache.js) ---- */
+
+const HISTORY_KEEP = 200;   // messages sent on attach; the page says how many are older
+const cacheDirs = () => ['phalanx', 'ollama-repl'].map(n => `${process.env.XDG_CACHE_HOME || `${process.env.HOME}/.cache`}/${n}`);
+const readJson = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+
+/* the saved conversation and the saved verbose setting of a named session, or null */
+function loadHistory(name) {
+  const key = String(name).replace(/[^\w.@+-]/g, '_');   // sessionKey({ name })
+  const d = cacheDirs().map(c => `${c}/sessions/${key}`).find(x => fs.existsSync(`${x}/session.json`)) ?? '';
+  const conv = d && readJson(`${d}/session.json`);
+
+  if(!conv?.messages) return null;
+
+  const shown = conv.messages.filter(m => m.role != 'system');
+  return {
+    total: shown.length,
+    data: shown.slice(-HISTORY_KEEP).map(({ role, content, name, toolCalls }) => ({ role, content, name, toolCalls })),
+    verbose: readJson(`${d}/state.json`)?.settings?.verbose ?? null,
+  };
+}
+
+/* ---- mock session, used when no socket exists ---- */
+
+const MOCK_TELEMETRY = { context_pct: 41, git_diff: '+455 -97' };
+
+const CONFIRM = {
+  harness: 'confirm',
+  ast: [{ type: 'pipeline', children: [{ type: 'command', argv: ['rm', '-rf', '/'] }] }],
+  blocked: [{ command: 'rm -rf /', reason: 'root filesystem destruction' }],
+  script: 'echo hello; :',
+};
+
+/* every message about a session carries its id, so the page can keep several apart */
+const tell = (ws, id, msg) => send(ws, { ...msg, session_id: id });
+
+function mockInput(ws, data) {
+  const line = data.trim();
+  const st = ws.data;
+
+  if(st.confirming) {
+    st.confirming = false;
+    tell(ws, 'local', { type: 'output', data: /^y/i.test(line) ? 'approved (mock): running echo hello\nhello\n' : 'denied (mock)\n' });
+  } else if(/^\/verbose\b/.test(line)) {
+    if(/\bon$/.test(line)) st.verbose = true;
+    else if(/\boff$/.test(line)) st.verbose = false;
+    tell(ws, 'local', { type: 'output', data: `verbose: ${st.verbose ? 'on' : 'off'}\n` });
+  } else if(/\brm\s+-rf\b/.test(line)) {
+    st.confirming = true;
+    tell(ws, 'local', { type: 'output', data: `\x1e${JSON.stringify(CONFIRM)}\n` });
+  } else {
+    tell(ws, 'local', { type: 'output', data: `mock: ${line}\n` });
+  }
+
+  tell(ws, 'local', { type: 'output', data: 'local:~ $ ' });
+}
+
+/* ---- attach: one unix socket per session per browser connection ---- */
+
+/* the session speaks one JSON event per line (see ctl.js); output text goes through unchanged */
+function onSessionLine(ws, id, line) {
+  let ev;
+
+  try { ev = JSON.parse(line); } catch { return tell(ws, id, { type: 'output', data: `${line}\n` }); }
+
+  log('session event', id, ev.type);
+  if(ev.type == 'output') tell(ws, id, { type: 'output', data: ev.text });
+  else if(ev.type == 'telemetry') tell(ws, id, { type: 'telemetry', data: ev.data ?? ev });
+  else tell(ws, id, { type: 'event', data: ev });
+}
+
+async function attach(ws, id) {
+  const st = ws.data;
+
+  if(st.socks.has(id) || (id == 'local' && st.mock)) return;   // already attached: the page keeps its buffer
+
+  const info = scanSessions().find(s => s.id == id);
+
+  if(!info) {
+    if(id != 'local') return tell(ws, id, { type: 'output', data: `[session ${id} not found]\n` });
+    st.mock = true;
+    tell(ws, id, { type: 'output', data: 'local mock session (no phalanx --listen found)\ntry: rm -rf /   or   /verbose on\nlocal:~ $ ' });
+    return tell(ws, id, { type: 'telemetry', data: MOCK_TELEMETRY });
+  }
+
+  if(typeof Bun.connect != 'function')
+    return tell(ws, id, { type: 'output', data: '[Bun.connect is not available on this runtime]\n' });
+
+  const past = loadHistory(info.name);
+
+  if(past) tell(ws, id, { type: 'history', ...past });   // before the live events: the socket opens after this
+
+  const dec = new TextDecoder();
+  let buf = '';
+
+  st.socks.set(id, null);   // claim the slot while connecting
+
+  try {
+    const sock = await Bun.connect({
+      unix: info.sock,
+      socket: {
+        open() { log('attached', info.name, info.sock); tell(ws, id, { type: 'output', data: `[attached to ${info.name}]\n` }); },
+        data(_s, bytes) {
+          buf += dec.decode(bytes, { stream: true });
+
+          let nl;
+          while((nl = buf.indexOf('\n')) != -1) {
+            const l = buf.slice(0, nl);
+            buf = buf.slice(nl + 1);
+            if(l) onSessionLine(ws, id, l);
+          }
+        },
+        close() { st.socks.delete(id); log('session closed', info.name); tell(ws, id, { type: 'output', data: `\n[session ${info.name} closed]\n` }); },
+        error(_s, e) { tell(ws, id, { type: 'output', data: `\n[socket error: ${e.message}]\n` }); },
+      },
+    });
+
+    st.socks.set(id, sock);
+  } catch(e) {
+    st.socks.delete(id);
+    tell(ws, id, { type: 'output', data: `[cannot connect to ${info.sock}: ${e.message}]\n` });
+  }
+}
+
+/* ---- LLM proxy: prompt -> Ollama -> streamed answer -> shell blocks -> AST review -> /run ---- */
+
+const LLM_URL = `${process.env.FREELLMAPI_URL || 'http://localhost:8080/v1'}/chat/completions`;
+const LLM_KEY = process.env.FREELLMAPI_KEY;
+const LLM_MODEL = 'nemotron-3-ultra';
+const LLM_SYSTEM = 'You are a coding agent. To run something, reply with fenced ```sh blocks. ' +
+  'One command per line, no heredocs, no interactive programs; write files with printf or echo.';
+
+/* shell words and operators of one line: "a | b 'c d'" -> [{w:'a'},{op:'|'},{w:'b'},{w:'c d'}] */
+function tokenize(line) {
+  const out = [];
+  let w = null, q = null;
+
+  for(let i = 0; i < line.length; i++) {
+    const c = line[i];
+
+    if(q) {
+      if(c == q) q = null;
+      else if(c == '\\' && q == '"' && i + 1 < line.length) w += line[++i];
+      else w += c;
+    } else if(c == "'" || c == '"') { q = c; w ??= ''; }
+    else if(c == '\\' && i + 1 < line.length) w = (w ?? '') + line[++i];
+    else if(/\s/.test(c) || '|&;'.includes(c)) {
+      if(w != null) { out.push({ w }); w = null; }
+      if(!/\s/.test(c)) {
+        let op = c;
+        if((c == '|' || c == '&') && line[i + 1] == c) op += line[++i];
+        out.push({ op });
+      }
+    } else w = (w ?? '') + c;
+  }
+
+  if(w != null) out.push({ w });
+  return out;
+}
+
+/* a line as pipelines of commands: "a | b && c" -> [pipeline[a, b], pipeline[c]] */
+function parseLine(line) {
+  const pipes = [];
+  let cur = { type: 'pipeline', children: [] }, argv = [];
+  const endCmd = () => { if(argv.length) cur.children.push({ type: 'command', argv }); argv = []; };
+  const endPipe = () => { endCmd(); if(cur.children.length) pipes.push(cur); cur = { type: 'pipeline', children: [] }; };
+
+  for(const t of tokenize(line)) {
+    if(t.w != null) argv.push(t.w);
+    else if(t.op == '|') endCmd();
+    else endPipe();
+  }
+
+  endPipe();
+  return pipes;
+}
+
+const HOME_OR_ROOT = /^(\/|\/\*|~|~\/|~\/\*|\$HOME|\$HOME\/\*)$/;
+const DANGER = [
+  [a => a[0] == 'rm' && a.some(x => /^-\w*[rR]/.test(x) || x == '--recursive') && a.slice(1).some(x => HOME_OR_ROOT.test(x)), 'recursive delete of / or home'],
+  [a => /^mkfs/.test(a[0]), 'creates a filesystem'],
+  [a => a[0] == 'dd' && a.some(x => /^of=\/dev\//.test(x)), 'writes to a block device'],
+  [a => /^(shutdown|reboot|halt|poweroff)$/.test(a[0]), 'stops the machine'],
+  [a => a[0] == 'sudo' || a[0] == 'su', 'privilege escalation'],
+];
+
+/* why a line must not run, or null */
+function dangerOf(line, pipes) {
+  if(/:\s*\(\s*\)\s*\{/.test(line)) return 'fork bomb';
+
+  for(const p of pipes) {
+    const names = p.children.map(c => c.argv[0]);
+    if(/^(curl|wget)$/.test(names[0]) && names.slice(1).some(n => /^(sh|bash|zsh)$/.test(n))) return 'remote code piped into a shell';
+
+    for(const c of p.children)
+      for(const [test, reason] of DANGER)
+        if(test(c.argv)) return reason;
+  }
+
+  return null;
+}
+
+/* the commands of all ```sh|bash|shell|zsh blocks in an answer, one per line, comments dropped */
+function shellLines(text) {
+  const lines = [];
+
+  for(const m of text.matchAll(/```(?:sh|bash|shell|zsh)[^\n]*\n([\s\S]*?)```/g))
+    for(let l of m[1].split('\n')) {
+      l = l.replace(/^\s*\$\s+/, '').trim();
+      if(l && !l.startsWith('#')) lines.push(l);
+    }
+
+  return lines;
+}
+
+/* the \x1e confirm payload for commands: AST of every line, blocked lines, and the script without them */
+function reviewPayload(lines) {
+  const ast = [], blocked = [], safe = [];
+
+  for(const line of lines) {
+    const pipes = parseLine(line);
+    const reason = dangerOf(line, pipes);
+
+    ast.push(...pipes);
+    if(reason) blocked.push({ command: line, reason });
+    else safe.push(line);
+  }
+
+  return { harness: 'confirm', ast, blocked, script: safe.join(' && ') };
+}
+
+/* streams the model's answer to the page as output; shell blocks in it go to the review modal */
+async function ask(ws, id, prompt) {
+  const st = ws.data;
+
+  if(st.asking.has(id)) return tell(ws, id, { type: 'output', data: '[the model is still answering]\n' });
+  st.asking.add(id);
+
+  let text = '';
+
+  try {
+    const res = await fetch(LLM_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(LLM_KEY ? { authorization: `Bearer ${LLM_KEY}` } : {}) },
+      body: JSON.stringify({
+        model: LLM_MODEL,
+        stream: true,
+        messages: [{ role: 'system', content: LLM_SYSTEM }, { role: 'user', content: prompt }],
+      }),
+    });
+
+    if(!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
+
+    const dec = new TextDecoder();
+    let buf = '';
+
+    for await(const chunk of res.body) {
+      buf += dec.decode(chunk, { stream: true });
+
+      let nl;
+      while((nl = buf.indexOf('\n')) != -1) {
+        const l = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+
+        if(!l.startsWith('data:')) continue;   // SSE: "data: {json}" lines, "data: [DONE]" at the end
+
+        const body = l.slice(5).trim();
+        if(body == '[DONE]') continue;
+
+        const j = JSON.parse(body);
+        if(j.error) throw new Error(j.error.message ?? JSON.stringify(j.error));
+
+        const piece = j.choices?.[0]?.delta?.content;
+        if(piece) { text += piece; tell(ws, id, { type: 'output', data: piece, llm: true }); }
+      }
+    }
+  } catch(e) {
+    tell(ws, id, { type: 'output', data: `\n[llm ${LLM_MODEL}: ${e.message}]\n`, llm: true });
+  } finally {
+    st.asking.delete(id);
+  }
+
+  const lines = shellLines(text);
+
+  if(!lines.length) return tell(ws, id, { type: 'output', data: '\n' });
+
+  const payload = reviewPayload(lines);
+
+  st.pending.set(id, payload);
+  tell(ws, id, { type: 'output', data: `\n\x1e${JSON.stringify(payload)}\n` });
+}
+
+/* the modal's answer: yes sends `/run <safe script>` to the session socket, which runs it in qsh */
+function answer(ws, id, yes) {
+  const st = ws.data;
+  const p = st.pending.get(id);
+
+  st.pending.delete(id);
+
+  if(!yes) return tell(ws, id, { type: 'output', data: 'denied\n' });
+  if(!p.script) return tell(ws, id, { type: 'output', data: '[nothing safe to run]\n' });
+
+  const sock = st.socks.get(id);
+
+  if(!sock) return tell(ws, id, { type: 'output', data: '[no session socket attached: cannot run]\n' });
+
+  log('run', id, p.script);
+  sock.write(`/run ${p.script}\n`);
+}
+
+/* the browser's answer to an ask_open: one JSON line on the session socket, the session settles it once and tells everyone */
+function askReply(ws, id, msg) {
+  const sock = ws.data.socks.get(id);
+
+  if(!sock || typeof msg.promptId != 'string') return tell(ws, id, { type: 'event', data: { type: 'ask_error', promptId: msg.promptId, error: 'session not attached' } });
+
+  sock.write(`${JSON.stringify({ type: 'ask_reply', promptId: msg.promptId, choice: msg.choice, text: msg.text, note: msg.note, by: 'web' })}\n`);
+}
+
+/* a session takes one line per message: inner newlines become spaces, as ctl.js does */
+function input(ws, id, data) {
+  const st = ws.data;
+  const line = data.trim();
+
+  if(id == 'local' && st.mock && st.confirming) return mockInput(ws, data);                // mock's own confirm
+  if(st.pending.has(id) && /^[yn]$/i.test(line)) return answer(ws, id, /^y/i.test(line));  // our review
+  /* prompt -> gateway, only without a session socket: an attached phalanx gets the line itself, so its TUI shows it */
+  if(line && !line.startsWith('/') && !/^[yn]$/i.test(line) && !st.socks.get(id)) return ask(ws, id, line);
+
+  if(id == 'local' && st.mock) return mockInput(ws, data);
+
+  const sock = st.socks.get(id);
+
+  if(!sock) return tell(ws, id, { type: 'output', data: '[not attached: pick the session again]\n' });
+
+  sock.write(`${data.replace(/\n+$/, '').replaceAll('\n', ' ')}\n`);
+}
+
+const server = Bun.serve({
+  port,
+  hostname: host,
+  websocket: {
+    open(ws) {
+      const list = scanSessions();
+      log('ws open, sessions:', list.length);
+      send(ws, { type: 'sessions_list', data: publicList(list) });
+    },
+    message(ws, raw) {
+      let msg;
+
+      try { msg = JSON.parse(String(raw)); } catch { return log('ws bad json', String(raw)); }
+      log('ws message', msg.type, msg.session_id ?? '');
+
+      const id = String(msg.session_id ?? '');
+
+      if(msg.type == 'attach') attach(ws, id);
+      else if(msg.type == 'input' && typeof msg.data == 'string') input(ws, id, msg.data);
+      else if(msg.type == 'ask_reply') askReply(ws, id, msg);
+      else if(msg.type == 'list') send(ws, { type: 'sessions_list', data: publicList(scanSessions()) });
+    },
+    close(ws) {
+      for(const s of ws.data.socks.values()) s?.end();
+      log('ws close');
+    },
+  },
+  fetch(req, srv) {
+    const path = new URL(req.url).pathname;
+    log(req.method, path);
+
+    if(path == '/ws')
+      return srv.upgrade(req, { data: { socks: new Map(), mock: false, confirming: false, verbose: false, pending: new Map(), asking: new Set() } }) ? undefined : new Response('upgrade failed', { status: 400 });
+
+    const name = path == '/' ? 'console.html' : path.slice(1);
+
+    if(!/^[\w.-]+\.(html|js|css)$/.test(name)) {
+      log('  404 (rejected name)', name);
+      return new Response('not found', { status: 404 });
+    }
+
+    try {
+      const body = fs.readFileSync(`${dir}/${name}`, 'utf8');
+      log('  200', `${dir}/${name}`, body.length, 'chars');
+      return new Response(body, { headers: { 'content-type': types[name.split('.').pop()] + '; charset=utf-8' } });
+    } catch(e) {
+      log('  404', e.message ?? e);
+      return new Response('not found', { status: 404 });
+    }
+  },
+});
+
+console.log(`web on http://${host}:${port}/${dev ? ' (dev mode)' : ''}`);

@@ -1,4 +1,4 @@
-# TASK: Optimize `ollama-repl` Harness for Token and Request Efficiency
+# TASK: Optimize `phalanx` Harness for Token and Request Efficiency
 
 ## CORE OBJECTIVE
 Refactor the agent harness (C/QuickJS stack) to drastically reduce the number of LLM requests and token consumption during project maintenance and code patching.

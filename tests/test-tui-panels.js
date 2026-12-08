@@ -7,7 +7,7 @@ const check = (what, ok) => {
 };
 const plain = s => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
 
-const out = open('/tmp/ollama-repl-test-tui.out', 'w');
+const out = open('/tmp/phalanx-test-tui.out', 'w');
 const tui = new Tui({ status: () => 'status', out, mouse: false });
 tui.start();
 

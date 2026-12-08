@@ -14,7 +14,7 @@ for(const g of ['*.js', 'test-*', 'src/*.c', '**/*.md', 'lib/*/x.js', 'a?', '[ab
 const big = attachLimits(128000);
 const ATTACH_MAX_BYTES = big.file;
 
-const root = `/tmp/ollama-repl-test-file-refs-${os.getpid?.() ?? 0}`;
+const root = `/tmp/phalanx-test-file-refs-${os.getpid?.() ?? 0}`;
 os.mkdir(root, 0o755);
 os.mkdir(`${root}/build`, 0o755);
 

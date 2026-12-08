@@ -5,7 +5,7 @@ import { recordCooldownEvent, getLearnedCooldown, recordLocalFailure, saveCooldo
 import { UsageStats } from '../lib/session/usage-stats.js';
 import { remove } from 'os';
 
-const dir = `/tmp/ollama-repl-test-persist-${Date.now()}`;
+const dir = `/tmp/phalanx-test-persist-${Date.now()}`;
 setenv('XDG_CACHE_HOME', dir);
 const check = (what, ok) => {
   if(!ok) throw new Error(`test-persist: ${what}`);

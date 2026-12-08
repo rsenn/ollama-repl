@@ -1,4 +1,4 @@
-# ollama-repl
+# phalanx
 
 A small Claude-Code-style REPL for chatting with a local [Ollama](https://ollama.com)
 model (`--provider ollama`) about the files in your project. By default it
@@ -101,8 +101,8 @@ driven in your own browser (`--provider bridge`).
   switches are never saved. `session.json` is written whole or not at
   all; an unreadable one is kept as `session.json.corrupt`.
 - **Interrupting.** Esc while the harness works aborts the step that runs (the request, a wait, a tool) and the loop
-  around it decides what comes next: a `/each` batch goes on with the next item. **Esc three times within 2 seconds
-  stops the whole turn**: the running step is aborted, the prompt queue is cleared, and every loop of the turn ends
+  around it decides what comes next: a `/each` batch goes on with the next item. **Esc three times, or Ctrl-C twice, within 2 seconds
+  stops the whole turn** (a first Ctrl-C aborts the running step; Ctrl-C never quits while a request runs): the running step is aborted, the prompt queue is cleared, and every loop of the turn ends
   (tool rounds, retries and waits, batch items, sub-agent turns); it says "stopped" and keeps its finished rounds.
 - **Environment of a session.** The variables a run reads for its provider (`CEREBRAS_API_KEY` and `CEREBRAS_API_URL`
   for `--provider cerebras`, `OPENAI_*`, `GEMINI_API_KEY`, the `FREELLMAPI_*` ones) are recorded with the session, **values
@@ -114,7 +114,7 @@ driven in your own browser (`--provider bridge`).
 - **`/theme` (colour editor).** In the TUI `/theme` opens a full-screen editor for the palette: a list of the colours
   (swatch, name, hex, `*` when changed) and the rgb sliders of the highlighted one. Enter goes to the sliders (Up/Down
   channel, Left/Right 1, Shift 16, Home/End 0/255, Enter back), `r` resets a colour, `R` all, `s` saves
-  `~/.config/ollama-repl/theme.json` (only the colours that differ from the defaults), `u` goes back to the saved
+  `~/.config/phalanx/theme.json` (only the colours that differ from the defaults), `u` goes back to the saved
   state, `q` closes. On a terminal of 112 columns or more a sample screen sits right of the list, the cells of the
   highlighted colour underlined: click a cell (or `Tab`/`p`, arrows, Enter) to pick the colour that draws it; the
   wheel scrolls the list, a click on a slider row sets the channel. Every change shows at once in the whole TUI. `/theme list` prints the colours, `/theme reset`
@@ -234,7 +234,7 @@ qjsm repl.js [--provider ollama|gemini|openai|freellm|bridge] [--model NAME] [--
 (`qjsm`, not `qjs` - the REPL's service loop needs `os`/`std` available as
 globals, which `qjsm` does by default; plain `qjs` needs `--std` for the
 same effect.) Once installed (see the repo root's `CMakeLists.txt`), it's
-just `ollama-repl [...]` from `bin/`.
+just `phalanx [...]` from `bin/`.
 
 `--root` is the project directory file references and writes are resolved
 against - defaults to the current directory.
@@ -351,12 +351,12 @@ Engaged at warp 9 in 3.2s - auto:fast -> kilo/nvidia/nemotron-3.5-lightning:free
 | `/gateway models [FILTER]` | Models a request can use right now, with context window |
 | `/status` | Also the last route and the session's token totals |
 
-Per-model quotas live only in freellmapi's dashboard API. Give ollama-repl
+Per-model quotas live only in freellmapi's dashboard API. Give phalanx
 a dashboard session to see them, in `/gateway quota` and in the status
 line:
 - `FREELLMAPI_DASHBOARD_TOKEN`: a session token, valid for 30 days;
 - or `FREELLMAPI_EMAIL` + `FREELLMAPI_PASSWORD`, which log in at startup.
-- or nothing: at startup ollama-repl asks the browser on `--cdp-host`/
+- or nothing: at startup phalanx asks the browser on `--cdp-host`/
   `--cdp-port` (127.0.0.1:9222) for the token of a logged-in dashboard
   tab. The dashboard keeps it in localStorage. `/gateway login` also
   opens a dashboard tab in the background when none is open. The browser
@@ -387,11 +387,11 @@ dashboard login, so it is not queried.
 
 On a terminal a model's reply starts with a small beach scene in the
 theme gradient, `≋≈☼` (waves rising into the sun), instead of the old
-`provider>` prefix; piped output (scripts, `ollama-repl-ctl`) keeps
+`provider>` prefix; piped output (scripts, `phalanx-ctl`) keeps
 `provider> `. Status notes of newer features start with a teal `≋`
 (`waveNote()` in `lib/look.js`).
 
-On a terminal, ollama-repl keeps its input and three status rows at the
+On a terminal, phalanx keeps its input and three status rows at the
 bottom of the screen, in its own teal-to-amber look (`lib/tui/tui.js` for
 the layout, `lib/look.js` for the style, both on qjs-modules' `terminal`
 widgets):
@@ -441,7 +441,7 @@ last 1.4k+66 · session 2 req 3.0k tok · req/min ██·· 3/10 · gateway █
   file's line numbers, - lines red and + lines green.
 - The output of every `/command` is a panel titled with the command line,
   red when it reports an error. `/help` is a sectioned panel. Pipes and
-  `ollama-repl-ctl` clients get the plain text as before.
+  `phalanx-ctl` clients get the plain text as before.
 - Panels are at most half the screen high. The full text of every panel
   is kept: `/view N` opens panel N (the last one without N) in a
   full-screen pager on the terminal's alternate screen. Keys: arrows and
@@ -523,7 +523,7 @@ last 1.4k+66 · session 2 req 3.0k tok · req/min ██·· 3/10 · gateway █
   through the new address; providers that still fail get a second address.
   `/proxy off` and `/proxy on` switch the global proxy of the gateway
   (dashboard setting `enabled`, the URL stays saved, effective for the next
-  request; needs a dashboard session, also works through `ollama-repl-ctl`).
+  request; needs a dashboard session, also works through `phalanx-ctl`).
 - `/gateway limits [FILTER]` and `/gateway limited [FILTER]` (dashboard
   session needed) say what the gateway limits: per provider row the
   requests and tokens used of each period (minute, day, month budget) and
@@ -552,7 +552,7 @@ last 1.4k+66 · session 2 req 3.0k tok · req/min ██·· 3/10 · gateway █
   with a note. `spawn_agent` with `model: "standby"` runs a sub-agent on it.
   The status line shows `standby MODEL ✓ 3.1s`. The probes use the
   gateway's free quota, so it is off unless asked for.
-- Global configuration lives in `~/.config/ollama-repl/` (`$XDG_CONFIG_HOME`
+- Global configuration lives in `~/.config/phalanx/` (`$XDG_CONFIG_HOME`
   honoured): `settings.json` holds defaults for command-line options
   (provider, model, mode, compactAt, standby, ...; a command-line option
   wins), `delegates.json` what the sub-agent models did. `/config` shows
@@ -562,7 +562,7 @@ last 1.4k+66 · session 2 req 3.0k tok · req/min ██·· 3/10 · gateway █
   put in the environment at startup, a variable already set wins;
   `system.md` replaces the built-in system prompt.
 - Every session keeps its files under
-  `~/.cache/ollama-repl/sessions/KEY/` (`$XDG_CACHE_HOME` honoured), none
+  `~/.cache/phalanx/sessions/KEY/` (`$XDG_CACHE_HOME` honoured), none
   in the current directory: `session.json`, `session.log`, `diffs/`,
   `history` (input lines) and `state.json` (the last `/model PATTERN` and the model the last
   `/model` command picked: the next start of the session goes on with it unless `--model` is given).
@@ -591,7 +591,7 @@ last 1.4k+66 · session 2 req 3.0k tok · req/min ██·· 3/10 · gateway █
   lifts it. The gateway has no way to name a key per request and picks it
   itself, so the restriction holds for a key only where it is the only
   enabled key of its platform; the others are named in a warning.
-- **What is kept (`~/.cache/ollama-repl/`).** Beside the session
+- **What is kept (`~/.cache/phalanx/`).** Beside the session
   directories: `exploration.json` (what the exploration found per model),
   `ratings.json` (the rating state), `usage.jsonl` (a line per request:
   model, route, tokens, time, error, the retry number in its round; 90 days; `qjsm usage-baseline.js
@@ -721,7 +721,7 @@ last 1.4k+66 · session 2 req 3.0k tok · req/min ██·· 3/10 · gateway █
   is a single line, also the ones that happened before it was switched on;
   `/events` lists the last ones with a count per kind.
 - **Model rating.** Every gateway model has a score 0-100 for how good a
-  pick it is to use next, kept in `~/.cache/ollama-repl/ratings.json` and
+  pick it is to use next, kept in `~/.cache/phalanx/ratings.json` and
   adjusted as the harness learns: what the model is (the gateway's
   intelligence score, else a tier guessed from the name), its context
   window, real requests (answered, failed, how fast; limits such as 429
@@ -753,7 +753,7 @@ last 1.4k+66 · session 2 req 3.0k tok · req/min ██·· 3/10 · gateway █
   last day, then the rating. Each model gets the two probes described below; a provider
   that just rate-limited is not probed again in the same run (its other models are skipped
   and tried the next time). The answers are kept in one file for all
-  gateways, `~/.cache/ollama-repl/exploration.json`, and appear in the
+  gateways, `~/.cache/phalanx/exploration.json`, and appear in the
   Probe and Says columns the next time `/model health` runs. A model that
   passed is never prompted again (a failed one is asked again after an
   hour): from then on `/model health` only checks, without prompting, that
@@ -782,11 +782,11 @@ last 1.4k+66 · session 2 req 3.0k tok · req/min ██·· 3/10 · gateway █
   lucky run does not win (a prior), an untried model gets tried now and then,
   and a model that fails three times in a row for a kind is left out of it
   for a day. `/delegate` shows the ranking per kind and the memory.
-- Delegation to another instance: `ollama-repl --worker --provider gemini
+- Delegation to another instance: `phalanx --worker --provider gemini
   --root .` starts a worker (it listens like `--listen`, is named
   `worker-PROVIDER`, never delegates itself). A session on the same project
   root finds workers through the control sockets (the protocol of
-  `ollama-repl-ctl`) and counts them among the delegates, tried first: the
+  `phalanx-ctl`) and counts them among the delegates, tried first: the
   task goes in as one input line after a `/reset` (so every task starts
   clean), what the worker prints until it is idle again is the answer (spinner,
   echo and timing lines removed), a read-only task runs with `/mode plan`.
@@ -812,7 +812,7 @@ last 1.4k+66 · session 2 req 3.0k tok · req/min ██·· 3/10 · gateway █
   the cursor (`/gat` -> `/gat`**`eway`**): the part all matching commands
   share, nothing when they differ at once (`/mo`: mode, model, mouse). The
   same hint shows for an argument (`/mode pl` -> `an`).
-- `/skill` lists the skills found in `~/.config/ollama-repl/skills/` (its
+- `/skill` lists the skills found in `~/.config/phalanx/skills/` (its
   own; a directory with a `SKILL.md`, or a plain `NAME.md`) and
   `~/.claude/skills/` (the Claude Code ones, symlinks followed; the first
   directory wins on a name clash). `/skill NAME` puts the skill's text (the
@@ -890,7 +890,7 @@ contains the word. The table is generated from `lib/tui/keys-help.js`, so it can
 
 | Keys | What it does |
 | --- | --- |
-| `Esc`, `Ctrl-C` | cancel the running request (a lone Esc with nothing running is ignored) |
+| `Esc`, `Ctrl-C` | cancel the running request; Esc ×3 or Ctrl-C ×2 within 2 s stops the whole loop and clears the queue (a lone Esc with nothing running is ignored) |
 | `Esc Esc` | on an empty line, quit |
 | `Ctrl-X Ctrl-S` | send the typed prompt now: it goes ahead of the queue and cancels the running request |
 | `Shift-Tab`, `Alt-Tab` | cycle the mode: plan, auto, manual, edits |
@@ -1035,7 +1035,7 @@ itself, or when the scaffolding is what you're trying to rule out.
 
 `--no-system` drops only the built-in system prompt: tools, the project scan
 and file attachment stay. Meant for a controller (Claude Code over
-`--listen`) that brings its own: `ollama-repl-ctl send '/system file
+`--listen`) that brings its own: `phalanx-ctl send '/system file
 PROMPT.md'` sets it, `send /clear` empties the whole context to try again from
 scratch. A resumed session's saved system prompt is dropped too.
 
@@ -1046,7 +1046,7 @@ Three separate logs, not one - each answers a different question:
 - `-x`/`--debug` (or the `DEBUG` env var set to any non-empty value - not
   a numeric "level", `DEBUG=1` and `DEBUG=anything` behave identically)
   logs every raw request/response - and, with `--stream`, every
-  individual streamed chunk - to `~/.cache/ollama-repl/logs/DATE-TIME-NAME-PROVIDER.log` (e.g.
+  individual streamed chunk - to `~/.cache/phalanx/logs/DATE-TIME-NAME-PROVIDER.log` (e.g.
   `2026-11-25-041500-idempotent-quokka-openai.log`; append mode, `inspect()`-formatted, full
   depth) instead of the terminal.
 - `TRAFFIC=<path>` (an env var, not a flag) additionally logs native
@@ -1060,7 +1060,7 @@ Three separate logs, not one - each answers a different question:
 
 When stdout is not a tty, the underlying qjs-modules `REPL` runs in line
 mode (needs a `repl` module with "Piped mode", qjs-modules `doc/js/repl.md`),
-and ollama-repl follows it: no escape sequences or colors, no spinner, no
+and phalanx follows it: no escape sequences or colors, no spinner, no
 raw tty mode. A controller writes one command or prompt per line and reads
 the output up to the next `<model>> ` prompt, which is printed exactly once
 each time the REPL is ready for input:
@@ -1079,8 +1079,8 @@ printf 'what does lib/run-command.js do?\n/status\n' | qjsm repl.js > out.txt
 
 ## Sharing a running session (`--listen`)
 
-`ollama-repl --listen [PATH]` opens a unix socket (default
-`$XDG_RUNTIME_DIR/o<pid>.s`, short on purpose (a Unix socket path holds 107 bytes at most), a `--listen PATH` longer than that is refused with a message; plus `$XDG_RUNTIME_DIR/ollama-repl/<pid>.json`, directory mode 0700, describing the session) so another process - Claude Code, a
+`phalanx --listen [PATH]` opens a unix socket (default
+`$XDG_RUNTIME_DIR/o<pid>.s`, short on purpose (a Unix socket path holds 107 bytes at most), a `--listen PATH` longer than that is refused with a message; plus `$XDG_RUNTIME_DIR/phalanx/<pid>.json`, directory mode 0700, describing the session) so another process - Claude Code, a
 script - can type into the session you are using on the terminal and read what
 it prints. It is the same conversation, not a new one: the terminal shows the
 remote line, in full and in green, as `[remote]> ...`, then the usual output:
@@ -1091,32 +1091,35 @@ question such as `how do I add a test?`), `(added to the prompt: ...)` for the
 for_each hint.
 
 ```sh
-ollama-repl --listen --name alpha       # in a terminal (--name: default is the model name)
-ollama-repl-ctl list                    # name, pid, model, root, socket of live sessions
-ollama-repl-ctl send 'summarize lib/tui/chat-repl.js'   # prints the reply, exits when idle
-ollama-repl-ctl -s alpha send /diff     # -s: session name, pid, model fragment or socket path
-ollama-repl-ctl watch                   # follow the session's output
-ollama-repl-ctl monitor                 # what the model does now: reasoning, answer, tool calls and results, as they happen (--json: raw 'activity' events)
-ollama-repl-ctl steer 'use b, not a'    # like Ctrl-X Ctrl-S: goes ahead of the queue, cancels the running request, waits like send
-ollama-repl-ctl -s alpha restart        # /restart: smoke test, new process, same conversation; waits until the session is back (exit 1 when refused)
+phalanx --listen --name alpha       # in a terminal (--name: default is the model name)
+phalanx-ctl list                    # name, pid, model, root, socket of live sessions
+phalanx-ctl send 'summarize lib/tui/chat-repl.js'   # prints the reply, exits when idle
+phalanx-ctl -s alpha send /diff     # -s: session name, pid, model fragment or socket path
+phalanx-ctl watch                   # follow the session's output
+phalanx-ctl monitor                 # what the model does now: reasoning, answer, tool calls and results, as they happen (--json: raw 'activity' events)
+phalanx-ctl steer 'use b, not a'    # like Ctrl-X Ctrl-S: goes ahead of the queue, cancels the running request, waits like send
+phalanx-ctl asks                    # the approvals and questions the session waits on: id, kind, title, options
+phalanx-ctl reply P1-3 0            # answer one by id: a number picks that option (first = 0), other text answers an ask_user question
+phalanx-ctl -s alpha restart        # /restart: smoke test, new process, same conversation; waits until the session is back (exit 1 when refused)
 ```
 
 A session started without `--listen` can open its socket later with
 `/remote-control [PATH]` (alias `/listen`, like Claude Code's), and close it with
 `/remote-control off`. `/rename [NAME]` renames the session (without NAME a funny one is made up, as one is at start when no `--name` is given) for
-`ollama-repl-ctl -s NAME`. The status line shows `remote: NAME` while the
+`phalanx-ctl -s NAME`. The status line shows `remote: NAME` while the
 socket is open.
 
 Several sessions can listen at once (each has its own socket); `--name` tells
 them apart, a duplicate name gets `-2`, `-3`, ... With no matching session
-`ollama-repl-ctl` waits for one to appear (a note on stderr says so, `-t SECS`
+`phalanx-ctl` waits for one to appear (a note on stderr says so, `-t SECS`
 bounds the wait, default 600) - it never starts one itself.
 
 `send` exits 0 when every submitted line has been handled, 3 when the session
 waits for the user at the terminal, 124 on timeout (`-t SECS`, default 600;
 the session keeps working). The wire format (plain input lines, one JSON event
-per line out: `hello`, `accepted`, `output`, `waiting`, `ready`) is documented
-at the top of `lib/agent/control-socket.js`; `--json` makes `ollama-repl-ctl` print
+per line out: `hello`, `accepted`, `output`, `waiting`, `ready`, and for approvals `ask_open`, `ask_resolved`; a client
+answers one with an `ask_reply` JSON line, from `phalanx-ctl reply` or the web page) is documented
+at the top of `lib/agent/control-socket.js`; `--json` makes `phalanx-ctl` print
 the raw events.
 
 - The model's `run_command` approval (`[y/N]`) and `ask_user` questions are
@@ -1142,7 +1145,7 @@ the raw events.
   round trip, no approval prompt (that's only for the model's own `RUN:`
   requests - see above)
 - `/status` - model/connection/session info
-- `/model [NAME|list]` - show the model in use; `NAME` switches to another installed model (`ollama list`; never pulls one) and keeps the conversation, the prompt and `ollama-repl-ctl list` follow; `list` shows the installed ones. Also works over `--listen`.
+- `/model [NAME|list]` - show the model in use; `NAME` switches to another installed model (`ollama list`; never pulls one) and keeps the conversation, the prompt and `phalanx-ctl list` follow; `list` shows the installed ones. Also works over `--listen`.
   - `/model list` - table of the available models: number, name (coloured by strength tier, violet strongest to green weakest or unknown; on a gateway the strength column is the gateway's intelligence score in percent, else guessed from the name), provider, strength label, advertised token limits and status. Models on cooldown are left out until it ends.
   - `/model skip [PATTERN]` / `/model unskip [PATTERN]` - put the model in use (or the one the gateway last routed to, or every model matching `PATTERN`) on a 10 minute cooldown and switch to the next best model that is not skipped; `unskip` lifts it. Skipped models are left out of automatic selection. When a gateway answers "All models exhausted" (429 routing_exhausted) or that every route failed upstream (502 upstream_failed, empty completions), the round does this by itself and asks again (up to four skips a round).
   - `/model GLOB` (a pattern with `*`, e.g. `qwen*`) - switch to the first matching model; repeating the same pattern cycles through the matches.
@@ -1225,7 +1228,7 @@ only. `/route` is the short way to set it:
 - `/route` alone shows what the current setting means, where the last reply
   was served (platform/model, fallbacks before it) and the sticky id;
   `/route list` is the table above with the profiles of your gateway.
-- **Sticky routing**: every request carries `x-session-id: ollama-repl-...`,
+- **Sticky routing**: every request carries `x-session-id: phalanx-...`,
   an id made at start and kept over `/restart`, so the gateway keeps one
   conversation on one route and can hand context over when it must switch.
   `/route new` starts a new id.
@@ -1251,8 +1254,8 @@ The last resort is a local Ollama model: `--local-model NAME`, else
 `qwen3:4b-instruct` if installed, else the first installed one;
 `--no-failover` turns the local switch off. A switch is one line
 (`openai/auto 401 Invalid API key -> ollama/qwen3:4b-instruct`), also an
-event on the control socket (`ollama-repl-ctl monitor`), so it holds for
-`ollama-repl-ctl send` jobs too. When every route failed with a limit or an
+event on the control socket (`phalanx-ctl monitor`), so it holds for
+`phalanx-ctl send` jobs too. When every route failed with a limit or an
 outage the round waits 30, 45 and 60 s (Esc ends the wait) and tries again
 before it gives up with one line naming each route and why. HTTP errors are
 one line (`OpenAI HTTP 401: Invalid API key`); the headers and body are
@@ -1264,11 +1267,11 @@ limited, and says why and when they are back.
 
 Commands that need no model call (`/context`, `/files`, `/system`, `/cd`,
 `/model list`, `/help`, `/status`, ...) act at once, beside the running
-request, typed or sent with `ollama-repl-ctl`; they are never queued.
+request, typed or sent with `phalanx-ctl`; they are never queued.
 `/model NAME` switches at once, cancels the running request and sends its
 prompt again to the new model (the conversation is kept). A steering line
 that is only `stop`, `cancel`, `abort` or `halt` (Ctrl-X Ctrl-S,
-`ollama-repl-ctl steer stop`, or simply `ollama-repl-ctl cancel`) cancels
+`phalanx-ctl steer stop`, or simply `phalanx-ctl cancel`) cancels
 the request and is not sent to the model. A streamed request that shows
 no first token or reasoning within `--first-token-timeout SECS` (default
 90, 0 = off) is cancelled and fails over like an error.
@@ -1285,13 +1288,13 @@ documented afterwards, and only read, not run - see TODO.md.
   and `ask_user` are withheld). The status line shows the `sub-agent`
   phase while it runs.
 - **`restart_harness`** (tool), `/restart`, `/provider` and **`--resume FILE`**:
-  the model (or you) restarts ollama-repl with the same command line and
+  the model (or you) restarts phalanx with the same command line and
   the current session (messages, model, fallback model, mode, skip list).
   The new process runs in the foreground, this one waits and exits with its
   status. Safety, since the model may have edited the harness itself:
   - **The source tree**: it is the running one when `smoke.sh` sits next
-    to `repl.js`, otherwise the `examples/ollama-repl` found at or above
-    the project root (`--root`, `/cd`), so the installed `ollama-repl` run
+    to `repl.js`, otherwise the `examples/phalanx` found at or above
+    the project root (`--root`, `/cd`), so the installed `phalanx` run
     from a checkout works on that checkout. The edits, the system prompt
     note and the restart below all concern it; with none found the
     running script is only checked with `--help`.
@@ -1304,7 +1307,7 @@ documented afterwards, and only read, not run - see TODO.md.
     source tree's `repl.js` and says so (`≋ restarting from the source
     tree ...`).
   - **Fallback**: a copy of what runs (source: `repl.js`, `ctl.js`, `lib/`
-    in `examples/.ollama-repl-snap-PID`, the same depth so the relative
+    in `examples/.phalanx-snap-PID`, the same depth so the relative
     imports resolve; installed: the script and its `lib/` in the control
     directory; removed at exit, stale ones of dead processes purged) is
     run instead, resuming from a backup of the state, when the new process
@@ -1375,7 +1378,7 @@ A reasonable turn from here looks roughly like:
 2. `READ: /usr/include/zlib.h` (or `LIST: /usr/include`) - the real
    `compress2()`/`uncompress()`/`crc32()`/`compressBound()` signatures,
    found locally rather than guessed.
-3. A `File: examples/ollama-repl/zlib-binding.c` block with the binding -
+3. A `File: examples/phalanx/zlib-binding.c` block with the binding -
    grounded in the auto-attached `point.c`/cheat-sheet shapes (§ above)
    for the class-vs-plain-function boilerplate and the `js_malloc` +
    `JS_NewArrayBuffer(..., free_func, ...)` pattern for the compressed-
@@ -1384,7 +1387,7 @@ A reasonable turn from here looks roughly like:
    own `CMakeLists.txt`/`build/` (that pulls in libwebsockets and a
    multi-minute link for something that needs none of it):
    `RUN: gcc -shared -fPIC -I<quickjs-source-dir> -o zlib-binding.so
-   examples/ollama-repl/zlib-binding.c -lz -DJS_SHARED_LIBRARY`, then
+   examples/phalanx/zlib-binding.c -lz -DJS_SHARED_LIBRARY`, then
    `RUN: qjsm -e 'import("./zlib-binding.so").then(m =>
    console.log(m.crc32("hello")))'` - real output shown before it's
    called done, same as `point.c` itself verifies (`new Point(3,4).norm()
@@ -1423,9 +1426,8 @@ end to end.
 - Enter while the model works queues the prompt (`/queue` lists the queue,
   `/queue drop N` and `/queue clear` remove entries; the status line shows `N
   queued`). Ctrl-X Ctrl-S sends the typed prompt now: it goes first and the
-  running request is cancelled. The queue is saved with the session (the
-  `queue` field of `session.json`, and of a restart's resume file) and runs
-  again, in order, when the session is resumed.
+  running request is cancelled. The queue lives in memory only: it is not saved
+  with the session or a restart, and a start is always idle.
 - When the gateway ends a request with "All models rate-limited ... Attempt
   trail: ...", the next bare `/model skip` skips every model of the
   providers named in that trail, not only the last one.

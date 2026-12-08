@@ -1,5 +1,5 @@
 #!/bin/sh
-# smoke.sh [REPL.js]: checks that ollama-repl really starts and answers
+# smoke.sh [REPL.js]: checks that phalanx really starts and answers
 #
 # `qjsm repl.js --help` passes with a missing import or an out-of-scope
 # variable, since those only fail when a command runs. This script
@@ -58,7 +58,7 @@ WORK=$(mktemp -d) || exit 1
 SOCK=/tmp/or-sm-$$.s # short, to stay clear of the 107 byte limit
 trap 'rm -rf "$WORK" "$SOCK"' EXIT
 cd "$WORK" || exit 1
-# its own cache directory: the REPL keeps its session (key tmp.XXXX-hash from the directory) there, not in the real ~/.cache/ollama-repl
+# its own cache directory: the REPL keeps its session (key tmp.XXXX-hash from the directory) there, not in the real ~/.cache/phalanx
 XDG_CACHE_HOME=$WORK/cache
 export XDG_CACHE_HOME
 

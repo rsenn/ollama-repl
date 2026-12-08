@@ -23,14 +23,14 @@ check('age', ageText(5e3) === '5s' && ageText(5 * 60e3) === '5m' && ageText(3 * 
 
 /* columns: wide gets everything, narrow loses project then model, the row never exceeds the width */
 const sessions = [
-  { key: 'ollama-repl-1k3f9a', at: Date.now() - 3600e3, messages: 44, model: 'qwen-3.8-27b', root: '/home/u/Sources/p', title: 'Bounded task: create tests/x.js' },
+  { key: 'phalanx-1k3f9a', at: Date.now() - 3600e3, messages: 44, model: 'qwen-3.8-27b', root: '/home/u/Sources/p', title: 'Bounded task: create tests/x.js' },
   { key: 'x', at: Date.now() - 86400e3 * 3 },
 ];
 for(const cols of [60, 80, 120, 200]) {
   const w = columnWidths(cols, sessions);
   const t = rowText(sessions[0], w, { pointer: '▶', marker: '◉', home: '/home/u' });
   check(`row fits ${cols}`, t.length <= cols - 1);
-  check(`row has the key ${cols}`, t.includes('ollama-repl-1k3f9a'.slice(0, w.key)));
+  check(`row has the key ${cols}`, t.includes('phalanx-1k3f9a'.slice(0, w.key)));
 }
 check('wide shows the project', rowText(sessions[0], columnWidths(200, sessions), { home: '/home/u' }).includes('~/Sources/p'));
 check('narrow drops the project', columnWidths(60, sessions).project === 0);
@@ -52,7 +52,7 @@ check('details: settings in order', text.includes('mode=auto  stream=true  numCt
 check('details: last prompt two lines, scan skipped', text.includes('last you   first line') && text.includes('second line') && !text.includes('third') && !text.includes('automatic project scan'));
 check('details: last reply', text.includes('last model done.') && text.includes('all green'));
 check('details: saved', text.includes('-  saved'));
-check('details: this session', detailLines(sessions[0], info, { ownKey: 'ollama-repl-1k3f9a' }).join('\n').includes('this session'));
+check('details: this session', detailLines(sessions[0], info, { ownKey: 'phalanx-1k3f9a' }).join('\n').includes('this session'));
 check('details: running elsewhere', detailLines(sessions[0], info, { live: { pid: 7, name: 'w' } }).join('\n').includes('running in pid 7 (w)'));
 check('details: no file', detailLines(sessions[1], { state: {}, messages: null, size: 0 }).length >= 3);
 check('details: unreadable', detailLines(sessions[1], { state: {}, messages: null, size: 10 }).join('\n').includes('cannot be read'));

@@ -7,7 +7,7 @@ const check = (what, ok) => {
   if(!ok) throw new Error(`test-tui-overlay: ${what}`);
 };
 
-const path = `${process.env.TMPDIR ?? '/tmp'}/ollama-repl-test-overlay-${Date.now()}.out`;
+const path = `${process.env.TMPDIR ?? '/tmp'}/phalanx-test-overlay-${Date.now()}.out`;
 const out = open(path, 'w');
 const tui = new Tui({ status: () => 'status', out, mouse: false });
 tui.start();

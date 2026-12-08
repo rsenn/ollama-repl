@@ -2,7 +2,7 @@
 import { score, reliability, Ratings, setRater, rateOf, sortByRating } from '../lib/gateway/rating.js';
 import { setenv } from 'std';
 
-setenv('XDG_CACHE_HOME', '/tmp/ollama-repl-test-rating');
+setenv('XDG_CACHE_HOME', '/tmp/phalanx-test-rating');
 const check = (what, ok) => {
   if(!ok) throw new Error(`test-rating: ${what}`);
 };

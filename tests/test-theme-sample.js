@@ -89,7 +89,7 @@ check('narrow: no sample', edit.frame().length === 40 && !edit.frame().some(l =>
 edit.cols = 140;
 let frame = edit.frame();
 check('wide: frame fits', frame.length === 40 && frame.every(l => stringWidth(l) <= 140));
-check('wide: sample beside the list', frame.some(l => stripAnsi(l).includes('no such file') || stripAnsi(l).includes('ollama-repl')) && stripAnsi(frame[2]).includes('STOPS.0'));
+check('wide: sample beside the list', frame.some(l => stripAnsi(l).includes('no such file') || stripAnsi(l).includes('phalanx')) && stripAnsi(frame[2]).includes('STOPS.0'));
 
 /* the cells of the highlighted entry are underlined, the others are not */
 const m60 = cellMap(60);

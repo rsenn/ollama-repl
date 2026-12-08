@@ -1,6 +1,6 @@
-# ollama-repl: installs the harness (repl.js, ctl.js, lib/) and bootstraps its dependency qjs-lws.
+# phalanx: installs the harness (repl.js, ctl.js, lib/) and bootstraps its dependency qjs-lws.
 #
-#   cmake -S . -B build && cmake --install build       # bin/ollama-repl, bin/lib/ (prefix /usr/local)
+#   cmake -S . -B build && cmake --install build       # bin/phalanx, bin/lib/ (prefix /usr/local)
 #
 # qjs-lws (lws.so, the JS wrappers lws/*.js, fetch, serve, ...) is found, else cloned and built:
 #   1. QJS_LWS_ROOT (cache, or the environment), then ../quickjs/qjs-lws, ../qjs-lws, third_party/qjs-lws
@@ -14,7 +14,7 @@
 # the qjsm module dir ('lws/context.js', 'logger.js'), so the copies in bin/lib/ get that prefix stripped.
 # Rewritten at configure time: re-run cmake after an edit under lib/.
 cmake_minimum_required(VERSION 3.16)
-project(ollama-repl NONE)
+project(phalanx NONE)
 
 include(ExternalProject)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Functions.cmake) # toolchain_cache_args: -D options for a nested cross build
@@ -113,8 +113,8 @@ endif()
 
 # ---- the harness -------------------------------------------------------------------------------------------
 
-install(PROGRAMS repl.js DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME ollama-repl)
-install(PROGRAMS ctl.js DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME ollama-repl-ctl)
+install(PROGRAMS repl.js DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME phalanx)
+install(PROGRAMS ctl.js DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME phalanx-ctl)
 
 set(LIB_BUILD_DIR "${CMAKE_CURRENT_BINARY_DIR}/lib")
 # wiped each configure: a renamed or removed source file must not leave a stale copy behind

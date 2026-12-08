@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>phalanx console</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="grid">
+  <aside id="left" class="pane">
+    <h2>Sessions</h2>
+    <ul id="sessions">
+      <li class="active"><span class="dot ok"></span>qsh</li>
+      <li><span class="dot ok"></span>phalanx</li>
+    </ul>
+    <h2>Model routing</h2>
+    <table id="routing">
+      <thead><tr><th>Rate</th><th>Model</th><th>Context Load</th><th>Health</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <h2>Quota</h2>
+    <div class="meter"><div id="quota" style="width:62%"></div></div>
+    <div class="muted" id="quotalabel">62% of daily tokens</div>
+  </aside>
+
+  <main id="middle" class="pane active" data-view="raw">
+    <h2>Terminal <span id="viewtabs"><select id="sessionpick" title="session shown"></select><button id="verbose" title="same as Ctrl-O in the TUI">Verbose</button><button data-view="monitor">Monitor</button><button data-view="raw">Raw</button></span></h2>
+    <div id="monitor" class="workspace-grid">
+      <div class="pane" id="pane-reasoning"><h3>Reasoning</h3><div class="content"></div></div>
+      <div class="pane" id="pane-tools"><h3>Tools / AST</h3><div class="content"></div></div>
+      <div class="pane" id="pane-execution"><h3>Execution</h3><div class="content"></div></div>
+    </div>
+    <pre id="term"></pre>
+    <section id="modal" hidden>
+      <div class="banner">AST INTERCEPT &mdash; execution paused</div>
+      <div id="diff"></div>
+      <div class="reason" id="reason"></div>
+      <div class="prompt">[ Approve Execution (Y/N) ]</div>
+      <div class="buttons">
+        <button id="yes">Yes</button>
+        <button id="no">No</button>
+      </div>
+    </section>
+    <form id="inputbar" autocomplete="off">
+      <textarea id="input" rows="1" placeholder="message or command"></textarea>
+      <button type="submit">Send</button>
+    </form>
+  </main>
+
+  <aside id="right" class="pane">
+    <h2>Context</h2>
+    <div class="meter"><div id="ctx" style="width:41%"></div></div>
+    <div class="muted" id="ctxlabel">41% of 32k</div>
+    <h2>Git diff</h2>
+    <div id="gitdiff"><span class="add">+455</span> <span class="del">-97</span></div>
+    <h2>Network / VFS</h2>
+    <ul id="net" class="mono muted">
+      <li>ws /ws &middot; <span id="wsstate">connecting</span></li>
+      <li>vfs /home/roman/Sources/phalanx</li>
+    </ul>
+    <h2>AST inspector</h2>
+    <pre id="json"></pre>
+  </aside>
+</div>
+<nav id="tabs">
+  <button data-pane="left">Sessions</button>
+  <button data-pane="middle" class="active">Workspace</button>
+  <button data-pane="right">Telemetry</button>
+</nav>
+<script src="app.js"></script>
+</body>
+</html>

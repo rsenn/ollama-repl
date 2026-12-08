@@ -36,10 +36,10 @@ const script = PAGE.slice(PAGE.lastIndexOf('<script>') + 8, PAGE.lastIndexOf('</
 eq('page script parses', (() => { try { new Function(script); return 'ok'; } catch(e) { return e.message; } })(), 'ok');
 eq('page pauses', [PAGE.includes('Paused: shish intercepted'), PAGE.includes('safe script that runs'), PAGE.includes('?demo') || PAGE.includes('[?&]demo')], [true, true, true]);
 
-/* poc/index.html is PAGE in a file: UPDATE=1 qjsm tests/test-shell-ui.js rewrites it */
+/* web/index.html is PAGE in a file: UPDATE=1 qjsm tests/test-shell-ui.js rewrites it */
 import { getenv, loadFile } from 'std';
-if(getenv('UPDATE')) writeFileSync('poc/index.html', PAGE);
-eq('poc/index.html is PAGE', loadFile('poc/index.html') === PAGE, true);
+if(getenv('UPDATE')) writeFileSync('web/index.html', PAGE);
+eq('web/index.html is PAGE', loadFile('web/index.html') === PAGE, true);
 eq('page uses textContent', [PAGE.includes('innerHTML'), PAGE.includes('textContent')], [false, true]);
 
 /* the real shish, root read-only: blocked script -> run in the UI, with the blocked command flagged */

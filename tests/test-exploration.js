@@ -73,7 +73,7 @@ import { probeCells, costText } from '../lib/gateway/exploration.js';
 {
   const { Exploration } = await import('../lib/gateway/exploration.js');
   const { setenv } = await import('std');
-  setenv('XDG_CACHE_HOME', `/tmp/ollama-repl-test-explore-${Date.now()}`);
+  setenv('XDG_CACHE_HOME', `/tmp/phalanx-test-explore-${Date.now()}`);
   const chk = (w, ok) => { if(!ok) throw new Error(`test-exploration: ${w}`); };
 
   const calls = { flaky: 0 };
@@ -152,7 +152,7 @@ import { probeCells, costText } from '../lib/gateway/exploration.js';
 {
   const { Exploration } = await import('../lib/gateway/exploration.js');
   const { setenv } = await import('std');
-  setenv('XDG_CACHE_HOME', `/tmp/ollama-repl-test-explore-busy-${Date.now()}`);
+  setenv('XDG_CACHE_HOME', `/tmp/phalanx-test-explore-busy-${Date.now()}`);
   const chk = (w, ok) => { if(!ok) throw new Error(`test-exploration: ${w}`); };
 
   const asked = [];

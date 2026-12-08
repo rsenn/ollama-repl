@@ -1,6 +1,6 @@
 - loadavailability-stalls-the-loop (lib/clients/openai-client.js:fetchJSON): what is left of the stall of one availability load: JSON.parse of the biggest dashboard tables (about 140 ms for /api/fallback/penalty-inspector in the fake of the live size: 699 models, 1500 rows, 83 keys) and the decoding and chunk handling of 7 responses (about 12 MB in the fake) still run in one block each; the compute part (220-270 ms) gives the loop a turn every 20 ms (lib/gateway/availability.js, slicer in lib/lag.js); the real response sizes are not known, lag.jsonl (lib/lag.js) says which section ran how long.
 
-    note: stalls of 1.4 to 1.8 s in phase idle with no timed section (real lag.jsonl, 2026-11-26, four of them in the last hour) are not explained; writeQuota rows of up to 1.2 s are mostly the disk (25 ms of work measured), only the re-read of quota.json is gone; restart a session, read /events lag or ~/.cache/ollama-repl/lag.jsonl, record perf (perf record -g -p PID) while one happens
+    note: stalls of 1.4 to 1.8 s in phase idle with no timed section (real lag.jsonl, 2026-11-26, four of them in the last hour) are not explained; writeQuota rows of up to 1.2 s are mostly the disk (25 ms of work measured), only the re-read of quota.json is gone; restart a session, read /events lag or ~/.cache/phalanx/lag.jsonl, record perf (perf record -g -p PID) while one happens
 
 - stream-dropped-in-long-reasoning (../../lib/lws/protocols.js:528): a streamed qwen-3.8-27b request over cerebras ended with "error: dropped" (onClientHttpDropProtocol) after 18 s of reasoning, 347 KB, while the loop was blocked 400 ms per chunk (see the lag fix in rawcolor.js); whether the blocked loop (no lws service for hundreds of ms) or the server dropped the connection is not known, seen once in a screenshot of the cerebras session on 2026-11-26.
 
@@ -22,3 +22,7 @@
     qjsm repl.js --provider ollama --host 127.0.0.1 --port 18555 --model x   (with something listening on 18555 that never replies)
 
     note: the same server that answers /api/tags and holds only /api/chat starts fine, and /theme then opens at once while the first prompt hangs
+
+- piped-prompt-syscallerror (lib/tui/chat-repl.js:#awaitPipedAnswer): a session started with stdin from a pipe prints "SyscallError {  }" right after a choose/ask prompt is shown (seen with /export sent through phalanx-ctl); the prompt still works. not checked whether it predates the 2026-12-08 broker change
+
+    qjsm repl.js --listen --name t --provider ollama --model x < fifo   (then: phalanx-ctl -s t send /export)

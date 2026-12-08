@@ -1,4 +1,4 @@
-# ollama-repl: plan of the open work (2026-11-25)
+# phalanx: plan of the open work (2026-11-25)
 
 The pending tasks and unimplemented ideas of all markdown documents (`TODO.md`, `doc/HEALTH-EXPERIMENTS.md`,
 `doc/GATEWAY-PROPOSALS.md`, `doc/ARCHITECTURE.md`, `README.md`, `BUGS`), split
@@ -11,7 +11,7 @@ How to check any change: `for t in tests/test-*.js; do qjsm $t >/dev/null 2>&1 |
 `qjsm usage-baseline.js --days 1` against the baseline in `doc/HEALTH-EXPERIMENTS.md`.
 Rules that apply to every task: record a design decision in a doc before building it; every fix has a test and
 removes its `BUGS` entry; update `TODO.md` and the affected docs in the same change; stage files by name;
-no commit trailers; every change gets an entry in `examples/ollama-repl/ChangeLog` (GNU style, see the repo `CLAUDE.md`).
+no commit trailers; every change gets an entry in `examples/phalanx/ChangeLog` (GNU style, see the repo `CLAUDE.md`).
 
 Contents
 
@@ -39,7 +39,7 @@ Contents
 |---|---|---|---|
 | A2 | **Who takes the gateway proposals** (D4 to D8 below, `doc/GATEWAY-PROPOSALS.md`)? Options: the user changes freellmapi, a patch is prepared here against `~/Sources/freellmapi`, or the harness keeps working around them. | U | S |
 | A3 | **Delete the strace logs** (`strace.log`, `strace.log.copy.txt`, `strace.log.txt`, 110 MB, untracked or ignored). `harness.mp4` (14 MB) is also in the directory: keep or move out. | U | S |
-| A4 | **Restart the running sessions** (`auto`, `worker-freellm`, `qjs-modules`) so they use the code of Phases 1 to 3: attempt rows, probe budget, rating reliability, exploration order, Tor host. Without it the 4.2 "after" numbers stay the old code. `ollama-repl-ctl -s NAME restart` after `smoke.sh` passes. | U / H | S |
+| A4 | **Restart the running sessions** (`auto`, `worker-freellm`, `qjs-modules`) so they use the code of Phases 1 to 3: attempt rows, probe budget, rating reliability, exploration order, Tor host. Without it the 4.2 "after" numbers stay the old code. `phalanx-ctl -s NAME restart` after `smoke.sh` passes. | U / H | S |
 | A5 | **Hop line in a terminal.** Look at a real automatic skip once (the line, the colours, a piped run) and say whether the wording is right (`lib/failover/hop-line.js`). | U | S |
 
 ## B. Health plan, the rest (`doc/HEALTH-EXPERIMENTS.md`)
@@ -95,7 +95,7 @@ routes are usable (the three variants are done). Script: see the session history
 ## C. Live verification (verification debts)
 
 One real session each; the unit tests only cover the helpers. Do these in a live session driven through
-`ollama-repl-ctl -s NAME` (see the safety rule in `doc/HEALTH-EXPERIMENTS.md`). Each item ends with a line in
+`phalanx-ctl -s NAME` (see the safety rule in `doc/HEALTH-EXPERIMENTS.md`). Each item ends with a line in
 `TODO.md` removed and, if it fails, a BUGS entry.
 
 | # | What to run and what to look at | Size |
@@ -107,7 +107,7 @@ One real session each; the unit tests only cover the helpers. Do these in a live
 | C5 | **Exploration**: a tier 0/1 sweep (`/model explore nemotron*`), the diagnosis steps, the "provider busy" display (`12k?`), takeover end to end (`considerTakeover`: a better model appears while a request runs; the pause, the handoff, the question), the prompt-cache question for the fixed needles. | M |
 | C6 | **Terminal pass** (one sitting, a real terminal, plus tmux): net pane (colours, chips, clipping), split-pane keys F2/Shift-F2/Alt-1..4/Alt-0/Alt-\\ and the Ctrl-X chords, live panels, tool call panels (`⚙ NAME · running`), the `/model` chooser filter and scrolling pickers, `/brief save`, sync frames and the undo at exit, the reply colour `REPLY`, the reasoning panel with a long text (the `fg` fix), verbose Ctrl-O on and off. | M |
 | C7 | **Local models**: Ollama and Gemini `onMeta` token counts (`tests/test-client-usage.js` is mock only) and the record of a failed request for them; `OllamaClient` with `tools` and its streaming `tool_calls`; `/brief` built by the local summarizer. | M |
-| C8 | **Agents**: `spawn_agent` with `kind`, the read-only switch (no write tool leaks), sub-client destroyed on failure, a worker waiting for approval, `restart_harness` as a model tool call, the self-edit dialog and SELF_NOTES use, `ask_user` by a live model, the repeat guard `MAX_REPEAT_ROUNDS`, the standby switch-over on a real 429/5xx, `ollama-repl-ctl monitor` (`waiting` event, two clients, a client that stops reading). | L |
+| C8 | **Agents**: `spawn_agent` with `kind`, the read-only switch (no write tool leaks), sub-client destroyed on failure, a worker waiting for approval, `restart_harness` as a model tool call, the self-edit dialog and SELF_NOTES use, `ask_user` by a live model, the repeat guard `MAX_REPEAT_ROUNDS`, the standby switch-over on a real 429/5xx, `phalanx-ctl monitor` (`waiting` event, two clients, a client that stops reading). | L |
 | C9 | **Bridge** (`--provider bridge`): names and the context meter in `/model list`, the standby switch-over, strength "unknown", the "/min" in `x-ratelimit-*` of the status line, the report of the prompt that stopped accepting input after "OpenAI connection failed: dropped" (check `/proc/<pid>/fd/0` of the bridge child if it happens again). | M |
 
 ## D. Gateway and failover
@@ -173,7 +173,7 @@ Harness side (H) unless marked G.
   status is compared at every availability load too (`lib/gateway/key-events.js`, done), and the `quota`, `failover` and `proxy` events are kept in `events.jsonl` (done, 30 days).
 - **G2. Read the quota history (M).** `quota.jsonl` is written but nothing reads it: a trend for `/gateway forecast`
   and for B4. The status bar shows the preloaded quota as fresh until the first refresh answers: mark it stale.
-- **G4. Config cleanup (M).** Briefs still live in `~/.config/ollama-repl/brief-*.json` (`lib/project/project-brief.js
+- **G4. Config cleanup (M).** Briefs still live in `~/.config/phalanx/brief-*.json` (`lib/project/project-brief.js
   cachePath`), move to the cache; the restored `/model` pattern does not restore the cycle position; `/rename` after
   start does not move the session files (the key is fixed at startup); old `<model>.json/.log/-diffs` in project
   directories are not migrated; provider debug logs (`lib/logger.js`) still go to the cwd; add unit tests for
@@ -254,7 +254,7 @@ Harness side (H) unless marked G.
   `writeCount`, `repl.js` failoverHook, approveWrite, ui); the event loop already runs several requests at once; the
   TUI gets an agent list (down on an empty input, or a key), output buffered per agent and replayed on switch, and
   background approvals queued and shown in the status line. Depends on H3.
-- **J2. `ollama-repl-ctl` for agents (M).** `-a NAME` or `@name line` over the socket, events tagged with agent and
+- **J2. `phalanx-ctl` for agents (M).** `-a NAME` or `@name line` over the socket, events tagged with agent and
   session, and a `ctl multi` mode that holds several sessions open and prints one NDJSON stream (`ready`, `waiting`,
   `output`, per agent) for a controller such as Claude Code. Depends on J1.
 - **J3. Non-blocking `spawn_agent` (M).** Returns an id at once, runs in the background, the result comes back to the
@@ -324,7 +324,7 @@ The local Ollama models are only the summarizers of compaction and handoff, and 
   one load blocks the loop for 0.5 to 1.1 s against a fake gateway of the live size (compute 220 to 270 ms, JSON.parse
   of the penalty inspector 140 ms, the rest decoding of 7 responses). Another session works on it (`lib/lag.js` shows
   which section ran how long: restart a session, use `/model skip` and the `/gateway` views, read `/events lag` or
-  `~/.cache/ollama-repl/lag.jsonl`). Done: concurrent loads share one load, a table that answers 429 keeps its
+  `~/.cache/phalanx/lag.jsonl`). Done: concurrent loads share one load, a table that answers 429 keeps its
   previous answer and is reported (`av.missing`, `reportMissing`, `tests/test-availability-missing.js`). A load still
   costs 7 requests: the slow tables are already cached for a minute and the rest carry cooldowns, so no further TTL (D3 done, ARCHITECTURE "The timed refresh").
 

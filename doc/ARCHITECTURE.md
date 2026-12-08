@@ -1,6 +1,6 @@
-# ollama-repl architecture
+# phalanx architecture
 
-What an implementor must know to change ollama-repl without breaking it. Every
+What an implementor must know to change phalanx without breaking it. Every
 claim names the source file and the function or class it lives in. Line numbers
 (`≈NNNN`) are hints that were true on 2026-11-25; the names are the reference,
 use `grep -n` when a line has moved.
@@ -57,7 +57,7 @@ Most of the code is not the chat loop but the machinery around a *free-tier
 gateway*: knowing which of ~600 models can answer now, how good they are,
 what limits them, and switching between them without the user noticing.
 
-Entry points: `repl.js` (`main()`), `ctl.js` (`ollama-repl-ctl`, a separate
+Entry points: `repl.js` (`main()`), `ctl.js` (`phalanx-ctl`, a separate
 program that talks to a running session over its control socket).
 
 ## 2. Runtime and process model
@@ -77,13 +77,13 @@ program that talks to a running session over its control socket).
   functions).
 - **Never block the loop.** Anything that takes more than ~50 ms in a key
   handler or timer makes the TUI feel dead. Shell commands go through
-  `lib/run-command.js` (`runCommand`, async, uses `shish -c` when it is on PATH, else `sh -c`; `OLLAMA_REPL_SHELL=sh` forces another shell).
+  `lib/run-command.js` (`runCommand`, async, uses `shish -c` when it is on PATH, else `sh -c`; `PHALANX_SHELL=sh` forces another shell).
   Synchronous work is only for small files (`std.loadFile`, `writeConfigFile`).
 
 - **Finding a stall (2026-11-25, `lib/lag.js`).** Two instruments, always on, no option.
   `startLagWatch()` is a 100 ms timer that measures how late it fires; a lag of 150 ms or
   more is one `lag` event (`/events lag`, verbose view) and one line of
-  `~/.cache/ollama-repl/lag.jsonl` (`at`, `lagMs`, `phase`, the slow sections that ended
+  `~/.cache/phalanx/lag.jsonl` (`at`, `lagMs`, `phase`, the slow sections that ended
   inside the stall). `timed(name, fn)` wraps a synchronous section that may be heavy
   (`getFilteredModels`, `likelyModels`, `statusLines`, `paneLines`, the compute part of
   `loadAvailability`, `reportChanges`, `saveQuota`); a section of 100 ms or more is a `lag`
@@ -160,7 +160,7 @@ shared part to the base. Tests stay flat in `tests/`. Moves are done with
 | File | What |
 |---|---|
 | `repl.js` | The program. ~5500 lines: arg parsing, prompts, the turn engine, all slash commands, all background wiring. §5. |
-| `ctl.js` | `ollama-repl-ctl`: `list`, `send`, `watch`, `monitor`, `steer`, `cancel`, `restart` against a session's control socket. |
+| `ctl.js` | `phalanx-ctl`: `list`, `send`, `watch`, `monitor`, `steer`, `cancel`, `restart` against a session's control socket. |
 | `usage-baseline.js` | `qjsm usage-baseline.js [--days N] [--origin URL] [--json]`: the health numbers of `usage.jsonl` (over `lib/session/usage-baseline.js`). |
 | `check-names.cjs` | `node --expose-internals check-names.cjs repl.js $(find lib -name '*.js')`: names used but not declared, and doubly declared names (§22). |
 | `smoke.sh` | Restart gate and quick check: imports every `lib/**/*.js`, runs a few tests, starts the REPL in a pty and sends 8 commands. §19–20. |
@@ -251,7 +251,7 @@ shared part to the base. Tests stay flat in `tests/`. Moves are done with
 | File | Role |
 |---|---|
 | `lib/session/session-cache.js` | `cacheDir`, `sessionKey`, `sessionDir`, `sessionFile`, `loadSessionState`/`saveSessionState`, `debugLogPath`. |
-| `lib/session/session-store.js` | `SessionStore`: `session.json` (messages, baseline, queue). |
+| `lib/session/session-store.js` | `SessionStore`: `session.json` (messages, baseline; no queue). |
 | `lib/session/session-log.js` | `SessionLog`: plain-text transcript. |
 | `lib/config.js` | `SETTINGS`, `globalSettings`, `setSetting`, `loadEnvFile`, `userSystemPrompt`, `writeConfigFile` (atomic write). |
 | `lib/session/persist.js` | `appendUsage`, `readUsage`, `saveQuota`, `loadQuota`, `flushPersist`, `trimLogs`. |
@@ -261,6 +261,7 @@ shared part to the base. Tests stay flat in `tests/`. Moves are done with
 | `lib/match.js`, `lib/paths.js` | Glob matching, `~` expansion. |
 | `lib/run-command.js` | `runCommand`. |
 | `lib/agent/control-socket.js`, `lib/agent/peer.js` | §17. |
+| `lib/agent/prompt-broker.js` | `PromptBroker`: the open approvals/questions by `promptId` (§17 "Async prompts"); `ChatRepl.prompts`. Test: `tests/test-prompt-broker.js`. |
 
 ## 5. `repl.js` anatomy
 
@@ -269,7 +270,7 @@ One file, in this order (use the names to navigate):
 1. **Imports and constants** (≈1–200): `USAGE` (the `--help` text, every option
    documented here is the source of truth), `parseArgs(argv)` (≈208).
 2. **System prompts** (≈300–440): `NOTOOLS_PROMPT`, `BRIDGE_PROMPT`,
-   `BUILTIN_SYSTEM_PROMPT`, `SYSTEM_PROMPT` (replaced by `~/.config/ollama-repl/system.md`),
+   `BUILTIN_SYSTEM_PROMPT`, `SYSTEM_PROMPT` (replaced by `~/.config/phalanx/system.md`),
    `QJS_NOTES`, `NUDGE`, `asksForChange`, `omitToolsFor`.
 3. **Prompt helpers**: `attachFiles`, `applyFileBlocks`, `resolveDir`.
 4. **Spinner and phase** (≈500–650): `startSpinner`, `tuiSpinner`, `setPhase`,
@@ -344,11 +345,18 @@ One file, in this order (use the names to navigate):
 
 **Interrupting (decided 2026-11-26).** A lone Esc while the harness works aborts the step that is running (the request,
 a wait, a tool) and the loop around it decides what comes next; a `/each` or `for_each` batch goes on with the next
-item. **Esc three times within 2 seconds stops the whole turn**: `stopRequested` is set, the running step is aborted, the
+item. **Esc three times, or Ctrl-C twice (decided 2026-12-08), within 2 seconds stops the whole turn**: `stopRequested` is set, the running step is aborted, the
 prompt queue is cleared, and every loop looks at the flag and ends (the tool rounds of `runToolLoop`, the retries and
 waits of `chatRound`, the items of a batch and the retry of an item, the turns of a sub-agent); the turn says
 "stopped" instead of printing an error, and keeps its finished rounds as any interrupted turn does. The flag is cleared
 when the next turn starts and when this one ends. Slash commands that only show something do not touch it.
+
+Ctrl-C while a request runs (decided 2026-12-08): the 1st press aborts the running step, a 2nd within 2 s does what Esc
+×3 does (`createInterrupt` in `lib/tui/press-counter.js`, `#haltAll` in `chat-repl.js`); it never quits while busy,
+idle it is the base REPL's own (an empty line asks to press again). The prompt queue is volatile: not in `session.json`
+or the restart state, never restored, so a start is idle. Stop gate (`createStopGate`, `lib/agent/loop-control.js`):
+the same tool failing (`error...`) 3 times in a row ends the turn after the round's results, with a system message
+`STOP GATE TRIGGERED: ...`.
 
 ```
 user line ─► ChatREPL.handleCmd ─► (busy? queue / immediate command / steer)
@@ -553,7 +561,7 @@ stays the y/n dialog of the terminal (two places answering one promise is a race
 - blocked highlight: the AST is of the transformed script, a blocked command is already `:`; so lines of a
   `simple_command` whose only word is `:` are marked, and the blocked `{command, reason}` list sits above the AST.
   (Heuristic; a `range` of the original command in `blocked` would make it exact: ask shish if it matters.)
-- PoC (2026-12-08): `poc/index.html` is `PAGE` written to a file (`UPDATE=1 qjsm tests/test-shell-ui.js`; the test fails when
+- PoC (2026-12-08): `web/index.html` is `PAGE` written to a file (`UPDATE=1 qjsm tests/test-shell-ui.js`; the test fails when
   they differ), so there is one source. Opened as a file or with `?demo` it plays a built-in run (running, paused on a
   blocked `rm -rf /`, done) instead of polling. A `waiting` run pauses the view: a banner, an amber pulsing Execution pane, the
   original script with the blocked command in red (found by its text in the original script) above the safe script that runs.
@@ -562,12 +570,28 @@ stays the y/n dialog of the terminal (two places answering one promise is a race
 `shell_execute_harness` is not offered when `shish --help` lacks `--ast-harness` (`harnessAvailable`).
 `shell_parse` and `shell_splice` are pure and stay in plan mode. Test: `tests/test-shell-ast.js` (fake shish, and the real build under `bwrap --ro-bind / /` when
 `~/Sources/shish/build/harness-on/shish` exists). shish is built with `-DBUILD_AST_HARNESS=ON` (default OFF);
-`OLLAMA_REPL_SHISH=/path` points the tool at a build that is not installed.
+`PHALANX_SHISH=/path` points the tool at a build that is not installed.
 
 `spawn_agent` → `spawnAgent` (`repl.js`): isolated conversation, either another
-ollama-repl instance found by `lib/agent/peer.js` (`findPeers`, `askPeer`) or the same
+phalanx instance found by `lib/agent/peer.js` (`findPeers`, `askPeer`) or the same
 process with another model; chosen by `Delegates.rank` and recorded
 (`/delegate good|bad`).
+
+### Shell gaps (decided 2026-12-08)
+
+`run_command` and the `grep` tool run through `shish -c`; what the model uses that shish lacks shows up as an error line of
+the form `<string>:LINE:COL: ...` in the tool result. The harness detects those lines and records them, so the gaps get
+implemented in shish instead of being rediscovered (127 `grep -r` failures alone sit in the session logs of 2026-11-25..29).
+
+- `lib/shish-gaps.js` `detectGaps(output)` recognises only lines with the `<string>:L:C:` prefix (so a system tool's own
+  message never counts): `X: -o|--long: invalid option` (kind `option`), `X: write error: Broken pipe` (`sigpipe`: a
+  real shell is silent when the reader exits), `unexpected token ...` (`syntax`), `X: command not found|not implemented`.
+- `noteShellGaps({ tool, command, output, root })` (called from `lib/agent/tool-requests.js` for `run_command` and `grep`,
+  only when the shell is shish, never throws) appends one JSON row per gap to `~/.cache/phalanx/shish-gaps.jsonl`:
+  `{ at, kind, builtin, option, message, tool, command, root, shParses }`. `shParses` (syntax gaps only) is the result of
+  `sh -n -c COMMAND`: `true` means real sh parses what shish rejected, a real parser gap; `false` is the model's own error.
+- `qjsm lib/shish-gaps.js` prints the summary: one line per `kind builtin option` with count and the last command.
+- The `grep` tool itself runs `grep -rnE`, so a shish without `grep -r` breaks the tool: that is the first gap to close.
 
 ## 10. Failover: what happens when a request fails
 
@@ -766,6 +790,20 @@ auto-`/undo` after the write (the journal restores whole files, and a wrong writ
    catches. Open: tune the number from real item logs.
 
 All four are pure (`editRejection({...})` returns `null` or `{ text, nudge }`), tested in `tests/test-edit-check.js`.
+
+### Tool hardening (`lib/agent/tool-requests.js`, decided 2026-12-08)
+
+Rules against wasted turns; every refusal starts with lowercase `error:` (the loop and the panels test `^error`).
+
+- `write_file` only creates: when the path exists on disk (so also when made earlier in the session) it is refused and
+  the message names `edit_file` / `insert_above`.
+- `edit_file` warns when `new_string` is more than 2 lines shorter than `old_string` and `old_string` is under 15 lines
+  (`WARNING: You removed N lines ...`); the older per-line "REMOVED" warning stays and takes precedence.
+- `read_file` never refuses an overlapping range: it returns the lines with a one-line note first. The ranges read are
+  kept per file in the process and forgotten when a write tool changes that file.
+- `run_command` refuses a script whose command words (not arguments, quoted text or heredoc bodies) include `nc`,
+  `netcat`, `top`, `htop`, `vim`, `nano`, `less` or `more`; `timeout 5 nc ...` passes. The hard timeout is
+  `runCommand`'s own default (20 s).
 
 ### Rating (`lib/gateway/rating.js`)
 
@@ -1018,7 +1056,7 @@ the transcript; do not open a panel that captures stdout in an instant command.
 
 ## 17. Control socket, peers, delegation
 
-`lib/agent/control-socket.js` `ControlSocket`: a Unix socket `$XDG_RUNTIME_DIR/ollama-repl/o<pid>.s`
+`lib/agent/control-socket.js` `ControlSocket`: a Unix socket `$XDG_RUNTIME_DIR/phalanx/o<pid>.s`
 plus `<pid>.json` (name, model, root). Client → server: lines of input (Ctrl-X
 Ctrl-S prefix steers). Server → client: JSON lines `hello accepted output
 waiting ready info activity`. `activity` phases: `request reasoning answer
@@ -1029,25 +1067,72 @@ through `chatRound*`, `runToolLoop`, failover (`providerHook.announce`).
 (`findPeers` on the same root, `askPeer`), used by `spawnAgent` and `/delegate`.
 `--worker` makes a session a delegate target.
 
+### Async prompts (2026-12-08)
+
+An approval or question (self-edit, write, run, AST filter, `ask_user`) is a
+*pending prompt* in a `PromptBroker` (`lib/agent/prompt-broker.js`), not
+state hidden in the TUI. `ChatRepl.choose/ask/confirm` open one and await its
+promise; the TUI dialog is only one view of it.
+
+| direction | message | meaning |
+|---|---|---|
+| server → all | `{type:'ask_open', promptId, kind, title, message, options, detail}` | a prompt opened; `kind` choose\|confirm\|ask; `detail` the command or diff text |
+| client → server | `{"type":"ask_reply","promptId":"p3","choice":0}` or `"text":"..."`, optional `"note"` | one JSON line; `ask_respond` is an alias |
+| server → all | `{type:'ask_resolved', promptId, by, choice?, text?, note?}` | settled once; every client closes its view |
+| server → sender | `{type:'ask_error', promptId, error}` | unknown or already settled (idempotent: the first reply wins) |
+
+- A client that attaches while a prompt is open gets its `ask_open` right
+  after `hello`, so the page can show it.
+- A plain-text line from a client while a `choose` dialog is open still
+  answers it (the old path); it settles through the same broker.
+- `waiting` stays (old clients, `peer.js`, `ctl.js`).
+- A reply never blocks the event loop: it calls the broker, which settles
+  the promise once; the opener tears its own UI down in the settle callback.
+- Whether a prompt opens at all stays with `needsApproval(mode, tool)`:
+  `auto` never opens one, `ask` does. The broker does not decide that.
+- Where it lives: `ChatRepl.choose/ask/confirm` open the prompt and settle through `prompts.reply` from every path
+  (dialog key, readline line, plain remote line, `ask_reply`, cancel), so `ask_resolved` always fires; the TUI
+  teardown runs in the settle callback. `repl.js` sets `repl.onPromptEvent` (to `control.event`) and hands the
+  broker's `reply`/`pending` to `ControlSocket` (5th constructor argument). `#onAbort` (Ctrl-C, Esc×3, steer, stop)
+  calls `cancelAll('cancel')` first, the cleanup handler `cancelAll('exit')`.
+- One prompt at a time: `#dialog` is a single slot (tool calls run one after the other); `finish` only clears it
+  if it is still its own. Concurrent prompts would need a queue of views.
+- Web monitor (decided 2026-12-08): three panes, `#pane-reasoning` (reasoning, answer), `#pane-tools` (tool calls,
+  write cards, asks), `#pane-execution` (the rest); `PANE_OF` in `web/app.js` routes a block by its class.
+- Clients: `web/app.js` draws an `ask` card in the Monitor view (`ask_open`), sends `ask_reply` through
+  `web/server.js` (`by:'web'`) and locks the card on `ask_resolved`; the old `\x1e` AST modal closes with it.
+  `phalanx-ctl asks` lists, `phalanx-ctl reply ID ANSWER` answers (`by:'ctl'`). Sessions started before an install
+  do not send these events; `web/server.js` needs a restart.
+- Disconnects: nothing is registered per client, so a client leaving
+  strands nothing; the TUI (or another client) can still answer.
+  `cancelAll()` (session exit, `/restart`) settles every open prompt with
+  its decline choice (the last option, `''` for `ask`) so no promise hangs.
+
+Names (decided 2026-12-08): `phalanx` is the harness, `phalanx-ctl` the CLI
+that remote-controls a session (`ctl.js`), `phalanxd` the web server
+(`web/server.js`): the background process name and the runit service name.
+Env vars are `PHALANX_*`; state is in `~/.cache/phalanx`, `~/.config/phalanx`.
+
 ## 18. Persistence: every file the program writes
 
 | Path | Writer | Content |
 |---|---|---|
-| `~/.config/ollama-repl/settings.json` | `config.js` `setSetting` | defaults for options (`SETTINGS`) |
-| `~/.config/ollama-repl/env` | user | `KEY=VALUE` environment (`FREELLMAPI_*`) |
-| `~/.config/ollama-repl/system.md` | user | replaces the built-in system prompt |
-| `~/.config/ollama-repl/delegates.json` | `delegates.js` | sub-agent model track record |
-| `~/.cache/ollama-repl/sessions/<key>/session.json` | `SessionStore` | `version`, `updatedAt`, messages, baseline, queue; written via `.tmp` + rename, an unreadable one is kept as `session.json.corrupt` |
+| `~/.config/phalanx/settings.json` | `config.js` `setSetting` | defaults for options (`SETTINGS`) |
+| `~/.config/phalanx/env` | user | `KEY=VALUE` environment (`FREELLMAPI_*`) |
+| `~/.config/phalanx/system.md` | user | replaces the built-in system prompt |
+| `~/.config/phalanx/delegates.json` | `delegates.js` | sub-agent model track record |
+| `~/.cache/phalanx/shish-gaps.jsonl` | `lib/shish-gaps.js` | one row per shish gap seen in a tool result (see "Shell gaps") |
+| `~/.cache/phalanx/sessions/<key>/session.json` | `SessionStore` | `version`, `updatedAt`, messages, baseline; written via `.tmp` + rename, an unreadable one is kept as `session.json.corrupt` |
 | `.../session.log`, `history`, `state.json`, `diffs/` | `SessionLog`, `ChatREPL`, `session-cache.js`, `FileExchange` | transcript, input history, name/model/project/title/message count, saved `settings` and `skippedModels`, the `/model` pattern, file diffs (see "Sessions" below) |
-| `~/.cache/ollama-repl/exploration.json` | `Exploration` | per-model probe results (`ORIGIN\|MODEL`) |
-| `~/.cache/ollama-repl/ratings.json` | `Ratings` | per-model rating state |
-| `~/.cache/ollama-repl/usage.jsonl` | `appendUsage` | one line per request (trimmed to 90 days); the other clients (explore, standby, sub-agent) log theirs with `label`, the main client has none, and the baseline counts turns from the unlabelled rows only; `attempt` = n-th automatic skip retry of its round (0, the first try, is not written); `proxied` = upstream went through the gateway's socks proxy (true/false, absent if unknown), the baseline lists a proxied platform as its own row (`kilo +socks`) |
-| `~/.cache/ollama-repl/events.jsonl` | `appendEvent` | the `quota`, `failover` and `proxy` events (30 days), read back with `readEvents` |
-| `~/.cache/ollama-repl/quota.json`, `quota.jsonl` | `saveQuota` | last gateway snapshot; 15-minute history (180 days) |
-| `~/.cache/ollama-repl/cooldowns.json` | `availability.js` | learned cooldowns, shadow blocks |
-| `~/.cache/ollama-repl/logs/` | `session-cache.js` `debugLogPath` | `-x` debug logs |
-| `$XDG_RUNTIME_DIR/ollama-repl/` | `ControlSocket` | sockets and info |
-| `/tmp/ollama-repl-restart-<pid>.json`, `$TMPDIR/ollama-repl-resume-*.json(.bak)` | restart (§19) | restart request, resumed state |
+| `~/.cache/phalanx/exploration.json` | `Exploration` | per-model probe results (`ORIGIN\|MODEL`) |
+| `~/.cache/phalanx/ratings.json` | `Ratings` | per-model rating state |
+| `~/.cache/phalanx/usage.jsonl` | `appendUsage` | one line per request (trimmed to 90 days); the other clients (explore, standby, sub-agent) log theirs with `label`, the main client has none, and the baseline counts turns from the unlabelled rows only; `attempt` = n-th automatic skip retry of its round (0, the first try, is not written); `proxied` = upstream went through the gateway's socks proxy (true/false, absent if unknown), the baseline lists a proxied platform as its own row (`kilo +socks`) |
+| `~/.cache/phalanx/events.jsonl` | `appendEvent` | the `quota`, `failover` and `proxy` events (30 days), read back with `readEvents` |
+| `~/.cache/phalanx/quota.json`, `quota.jsonl` | `saveQuota` | last gateway snapshot; 15-minute history (180 days) |
+| `~/.cache/phalanx/cooldowns.json` | `availability.js` | learned cooldowns, shadow blocks |
+| `~/.cache/phalanx/logs/` | `session-cache.js` `debugLogPath` | `-x` debug logs |
+| `$XDG_RUNTIME_DIR/phalanx/` | `ControlSocket` | sockets and info |
+| `/tmp/phalanx-restart-<pid>.json`, `$TMPDIR/phalanx-resume-*.json(.bak)` | restart (§19) | restart request, resumed state |
 
 ### Tool-call view of /context and /log (decided 2026-12-04)
 
@@ -1085,7 +1170,7 @@ wants first). `/context show|save|copy` and `/context tools` are as before. Inst
   switching model keeps the conversation. A directory of the old form `MODEL-HASH` for the same project is adopted
   (renamed, the newest one) the first time. Two live sessions on one key share and clobber one `session.json`:
   give each its own `--name`.
-- **`session.json`** `{ version: 1, updatedAt, messages, baseMessageCount, queue }`, written to `session.json.tmp` and
+- **`session.json`** `{ version: 1, updatedAt, messages, baseMessageCount }`, written to `session.json.tmp` and
   renamed, so a crash leaves the old file whole. A file that cannot be read is renamed to `session.json.corrupt` (never
   overwritten, a note says so) and the session starts cold; a file without `version` is version 0 (same fields).
 - **`state.json`** is the session's metadata and settings, small, read without opening the conversation:
@@ -1203,7 +1288,7 @@ and with `/sessions list` the same sessions are printed as the text table; `/ses
   did not change). Its `--model` is dropped when the saved provider is the one running now (the session's own model comes
   back), else kept. The conversation of the session being left is already saved (after every turn). Refused with a
   message in the key line: the session that is open now, and one that another process is running (use
-  `ollama-repl-ctl -s NAME`). The new process runs under the key as its name.
+  `phalanx-ctl -s NAME`). The new process runs under the key as its name.
 - Not in this version: filtering by typing, deleting from the list (use `/sessions prune`), renaming.
 
 ### Theme editor (decided 2026-11-29)
@@ -1222,7 +1307,7 @@ and with `/sessions list` the same sessions are printed as the text table; `/ses
   `fg(P.X)` in `markdown.js` and `rawcolor.js`, `CUR` in `session-browser.js`, `ROLE_COLOR` in `repl.js`, `ps1` of
   `ChatREPL`) re-derives it in an `onThemeChange` listener, or computes it per call. A colour that is read where it
   is used needs nothing. Rule for new code: never cache a palette colour at load.
-- **Persistence.** `theme.json` in the config directory (`~/.config/ollama-repl/`): `{ "FILE": "#ffcc00", "TOOL_COLORS.grep":
+- **Persistence.** `theme.json` in the config directory (`~/.config/phalanx/`): `{ "FILE": "#ffcc00", "TOOL_COLORS.grep":
   "#3e6efa", "STOPS.0": "#2dd4bf" }`, **only the colours that differ from the defaults**, so a changed default reaches
   the user for everything not edited. `palette.js` reads it when it is first imported (before any consumer builds a
   cache); an unreadable file, an unknown name and a value that is not `#rrggbb` are ignored. Written with
@@ -1324,7 +1409,7 @@ emulator (scroll regions, scrollback), so the sample is **built by us** and its 
   on the event) and the saved colours go back the same way in a `finally`; the sample is therefore built between the
   two events by `sampleLines()` called inside `cellMap`. The SGR of the result is parsed by `sgrCells()` of
   qjs-modules (`terminal/style`: generic, rows of `{ ch, w, fg, bg, bold, dim, ... }`, state carried across lines;
-  ollama-repl only adds the marker lookup) and each marker is turned back into the entry index. Two entries with the same real hex stay
+  phalanx only adds the marker lookup) and each marker is turned back into the entry index. Two entries with the same real hex stay
   distinct, which a lookup by colour could not do. The map is rebuilt when the width changes, not on every colour
   change (the entry of a cell does not change with its colour).
 - **Gradients.** `gradient()` blends the three `STOPS`; a blended marker is not a marker. A cell whose colour is no
@@ -1411,8 +1496,8 @@ pager / session browser / theme editor, the dialogs) and the README. They are co
   items do nothing). It paints with the existing palette entries BORDER, SELECT_BG, MUTED and HINT, so `/theme`
   recolours it. The Tui draws it with `setOverlay({lines, x, y})`: the box is painted again after every write, pane
   and history redraw so output going on underneath does not cover it; moving or removing it draws the history
-  again; a resize drops it (its owner draws it for the new size). It stays in `ollama-repl` until there is a second
-  user (the `qjs-modules` session, asked 2026-12-04, recommends this; the API is kept free of ollama-repl
+  again; a resize drops it (its owner draws it for the new size). It stays in `phalanx` until there is a second
+  user (the `qjs-modules` session, asked 2026-12-04, recommends this; the API is kept free of phalanx
   specifics so it can move to `terminal/widgets`). A menu taller than the transcript area (17 items plus separators against about 20 rows on a 24-row terminal) shows a
   window of its rows that follows the cursor (`maxHeight`, `first`), with ▲ / ▼ in the border where rows are hidden.
   Tests: `tests/test-menu.js`, `tests/test-tui-overlay.js`.
@@ -1443,13 +1528,13 @@ The harness can edit and restart itself (`/restart`, the `restart_harness` tool)
   from a source tree `sh smoke.sh repl.js` (≈13 s: imports of every `lib/**/*.js`,
   a few tests, a pty start with 8 commands; timeout 180 s), else `qjsm repl.js --help`.
   A failing check aborts and leaves the session unchanged. Then it writes the
-  state (messages, model, mode, skips, queue, session id) to a temp file and
+  state (messages, model, mode, skips, session id) to a temp file and
   returns the new argv (`--resume FILE`) and a fallback (the snapshot).
 - `restartHook`: runs cleanup handlers, then either hands the request to the
-  parent process that started it (`OLLAMA_REPL_RESTART_FILE`, exit code 75) or
+  parent process that started it (`PHALANX_RESTART_FILE`, exit code 75) or
   becomes a supervisor that `exec`s the new process, falls back to the snapshot if
   it dies within 15 s, and loops while children ask for another restart.
-- The conversation, session id (sticky routing, handoff) and queue survive.
+- The conversation, session id (sticky routing, handoff) survive; the prompt queue does not.
 
 ## 20. Tests and verification
 
@@ -1515,7 +1600,7 @@ The harness can edit and restart itself (`/restart`, the `restart_harness` tool)
   Alt shortcuts may be eaten by the terminal; every shortcut has a Ctrl-X chord.
 - **`QUICKJS_MODULE_PATH`** uses `;` and replaces defaults (§2).
 - **`lws.so` single runtime** (§2); `cmake --install .` in the source root can
-  delete the installed `lws.so` (see `examples/ollama-repl` README / registry notes).
+  delete the installed `lws.so` (see `examples/phalanx` README / registry notes).
 - **freellmapi quirks**: the key in `X-Fallback-Trail` is an *ordinal* (`key2`),
   never an id; a successful request shows no key. Dashboard calls need a session;
   without one `availability`, ratings by quota, exploration diagnosis and key

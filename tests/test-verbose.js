@@ -7,7 +7,7 @@ const check = (what, ok) => {
 };
 const plain = s => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
 
-const tui = new Tui({ status: () => 'status', out: open('/tmp/ollama-repl-test-verbose.out', 'w'), mouse: false });
+const tui = new Tui({ status: () => 'status', out: open('/tmp/phalanx-test-verbose.out', 'w'), mouse: false });
 tui.start();
 const lines = () => tui.transcript.map(plain);
 const has = s => lines().some(l => l.includes(s));

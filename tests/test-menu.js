@@ -73,7 +73,7 @@ check('nothing to choose', firstEnabled(none) === -1 && menuKey(none, -1, '\x1b[
 
 /* the real items of the key table make a menu that fits a small screen */
 const real = menuModel(availableItems(menuItems(), { running: false }));
-const rb = menuLines(real, { cursor: firstEnabled(real), title: 'ollama-repl', maxWidth: 40 });
+const rb = menuLines(real, { cursor: firstEnabled(real), title: 'phalanx', maxWidth: 40 });
 check('real menu', real.items.length === menuItems().length && rb.width <= 40 && rb.lines.every(l => stringWidth(stripAnsi(l)) === rb.width));
 check('real hotkeys unique', new Set(real.items.map(i => i.hotkey).filter(Boolean)).size === real.items.filter(i => i.hotkey).length);
 

@@ -1,9 +1,9 @@
 /* test-lag.js: a blocked loop and a slow section are reported, with the section named */
 import * as os from 'os';
 
-const dir = `/tmp/ollama-repl-test-lag-${Date.now()}`;
+const dir = `/tmp/phalanx-test-lag-${Date.now()}`;
 os.mkdir(dir, 0o700);
-os.mkdir(`${dir}/ollama-repl`, 0o700);
+os.mkdir(`${dir}/phalanx`, 0o700);
 const { setenv } = await import('std');
 setenv('XDG_CACHE_HOME', dir);
 
@@ -29,7 +29,7 @@ const lag = recent().filter(e => e.kind === 'lag');
 check('the slow section is an event', lag.some(e => /heavy-part ran for/.test(e.text)));
 check('the stall is an event naming the section and the phase', lag.some(e => /blocked for/.test(e.text) && /heavy-part/.test(e.text) && /testing/.test(e.text)));
 const { loadFile } = await import('std');
-const rows = loadFile(`${dir}/ollama-repl/lag.jsonl`).split('\n').filter(Boolean).map(l => JSON.parse(l));
+const rows = loadFile(`${dir}/phalanx/lag.jsonl`).split('\n').filter(Boolean).map(l => JSON.parse(l));
 check('a slow row says where it was asked for', rows.some(r => r.kind === 'slow' && r.name === 'heavy-part' && typeof r.where === 'string' && r.where.length > 0));
 /* slicer: a long loop gives the event loop a turn, so a timer is never kept waiting much longer than a slice */
 {

@@ -1,28 +1,34 @@
 #!/usr/bin/env qjsm
 /**
- * ollama-repl-ctl - talk to a running `ollama-repl --listen` session.
+ * phalanx-ctl - talk to a running `phalanx --listen` session.
  *
- *   ollama-repl-ctl list                      live sessions
- *   ollama-repl-ctl [-s SESSION] send LINE    type LINE into the session and
+ *   phalanx-ctl list                      live sessions
+ *   phalanx-ctl [-s SESSION] send LINE    type LINE into the session and
  *                                             print its output until it is idle
- *   ollama-repl-ctl [-s SESSION] watch        print the session's output
- *   ollama-repl-ctl [-s SESSION] monitor      print what the model does as it happens: reasoning, answer,
+ *   phalanx-ctl [-s SESSION] watch        print the session's output
+ *   phalanx-ctl [-s SESSION] monitor      print what the model does as it happens: reasoning, answer,
  *                                             tool calls and results, each marked (until Ctrl-C, or the
  *                                             session goes idle with -t)
- *   ollama-repl-ctl [-s SESSION] steer LINE   inject LINE like Ctrl-X Ctrl-S: it goes ahead of the queue
+ *   phalanx-ctl [-s SESSION] steer LINE   inject LINE like Ctrl-X Ctrl-S: it goes ahead of the queue
  *                                             and cancels the running request; then waits like send
- *   ollama-repl-ctl [-s SESSION] cancel      cancel the running request (steer "stop": not sent to the model)
- *   ollama-repl-ctl [-s SESSION] restart      restart the session (/restart: the harness is checked,
+ *   phalanx-ctl [-s SESSION] cancel      cancel the running request (steer "stop": not sent to the model)
+ *   phalanx-ctl [-s SESSION] restart      restart the session (/restart: the harness is checked,
  *                                             the conversation kept) and wait until the new process
  *                                             listens; exit 1 when the restart was refused
  *
- * SESSION is a session name (ollama-repl --name), a pid, a model-name
+ *   phalanx-ctl [-s SESSION] asks        list the approvals and questions the session waits on
+ *                                             (promptId, kind, title, options)
+ *   phalanx-ctl [-s SESSION] reply ID ANSWER   answer one: a number picks that option (1st = 0), any other
+ *                                             text answers an ask_user question; exit 0 once it is
+ *                                             settled, 1 when it was refused (already answered...)
+ *
+ * SESSION is a session name (phalanx --name), a pid, a model-name
  * fragment or a socket path; optional when exactly one session is live.
  * With no matching session it waits (stderr says so) for the user to start
  * one. Options: -t SECS (wait/send timeout, default 600), --json (print the
  * raw events).
  * Exit status: 0 idle again, 3 the session waits for the user at the
- * terminal (y/N or ask_user - only the user can answer), 124 timeout
+ * terminal (y/N or ask_user; `asks` lists it, `reply` answers it), 124 timeout
  * (nothing to wait for, or a send that did not finish),
  * 1 error.
  */
@@ -33,7 +39,7 @@ import { AF_UNIX, SOCK_STREAM, SockAddr, Socket } from 'sockets';
 import { listSessions, unixAddr } from './lib/agent/control-socket.js';
 
 function fail(msg, code = 1) {
-  stderr.puts(`ollama-repl-ctl: ${msg}\n`);
+  stderr.puts(`phalanx-ctl: ${msg}\n`);
   exit(code);
 }
 
@@ -56,23 +62,23 @@ if(cmd === 'list') {
   exit(0);
 }
 
-if(!['send', 'steer', 'watch', 'monitor', 'restart'].includes(cmd)) fail('usage: ollama-repl-ctl list | [-s SESSION] send LINE | [-s SESSION] steer LINE | [-s SESSION] cancel | [-s SESSION] watch | [-s SESSION] monitor | [-s SESSION] restart');
+if(!['send', 'steer', 'watch', 'monitor', 'restart', 'asks', 'reply'].includes(cmd)) fail('usage: phalanx-ctl list | [-s SESSION] send LINE | [-s SESSION] steer LINE | [-s SESSION] cancel | [-s SESSION] watch | [-s SESSION] monitor | [-s SESSION] restart | [-s SESSION] asks | [-s SESSION] reply ID ANSWER');
 
 const match = s => (session ? s.name === session || String(s.pid) === session || s.sock === session || s.model.includes(session) : true);
-const sessionLabel = session ? `session "${session}"` : 'an ollama-repl --listen session';
+const sessionLabel = session ? `session "${session}"` : 'an phalanx --listen session';
 
 /* Nobody listening yet: wait for the user to start one (never started from
    here - it needs their terminal). The message goes to stderr so it shows
    in the controller's output while this blocks. */
 let found = listSessions().filter(match);
 if(!found.length) {
-  stderr.puts(`ollama-repl-ctl: waiting for ${sessionLabel} - start one in a terminal: ollama-repl --listen --name NAME --model M\n`);
+  stderr.puts(`phalanx-ctl: waiting for ${sessionLabel} - start one in a terminal: phalanx --listen --name NAME --model M\n`);
   for(let waited = 0; !found.length; waited++) {
     if(waited >= timeout) fail(`gave up waiting for ${sessionLabel} after ${timeout}s`, 124);
     sleep(1000);
     found = listSessions().filter(match);
   }
-  stderr.puts(`ollama-repl-ctl: found ${found[0].name}\n`);
+  stderr.puts(`phalanx-ctl: found ${found[0].name}\n`);
 }
 
 /* an exact name beats a model-name fragment */
@@ -86,6 +92,7 @@ if(found.length !== 1) fail(`${found.length} sessions match, pick one with -s NA
 const line = cmd === 'restart' ? '/restart' : words.join(' ');
 if((cmd === 'send' || cmd === 'steer') && !line.trim()) fail(`${cmd}: nothing to send`);
 const wire = cmd === 'steer' ? `\x18\x13${line.replaceAll('\n', ' ')}` : line.replaceAll('\n', ' ');
+if(cmd === 'reply' && words.length < 2) fail('reply: usage reply PROMPTID ANSWER');
 const sends = cmd === 'send' || cmd === 'steer' || cmd === 'restart';
 const oldSession = found[0];
 
@@ -96,7 +103,7 @@ try {
   fail(`cannot connect to ${found[0].sock}: ${e.message}`);
 }
 
-let sent = false, accepted = false, buf = '';
+let sent = false, accepted = false, asked = false, buf = '';
 const dec = new TextDecoder();
 
 /* monitor: a marker line whenever the kind of activity changes, the text follows as it streams */
@@ -124,6 +131,27 @@ const handle = ev => {
         sock.send(wire + '\n');
         sent = true;
       }
+      if(cmd === 'reply') {
+        const [promptId, ...a] = words, text = a.join(' ');
+        sock.send(`${JSON.stringify({ type: 'ask_reply', promptId, choice: /^\d+$/.test(text) ? +text : undefined, text, by: 'ctl' })}\n`);
+      }
+      if(cmd === 'asks')
+        setTimeout(() => {
+          if(!asked && !json) stdout.puts('(no open prompts)\n');
+          stdout.flush();
+          exit(0);
+        }, 300);
+      break;
+    case 'ask_open':
+      asked = true;
+      if(!json && (cmd === 'asks' || cmd === 'watch' || cmd === 'monitor')) stdout.puts(`? ${ev.promptId}\t${ev.kind}\t${ev.title}\t${ev.options.map((o, i) => `${i}=${o}`).join(' | ')}\n`);
+      break;
+    case 'ask_resolved':
+      if(!json && (cmd === 'watch' || cmd === 'monitor' || cmd === 'reply')) stdout.puts(`> ${ev.promptId} answered by ${ev.by}: ${ev.choice ?? ev.text}\n`);
+      if(cmd === 'reply' && ev.promptId === words[0]) exit(0);
+      break;
+    case 'ask_error':
+      if(cmd === 'reply') fail(`${ev.promptId}: ${ev.error}`);
       break;
     case 'accepted':
       accepted = true;
@@ -137,7 +165,7 @@ const handle = ev => {
     case 'waiting':
       if((cmd === 'send' || cmd === 'steer') && accepted) {
         stdout.flush();
-        stderr.puts(`\nollama-repl-ctl: session waits for the user at the terminal (${ev.kind}): ${ev.text}\n`);
+        stderr.puts(`\nphalanx-ctl: session waits for the user at the terminal (${ev.kind}): ${ev.text}\n`);
         exit(3);
       }
       break;
@@ -157,7 +185,7 @@ const handle = ev => {
 
 /* the old process is gone (or waits for the new one): the same session name comes back under another pid */
 function waitRestarted() {
-  stderr.puts(`ollama-repl-ctl: ${oldSession.name} (${oldSession.pid}) is restarting...\n`);
+  stderr.puts(`phalanx-ctl: ${oldSession.name} (${oldSession.pid}) is restarting...\n`);
 
   for(let waited = 0; waited < timeout; waited++) {
     sleep(1000);
@@ -193,7 +221,7 @@ setReadHandler(sock.fd, () => {
   }
 });
 
-if(sends || (cmd === 'monitor' && timeout < 600))
+if(sends || cmd === 'reply' || (cmd === 'monitor' && timeout < 600))
   setTimeout(() => {
     stdout.flush();
     if(cmd === 'monitor') exit(0);

@@ -1,4 +1,4 @@
-# CLAUDE.md (ollama-repl)
+# CLAUDE.md (phalanx)
 
 The rules of `/home/roman/Sources/quickjs/qjs-lws/CLAUDE.md` apply here: the four behavioural guidelines, the BUGS
 format, running scripts with qjsm, option-object casing, the ChangeLog format, "Record design decisions BEFORE
@@ -7,10 +7,10 @@ Code does not load it from here (this repository moved out of `qjs-lws/examples/
 
 @/home/roman/Sources/quickjs/qjs-lws/CLAUDE.md
 
-What follows is what is added for ollama-repl; where the two differ, this file wins. The qjs-lws parts of that file
+What follows is what is added for phalanx; where the two differ, this file wins. The qjs-lws parts of that file
 (Response, GitHub Pages, its own ChangeLog) do not concern this repository.
 
-ollama-repl keeps its own `ChangeLog`, `BUGS` and `TODO.md` in this directory (the root ones do not take its changes),
+phalanx keeps its own `ChangeLog`, `BUGS` and `TODO.md` in this directory (the root ones do not take its changes),
 and its design in `doc/ARCHITECTURE.md`, the plan in `doc/PLAN.md`.
 
 ## Comments

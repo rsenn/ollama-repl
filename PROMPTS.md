@@ -6,15 +6,15 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 
 ## 2026-12-05 04:42 - roman
 
-> create a /home/roman/Sources/quickjs/qjs-lws/examples/ollama-repl/CLAUDE.md that references /home/roman/Sources/quickjs/qjs-lws/CLAUDE.md ... then add to the former from /home/roman/Sources/glassloom/CLAUDE.md the commenting rules, the track detour rule, and everything under "Conventions" that makes sense for  ollama-repl
+> create a /home/roman/Sources/quickjs/qjs-lws/examples/phalanx/CLAUDE.md that references /home/roman/Sources/quickjs/qjs-lws/CLAUDE.md ... then add to the former from /home/roman/Sources/glassloom/CLAUDE.md the commenting rules, the track detour rule, and everything under "Conventions" that makes sense for  phalanx
 
 ## 2026-12-05 04:58 - roman
 
-> [Image #18] [Image #19] [Image #20] kimi, qwen, deepseek chat web interfaces should have renamed their chats to some unique designator/id so chat-bridge/ollama-repl can unambiguously re-identify the, *them
+> [Image #18] [Image #19] [Image #20] kimi, qwen, deepseek chat web interfaces should have renamed their chats to some unique designator/id so chat-bridge/phalanx can unambiguously re-identify the, *them
 
 ## 2026-12-05 05:28 - roman
 
-> let ollama-repl have a similar /context command [Image #21] (Claude Code /context: grid of tokens plus usage by category)
+> let phalanx have a similar /context command [Image #21] (Claude Code /context: grid of tokens plus usage by category)
 
 ## 2026-12-05 06:10 - roman
 
@@ -46,4 +46,48 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 
 ## 2026-12-08 16:00 - roman
 
-> TASK: Extract the ollama-repl project into its own standalone top-level repository ~/Sources/ollama-repl: copy all files (no .git), fix the relative paths (CMakeLists.txt, smoke.sh, tests/, doc/: references to qjs-lws or ../..), git init and commit (no push), `git rm -r examples/ollama-repl` in qjs-lws and commit, run `qjsm tests/test-shish-portable.js` from the new location, then tell the user to cd ~/Sources/ollama-repl and restart the Claude session.
+> TASK: Extract the phalanx project into its own standalone top-level repository ~/Sources/phalanx: copy all files (no .git), fix the relative paths (CMakeLists.txt, smoke.sh, tests/, doc/: references to qjs-lws or ../..), git init and commit (no push), `git rm -r examples/phalanx` in qjs-lws and commit, run `qjsm tests/test-shish-portable.js` from the new location, then tell the user to cd ~/Sources/phalanx and restart the Claude session.
+
+## 2026-12-08 19:04 - roman
+
+> 3-pane Web UI PoC: write poc/index.html, app.js, style.css, server.js; server uses Bun.serve() with server.upgrade(req) for WebSockets, no deps; CSS grid 280px|1fr|320px; `?demo` loads the rm -rf / confirm payload with amber pulsing border, red/green diff, Y/N buttons, JSON inspector.
+
+## 2026-12-08 19:17 - roman
+
+> server.js needs a --help and --host and --port and --dev for development mode (verbose output also)
+
+## 2026-12-08 19:24 - roman
+
+> mobile layout for screens < 768px, desktop unchanged: pure CSS @media (max-width: 768px), single column, fixed bottom nav with 3 tabs [Sessions/Routing] [Workspace] [Telemetry], only the Workspace visible by default, a tab shows its pane at 100% width and height, the AST Intercept diff fits without horizontal scroll, the input box stays fixed above the nav bar; vanilla JS toggles .active on panes and nav buttons.
+
+## 2026-12-08 19:29 - roman
+
+> upgrade the PoC into a live Remote Control Panel: poc/server.js is a Bun.serve() proxy (port 8080, static files from poc/, /ws) that lists phalanx-ctl UNIX sessions, attaches with Bun.connect({ unix }) and proxies input/output as JSON; poc/app.js renders sessions_list, appends output, detects the \x1e confirm payload for the AST modal (Y/N send y\n / n\n), telemetry update functions; ?demo only when explicit; mock "local" session when no sockets exist.
+
+## 2026-12-08 19:38 - roman
+
+> i run the server.js now under bun... can we make the web-interface show the "monitoring" of that harness instance? i would want to have the same colored text as in the TUI (screenshot: magenta bordered reasoning box, answer with orange code spans, blue dot tool calls, cyan numbers, dim engaged-at-warp status lines).
+
+## 2026-12-08 20:01 - roman
+
+> Stop waiting for the qjs-lws/qjs-modules sessions. We do not need the shim to test the proxy loop right now. Bun has native UNIX socket support: use Bun.listen({ unix: "/tmp/phalanx-demo.sock" }). Build the proxy immediately in poc/server.js: a mock UNIX socket server inside server.js that echoes back any data and every 5 seconds sends a fake AST intercept payload (\x1e{"harness":"confirm",...}); Bun.serve() on port 8080 serving poc/; on a /ws connection connect to the mock socket; proxy both ways. Frontend app.js: connect to ws://localhost:8080/ws, trigger the AST Intercept Modal on the \x1e payload, Y/N sends y\n / n\n and it echoes back from the mock socket. Do not wait for the other agents; write the code and test it.
+
+## 2026-12-08 20:40 - roman
+
+> i just renamed the harness from phalanx to phalanx.... please scan for any remains of phalanx... we also decided that the webserver will run as phalanxd (background process name and runit service name) , and phalanx-ctl will be the remote-controlling CLI
+
+## 2026-12-08 21:42 - roman
+
+> Confirmation / ask dialogs (self-edit "changes phalanx itself" / "Yes, this edit", guarded command/tool confirmations) block synchronously in the TUI and are not surfaced asynchronously over the session UNIX socket; a pending ask stalls execution without a matching dialog in the browser. Externalize ask prompts into an async pending-prompt broker keyed by promptId: broadcast ask_open (promptId, context, title/message, diff/command details, choices); accept ask_reply / ask_respond (promptId, choice, optional steer/note) from any client (TUI, Webapp, phalanx-ctl), resolve once and idempotently, broadcast ask_resolved so all clients dismiss in sync; keep auto vs ask mode; handle disconnects and cancellation without hanging promises. Mirror active asks in the Webapp (web/app.js, web/style.css), including a prompt already pending on attach. Use phalanx-ctl to test; list every file modified at the end. (Sonnet 5.5 default, Opus advisor only for tricky async/protocol edge cases.)
+
+## 2026-12-08 22:52 - roman
+
+> Task: Web UI 3-pane layout with CSS shadows. web/style.css: .workspace-grid (desktop 3 columns, gap 10px; mobile max-width 768px stacked or tabs), .pane (dark background, subtle border, box-shadow 0 4px 12px rgba(0,0,0,0.5)), CSS variables --reasoning-color, --tool-color, --error-color from lib/palette.js. HTML: replace the single terminal container with .workspace-grid holding #pane-reasoning, #pane-tools, #pane-execution (each h3 + .content).
+
+## 2026-12-08 23:20 - roman
+
+> Task: Harness Hardening - Token Saving & Anti-Thrashing (Phase 3). lib/agent/tool-requests.js: (1) write_file only for new files, reject when the path exists (disk or created earlier in the session) with "Error: File [path] already exists. You MUST use edit_file or insert_above to modify existing files. If you are trying to overwrite it completely, use edit_file with a massive old_string."; (2) edit_file: if new_string has more than 2 fewer lines than old_string and old_string is under 15 lines, add "WARNING: You removed N lines. If this was not intended, run read_file to verify the current state." to the success message; (3) read_file: an overlapping range is not blocked, it returns the lines with the note "[Note: This range overlaps a previous read. Here is the text again to ensure your context is accurate.]" prepended; (4) run_command: reject interactive commands (nc, netcat, top, htop, vim, nano, less, more) with "Error: Do not run interactive commands. Use timeout or background execution if necessary." and keep a hard default timeout (30 s); (5) tests in tests/test-edit-check.js for 1 and 2, run `qjsm tests/test-edit-check.js && ./smoke.sh`, update ChangeLog (edit_file/insert_above, not write_file), commit with the standard message.
+
+## 2026-12-08 23:58 - roman
+
+> Task: Harness Hardening Phase 3, second version. Tasks 1-4 as before with shorter messages ("Error: File [path] already exists. You MUST use edit_file or insert_above to modify existing files." and "Error: Do not run interactive commands."). New: 5 Stop Gate in repl.js (runToolLoop): 3 consecutive failures of the same tool abort the turn and inject "STOP GATE TRIGGERED: You have failed [tool] 3 times in a row. The turn has been halted to save tokens. Review the last error or ask the user for help."; 6 the prompt queue must not persist (remove `queue` from session.json in lib/session/session-store.js, clear it on startup, start idle, never auto-fire a queued prompt); 7 Ctrl-C/Esc: 1st aborts the running request/tool, 2nd within 2 s clears the whole queue, kills queue timers and halts the loops back to the idle prompt, Ctrl-C on an empty line (or a 3rd press) opens the exit dialog, never quits while a request runs (lib/tui/chat-repl.js, repl.js, lib/tui/tui.js); 8 tests in tests/test-edit-check.js (1, 2) and tests/test-loop-control.js (5, 7), run `qjsm tests/test-edit-check.js && qjsm tests/test-loop-control.js && ./smoke.sh`, update ChangeLog, commit.

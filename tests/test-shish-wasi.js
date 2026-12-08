@@ -1,6 +1,6 @@
 /* shish in-process over WASI preview1 (lib/wasm-bridge.js).
  * A hand-made module always runs; the real shish.wasm only when
- * OLLAMA_REPL_SHISH_WASM names a preview1 build of it. */
+ * PHALANX_SHISH_WASM names a preview1 build of it. */
 import * as wasm from 'wasm';
 import { readFileSync } from 'fs';
 import { getenv } from 'std';
@@ -23,7 +23,7 @@ eq('payload', panePayload(info, 'why'), { left: 'why', middle: { ast: [{ kind: '
 for(const bad of ['nope', '{}', '{"harness":"confirm","ast":{},"blocked":[],"script":""}', '{"harness":"confirm","ast":[],"blocked":["rm"],"script":""}', '{"harness":"confirm","ast":[],"blocked":[]}'])
   eq('reject ' + bad.slice(0, 20), (() => { try { parseConfirm(bad); return 'accepted'; } catch(e) { return e.message.slice(0, 12); } })(), 'invalid conf');
 
-const real = getenv('OLLAMA_REPL_SHISH_WASM');
+const real = getenv('PHALANX_SHISH_WASM');
 if(real) {
   const bytes = new Uint8Array(readFileSync(real, null));
   r = runWasi(wasm, bytes, { args: ['shish', '-c', 'echo hello'] });
@@ -34,7 +34,7 @@ if(real) {
   eq('shish y', [r.output, r.rejected, seen.script], ['hello\n', false, 'echo hello; :']);
   r = await runHarnessWasm(wasm, bytes, 'echo hello; rm -rf /', async () => false, parseConfirm);
   eq('shish n', [r.output, r.rejected], ['', true]);
-} else console.log('skipped the real shish.wasm: set OLLAMA_REPL_SHISH_WASM');
+} else console.log('skipped the real shish.wasm: set PHALANX_SHISH_WASM');
 
 if(fails) throw new Error(`${fails} failed`);
 console.log('ok');

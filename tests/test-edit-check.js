@@ -1,4 +1,7 @@
 /* test-edit-check.js: the pre-write rules of lib/agent/edit-check.js */
+import { chdir, mkdir } from 'os';
+import { rmSync } from 'fs';
+import { executeTool, interactiveCommand } from '../lib/agent/tool-requests.js';
 import { MAX_INSERT_LINES, editRejection, isCommentLine, isCommentOnly, repeatsChange } from '../lib/agent/edit-check.js';
 
 const check = (what, ok) => {
@@ -41,5 +44,57 @@ check('anchor on a neighbour', /anchor does not contain it/.test(r?.text));
 check('anchor on the item', editRejection({ ...ins('/* c */'), item: 'foo' }) === null);
 check('a word, not a substring', editRejection({ ...ins('/* c */', 'int foobar(void);'), item: 'foo' }) !== null);
 check('a path item is not checked', editRejection({ ...ins('/* c */', 'int bar(void);'), item: 'lib/path.h' }) === null);
+
+/* tool hardening: write_file only creates, edit_file warns on lost lines, overlapping reads get a note,
+   interactive commands are refused (a scratch directory is the root) */
+const dir = `${process.env.TMPDIR ?? '/tmp'}/test-edit-check-${Date.now()}`;
+mkdir(dir);
+const cwd = process.cwd();
+chdir(dir);
+
+try {
+  const run = (name, args) => executeTool(name, args, '.');
+
+  r = await run('write_file', { path: 'a.txt', content: '1\n2\n3\n4\n5\n6\n' });
+  check('write_file creates a new file', /^wrote a\.txt/.test(r));
+  r = await run('write_file', { path: 'a.txt', content: 'x' });
+  check('write_file refuses an existing file', /^error: File a\.txt already exists\. You MUST use edit_file or insert_above/.test(r));
+  check('the refused write changed nothing', /^1\n2\n3/.test(await run('read_file', { path: 'a.txt' })));
+
+  r = await run('edit_file', { path: 'a.txt', old_string: '1\n2\n3\n4\n5\n', new_string: '1\n' });
+  check('edit_file warns when it drops lines', /WARNING: this edit REMOVED|WARNING: You removed/.test(r));
+  await run('write_file', { path: 'b.txt', content: 'a\nb\nc\nd\n' });
+  r = await run('edit_file', { path: 'b.txt', old_string: 'a\nb\nc\nd', new_string: 'a' });
+  check('a 3-line shrink is flagged', /dropped|WARNING/.test(r));
+  await run('write_file', { path: 'c.txt', content: 'p\nq\nr\n' });
+  r = await run('edit_file', { path: 'c.txt', old_string: 'p\nq\nr', new_string: 'p\nq' });
+  check('a 1-line shrink is not a count warning', !/You removed/.test(r));
+
+  /* the count rule on its own: the dropped lines are all kept elsewhere in new_string */
+  await run('write_file', { path: 'd.txt', content: 'k\nk\nk\nk\nk\n' });
+  r = await run('edit_file', { path: 'd.txt', old_string: 'k\nk\nk\nk\nk\n', new_string: 'k\n' });
+  check('count warning names the number', /WARNING: You removed 4 lines\. If this was not intended, run read_file to verify the current state\./.test(r));
+
+  await run('write_file', { path: 'e.txt', content: '1\n2\n3\n4\n5\n6\n' });
+  r = await run('read_file', { path: 'e.txt', start: 1, end: 3 });
+  check('first read has no note', !/overlaps/.test(r));
+  r = await run('read_file', { path: 'e.txt', start: 2, end: 4 });
+  check('overlapping read keeps the lines and gets the note', /^\[Note: This range overlaps a previous read\./.test(r) && /\(lines 2-4 of 7\)\n2\n3\n4$/.test(r));
+  r = await run('read_file', { path: 'e.txt', start: 5, end: 6 });
+  check('a disjoint read has no note', !/overlaps/.test(r));
+  await run('edit_file', { path: 'e.txt', old_string: '1\n', new_string: 'one\n' });
+  check('a changed file forgets its reads', !/overlaps/.test(await run('read_file', { path: 'e.txt', start: 2, end: 4 })));
+
+  r = await run('run_command', { command: 'echo hi | less' });
+  check('interactive command refused', /^error: Do not run interactive commands\./.test(r));
+} finally {
+  chdir(cwd);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+check('arguments are not commands', interactiveCommand('grep -n vim a.txt') === null && interactiveCommand('echo "top"') === null);
+check('timeout wrapper passes', interactiveCommand('timeout 5 nc -l 80') === null);
+check('heredoc body is skipped', interactiveCommand('cat <<EOF\nmore text\nEOF') === null);
+check('every blocked name', ['nc', 'netcat', 'top', 'htop', 'vim', 'nano', 'less', 'more'].every(n => interactiveCommand(`${n} x`) === n));
 
 console.log('test-edit-check: ok');

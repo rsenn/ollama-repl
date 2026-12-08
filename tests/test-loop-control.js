@@ -1,5 +1,6 @@
 /* test-loop-control.js: when the nudge fires and when the tool loop stops for lack of news */
-import { createCoverage, createProgress, hadToolError, isQuestion, shouldNudge, shouldRetryItem, stopLine, wantsChange } from '../lib/agent/loop-control.js';
+import { createCoverage, createProgress, createStopGate, hadToolError, isQuestion, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from '../lib/agent/loop-control.js';
+import { createInterrupt } from '../lib/tui/press-counter.js';
 
 const check = (what, ok) => {
   if(!ok) throw new Error(`test-loop-control: ${what}`);
@@ -84,5 +85,41 @@ c = createCoverage();
 c.add({ path: 'a.c' }, file(10));
 c.clear();
 check('a write forgets the reads', !c.covers({ path: 'a.c', start: 1, end: 2 }));
+
+/* the stop gate: 3 failures of the same tool in a row */
+let g = createStopGate();
+check('1st failure', g.result('edit_file', 'error: old_string not found') === null);
+check('2nd failure', g.result('edit_file', 'error: old_string not found') === null);
+check('3rd failure trips it, naming the tool', g.result('edit_file', 'error: old_string not found') === 'edit_file');
+
+g = createStopGate();
+g.result('edit_file', 'error: a');
+g.result('edit_file', 'error: b');
+check('a success starts the count again', g.result('edit_file', 'edited a.txt: 1 line(s) replaced by 1') === null && g.result('edit_file', 'error: c') === null);
+
+g = createStopGate();
+g.result('edit_file', 'error: a');
+g.result('read_file', 'error: b');
+check('another tool failing starts the count again', g.result('edit_file', 'error: c') === null && g.result('edit_file', 'error: d') === null);
+
+g = createStopGate();
+g.result('write_file', 'error: File a.txt already exists.');
+g.result('write_file', '(declined by user - not executed)');
+check('a declined call is no failure', g.result('write_file', 'error: x') === null);
+
+g = createStopGate(3);
+for(const i of [1, 2]) g.result('run_command', 'error: Do not run interactive commands.');
+check('Error: with a capital E counts too', g.result('run_command', 'Error: Do not run interactive commands.') === 'run_command');
+
+check('the gate message', stopGateText('write_file') === 'STOP GATE TRIGGERED: You have failed write_file 3 times in a row. The turn has been halted to save tokens. Review the last error or ask the user for help.');
+
+/* Ctrl-C while a request runs: 1st aborts, 2nd within 2 s stops everything */
+const c2 = createInterrupt(2000);
+check('1st Ctrl-C aborts', c2.press(1000) === 'abort');
+check('2nd within 2 s stops everything', c2.press(2500) === 'stop');
+check('the count starts again after a stop', c2.press(2600) === 'abort');
+check('a 2nd press after 2 s is a first press', c2.press(5000) === 'abort');
+c2.reset();
+check('reset', c2.press(5100) === 'abort');
 
 console.log('test-loop-control: ok');
