@@ -1,5 +1,13 @@
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent/control-socket.js (event, #accept), web/app.js (select,
+	message handler), repl.js (isDefaultSystem, /cd), web/style.css: audit
+	fixes.  A client that connects later gets the last net_state, and the
+	page keeps it per session and redraws on a session switch.
+	isDefaultSystem accepts only the built-in prompt plus its notes, so a
+	/system +text addition survives /cd and /delegate; the stale warning
+	skips a one-character root.  Dead mobile rule of .workspace-grid gone.
+
 	* repl.js (isDefaultSystem, /cd, /delegate): /cd left the system
 	prompt naming the old root: the check for the built-in prompt compared
 	with SYSTEM_PROMPT, which still holds [INSERT_ROOT_HERE], so it never

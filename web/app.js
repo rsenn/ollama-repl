@@ -525,6 +525,8 @@ function select(id) {
     sendMsg({ type: 'attach', session_id: id });
   }
 
+  netPrev.clear();
+  updateNet(v.net ?? []);
   setView(sessions.find(s => s.id == id)?.mock ? 'raw' : 'monitor');
   if(v.block) showBlock(v.block); else hideBlock();
   paintVerbose();
@@ -618,7 +620,7 @@ function connect() {
       case 'history': history(v, m); break;
       case 'event': sessionEvent(v, m.data); break;
       case 'telemetry': if(isShown(v)) updateTelemetry(m.data); break;
-      case 'net_state': if(isShown(v)) updateNet(m.data); break;
+      case 'net_state': v.net = m.data; if(isShown(v)) updateNet(m.data); break;
     }
   };
 }

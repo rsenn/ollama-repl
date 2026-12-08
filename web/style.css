@@ -137,9 +137,6 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 #pane-tools h3 { color:var(--tool-color); }
 #pane-execution { border-top:2px solid var(--error-color); }
 #pane-execution h3 { color:var(--error-color); }
-@media (max-width: 768px) {
-  .workspace-grid { grid-template-columns:1fr; }
-}
 
 /* fenced code in model text, like the TUI's bordered block */
 .fence { border:1px solid var(--tool-color); border-radius:6px; padding:6px 8px; margin:10px 0 4px; position:relative; background:#0f292e; }

@@ -1670,10 +1670,10 @@ const systemNotes = root => (isQuickJsProject(root) ? QJS_NOTES : '') + (editsHa
 const formatSystemPrompt = root => SYSTEM_PROMPT.replace('[INSERT_ROOT_HERE]', root);
 
 /**
- * Whether a system message is still the built-in prompt (root filled in), not one set by /system.
- * SYSTEM_PROMPT holds the placeholder, so only the text before it can be compared.
+ * Whether a system message is exactly the built-in prompt for `root`, untouched by /system.
+ * Only the built-in notes may follow it: a /system +text addition must survive.
  */
-const isDefaultSystem = m => m?.role === 'system' && m.content.startsWith(SYSTEM_PROMPT.split('[INSERT_ROOT_HERE]')[0]);
+const isDefaultSystem = (m, root = opts.root) => m?.role === 'system' && m.content.startsWith(formatSystemPrompt(root)) && ![QJS_NOTES, SELF_NOTES(), DELEGATE_NOTES].reduce((rest, n) => rest.replace(n, ''), m.content.slice(formatSystemPrompt(root).length)).trim();
 
 /** the memory's key of a model: the provider keeps a gateway's name apart from an Ollama one */
 const delegateKey = (opts, id) => `${opts.label ?? opts.provider}:${id}`;
@@ -4851,8 +4851,8 @@ async function main() {
       control?.update({ root: opts.root });
 
       /* the system prompt's QuickJS notes and the project scan describe the old root */
-      if(isDefaultSystem(messages[0])) messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root);
-      else if(messages[0]?.role === 'system' && prevRoot && messages[0].content.includes(prevRoot)) console.log(note('System prompt context is now stale (it names the old root). Run /system default or /system <text> to set the new context.', 'warn'));
+      if(isDefaultSystem(messages[0], prevRoot)) messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root);
+      else if(messages[0]?.role === 'system' && prevRoot.length > 1 && messages[0].content.includes(prevRoot)) console.log(note('System prompt context is now stale (it names the old root). Run /system default or /system <text> to set the new context.', 'warn'));
 
       /* the scan (layout, README, CMakeLists) of the new root replaces the old one, or is added to a resumed session that has none */
       const scan = messages.findIndex(m => m.role === 'user' && m.content.startsWith('(automatic project scan'));
