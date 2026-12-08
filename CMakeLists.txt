@@ -142,7 +142,7 @@ install(DIRECTORY "${LIB_BUILD_DIR}/" DESTINATION "${CMAKE_INSTALL_BINDIR}/lib" 
 set(PHALANXD_SERVICE_DIR "/var/service" CACHE PATH "directory runsvdir watches; the phalanxd service goes in it, empty: no service")
 set(PHALANXD_USER "roman" CACHE STRING "user phalanxd runs as (its sessions' control sockets are his)")
 set(PHALANXD_HOST "127.0.0.1" CACHE STRING "address phalanxd listens on")
-set(PHALANXD_PORT "8080" CACHE STRING "port phalanxd listens on")
+set(PHALANXD_PORT "8099" CACHE STRING "port phalanxd listens on")
 
 install(DIRECTORY web/ DESTINATION "share/phalanx/web" FILES_MATCHING PATTERN "*.html" PATTERN "*.js" PATTERN "*.css")
 

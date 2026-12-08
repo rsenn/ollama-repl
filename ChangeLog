@@ -1,3 +1,8 @@
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+	* CMakeLists.txt (PHALANXD_PORT), doc/ARCHITECTURE.md: phalanxd
+	listens on port 8099 by default.
+
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
 	* lib/agent/tool-requests.js (editFile, nearDuplicates, write_file),
