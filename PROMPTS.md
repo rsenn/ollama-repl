@@ -147,3 +147,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 04:30 - roman
 
 > Data-driven system prompt and tool schema refactoring: extract the failure modes from the triage, rewrite the tool descriptions in lib/agent/tool-requests.js as guardrails, add a Failure Recovery section to the base prompt, A/B the 3-task micro-benchmark on agnes-2.5-flash, run smoke.sh, update ChangeLog and commit.
+
+## 2026-12-09 05:00 - roman
+
+> fix the relative path bug in read_file

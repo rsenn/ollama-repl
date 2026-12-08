@@ -1,5 +1,10 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent/tool-requests.js (readFile), tests/test-read-root.js, BUGS:
+	read_file joins a relative path to the project root.  Under --root or
+	/cd, where the root is not the working directory, the file was looked up
+	in the process directory and reported as not found.
+
 	* lib/agent/tool-requests.js (TOOLS), repl.js (BUILTIN_SYSTEM_PROMPT),
 	BUGS: the tool descriptions say what fails (read_file over the size
 	limit, write_file on an existing file, a command over 20 s, a long
