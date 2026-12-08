@@ -1,5 +1,10 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* repl.js (/triage, HELP_TEXT, HELP_SECTIONS), CMakeLists.txt,
+	README.md, doc/TRIAGE.md: New /triage [here] [OPTIONS]: runs
+	tools/triage.js (installed as share/phalanx/triage.js) and prints its
+	report in the transcript; here limits it to this session.
+
 	* repl.js (spawnAgent, DOCS_BRIEF, /delegate add): a docs sub-agent
 	is told to find the Markdown files itself, batch many with for_each
 	and return a summary under 300 words, never the file text; a

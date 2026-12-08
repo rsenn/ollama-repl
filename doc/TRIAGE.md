@@ -108,3 +108,15 @@ numbers as a direction, and rerun the benchmark after a change of prompt or tool
 - Rerun `tools/triage.js` before and after, and the benchmark; put the new numbers here.
 - A guard stays unless the failure it answers is shown not to happen (the table above).
 - A new guard says which failure it answers, in the code and here.
+
+## The /triage command
+
+`/triage [here] [OPTIONS]` runs `tools/triage.js` from inside a session and shows the report in the transcript, so a stuck
+or wasteful session can be looked at without a second terminal.
+
+- No argument: every session of the cache, the two families, 2 incidents per model, at most 6000 characters.
+- `here`: only this session (`--session <its cache key>`), all models (`--all`).
+- Any other words go to the script as they are (`/triage --family agnes -C 5`); `/triage --help` prints its options.
+- The script is the single implementation. It is installed as `share/phalanx/triage.js` and run with `qjsm`; from the source tree
+  it is `tools/triage.js`. The command only builds the argument list, runs it (60 s limit) and prints the output.
+- Read-only: it never writes to the cache.

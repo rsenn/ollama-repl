@@ -167,3 +167,11 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 07:00 - roman
 
 > we dont need the "TERMINAL" title at the upper left... better fit the top toolbar to use the whole client width and be gapless at the top
+
+## 2026-12-09 07:40 - roman
+
+> add /triage
+
+## 2026-12-09 08:00 - roman
+
+> can we use a local model to evaluate the triage and give it back (as reproductions) as handoff prompt to investigate the errors?

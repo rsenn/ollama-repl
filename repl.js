@@ -2496,6 +2496,7 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /restart        - restart the harness with current session state (serializes to temp file and re-execs)
 /events [KIND|WORD] [N] - the recent background events: exploration results, what the gateway inspection saw change (limited, back, quota thresholds, unreachable), skips and switches, standby, takeover, failing models, proxy; in verbose mode (Ctrl+O) they also appear as one line each as they happen
 /budget [N|off] - the token budget of this run (--token-budget): tokens spent and the limit; N sets it, off removes it. The tool loop stops before a request that would start over it.
+/triage [here] [OPTIONS] - clean against failed turnarounds of the session cache (tools/triage.js, doc/TRIAGE.md): per model, with the incidents; here = this session only; other words go to the script (--help lists them)
 /usage [history [DAYS]] - tokens and requests of this session, per routed model and platform; history DAYS (default 7) sums up the earlier sessions from usage.jsonl in ~/.cache/phalanx
 /last [N]       - everything known about the last request (or request #N of /requests): route, provider, request id, tokens, timings, fallbacks
 /requests [N]   - the last N (10) requests of this session, one line each
@@ -2520,7 +2521,7 @@ Anything else is sent to the model as a prompt.`;
 const HELP_SECTIONS = [
   ['conversation', ['/reset', '/clear', '/undo', '/each', '/system', '/context', '/log', '/files']],
   ['project', ['/cd', '/run', '/diff']],
-  ['model and gateway', ['/model', '/events', '/route', '/provider', '/fallback', '/compact', '/handoff', '/handoff-model', '/brief', '/standby', '/delegate', '/config', '/skill', '/restart', '/stream', '/tools', '/usage', '/budget', '/quota', '/last', '/requests', '/gateway', '/proxy', '/status', '/model health']],
+  ['model and gateway', ['/model', '/events', '/route', '/provider', '/fallback', '/compact', '/handoff', '/handoff-model', '/brief', '/standby', '/delegate', '/config', '/skill', '/restart', '/stream', '/tools', '/usage', '/triage', '/budget', '/quota', '/last', '/requests', '/gateway', '/proxy', '/status', '/model health']],
   ['session', ['/mode', '/verbose', '/view', '/split', '/mouse', '/remote-control', '/queue', '/rename', '/sessions', '/theme', '/env', '/about', '/js', '/help', '/keys', '/exit', '/export']],
 ];
 
@@ -5112,6 +5113,18 @@ async function main() {
       control?.update({ name });
       tui?.drawStatus();
       return void console.log(note(`session name: ${name}${control ? '' : ' - takes effect with /remote-control'}`));
+    }
+
+    if(prompt === '/triage' || prompt.startsWith('/triage ')) {
+      const words = prompt.slice('/triage'.length).trim().split(/\s+/).filter(Boolean);
+      const here = words[0] === 'here';
+      const dir = scriptArgs[0].replace(/[^/]*$/, '') || './';
+      const script = [`${dir}tools/triage.js`, `${dir}../share/phalanx/triage.js`].find(f => fileMode(f) !== 0);
+      if(!script) return void console.log('/triage: tools/triage.js not found (run phalanx from the source tree or install it)');
+
+      const args = here ? ['--session', usageSession, '--all', ...words.slice(1)] : words.length ? words : ['--incidents', '2', '--max-chars', '6000'];
+      const r = await runCommand(`qjsm '${script}' ${args.map(a => `'${a.replace(/'/g, "'\\''")}'`).join(' ')}`, { timeoutMs: 60000 });
+      return void console.log(r.output.trimEnd());
     }
 
     if(prompt === '/usage') return void console.log(stats.summary());
