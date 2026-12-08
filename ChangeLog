@@ -1,5 +1,16 @@
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent/tool-requests.js (editFile, nearDuplicates, write_file),
+	tests/test-write-guards.js: edit_file refuses old_string equal to
+	new_string; write_file warns when the directory holds a near-duplicate
+	name (net_pane_new.js beside net-pane.js, same extension).
+
+	* web/style.css (#middle > h2): the workspace bar stays at the top of
+	the scrolling column.
+
+	* test-bun-connect.js: removed, it hung; Bun.connect is checked in
+	the notes of the audit.
+
 	* CMakeLists.txt (phalanxd), doc/ARCHITECTURE.md: the install creates
 	log/main of the service; svlogd does not, and its service restarted
 	every second.

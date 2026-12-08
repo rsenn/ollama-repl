@@ -115,3 +115,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 02:30 - roman
 
 > make a runit service phalanxd which runs the server.js using qjsm; put that service into the source tree, but also install it during cmake install; substitute the CMAKE_INSTALL_PREFIX if files in runit service need a full path
+
+## 2026-12-09 03:00 - roman
+
+> Hand off: audit and clean the workspace (scratch test-bun-connect.js), harden tool-requests.js (no-op edit_file, write_file overwrite, near-duplicate names), pin the web console top bar, verify Bun.connect on qjsm and the phalanxd runit layout, then report.
