@@ -222,7 +222,7 @@ shared part to the base. Tests stay flat in `tests/`. Moves are done with
 | `lib/gateway/cdp-token.js` | `dashboardTokenFromBrowser`: reads the dashboard session token over Chrome DevTools Protocol. |
 | `lib/gateway/bridge-process.js` | `startBridge`, `pickModel`: `--provider bridge`. |
 | `lib/tui/net-activity.js` | `NetActivity`: in-flight HTTP requests with phases (feeds the net pane). |
-| `lib/project/resources.js` | `ownSockets`, `processInfo`, `PORT_NAMES`: this process's sockets: lws connections from `LWSContext.sockets()` (local, peer, protocol, buffered bytes) joined by local+peer address with `ss` for the kernel counters, unix sockets and state; `joinLws`. |
+| `lib/project/resources.js` | `ownSockets`, `processInfo`, `PORT_NAMES`: this process's sockets: `LWSContext.sockets()` with each socket's `tcpInfo` (state, bytes sent/received, rtt, buffered); `toEntry`. |
 
 ### Terminal UI
 
@@ -947,19 +947,16 @@ input rows (grow with text); status rows (3). Everything printed with
   `/split [diff|git|status|net|off|next|prev]`; keys in `ChatREPL`:
   F2/Shift-F2, Alt-1..4, Alt-0, Alt-\\, Ctrl-X d/g/s/n/o/Tab (`SPLIT_CHORD`).
   `tui.width` excludes the pane; use `panelInner()` for table widths.
-  `status` and `net` read the process's sockets (`ownSockets`): lws connections come from
-  `LWSContext.sockets()` (rule of 2026-11-26: the harness has no reference to the contexts its
-  clients create, so the static is the way in), and `ss` stays for what lws cannot know (bytes
-  sent/received, rtt, kernel state, queues, unix sockets). `ss` entries are joined to lws
-  sockets by the local+peer pair and gain an `lws` field `{ id, protocol, buffered }`; a
-  connected lws socket `ss` did not list (timeout) is added as an `ESTAB` entry with zero
-  counters; an `lws.so` without `LWSContext.sockets` leaves the plain `ss` result. `ss` is a shell pipeline
-  per poll, 80 ms of kernel time on this host, much more on a host with thousands of
-  sockets). Polling rule (`pollDelay`, `lib/project/resources.js`, 2026-11-25): 1 s while a request
-  is in flight (the panes show live traffic), 3 s while idle, and never sooner than 5 times
-  the duration of the last poll, so `ss` takes at most about a fifth of one core however
-  slow it is. Rates are computed from the time between polls, so the interval does not
-  change their meaning.
+  `status` and `net` read the process's sockets (`ownSockets()`, synchronous, no child process; decided 2026-12-08,
+  replaces the `ss` polling): `LWSContext.sockets()` (rule of 2026-11-26: the harness has no reference to the
+  contexts its clients create, so the static is the way in) gives each connected socket, and its `tcpInfo` getter
+  `{ state, bytesSent, bytesReceived, rtt, bufferedAmount }` (kernel TCP_INFO, cumulative) the counters. An entry is
+  `{ kind: 'tcp', state, local, peer, sent, received, rtt, lws: { id, protocol, buffered } }`; sockets without
+  `tcpInfo` or `peer` (UDP, UNIX, a listener) are skipped. Dropped on purpose (user decision, "Option C"): unix
+  sockets and the queue sizes (`recvQ`/`sendQ`), and sockets of other threads' runtimes or of other processes (only
+  the lws contexts of this process are metered, as before). Polling rule (`pollDelay`): 1 s while a request is in
+  flight (the panes show live traffic), 3 s while idle; a poll is only property reads. Rates are computed from the
+  time between polls, so the interval does not change their meaning.
 - Drawing: `drawRule`, `drawStatus`, `drawInput`/`drawEditor`, `ensureInputRows`,
   `suspend()`/`resume()` around the pager (alternate screen).
 

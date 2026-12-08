@@ -488,8 +488,8 @@ last 1.4k+66 · session 2 req 3.0k tok · req/min ██·· 3/10 · gateway █
   as numbered diffs; `git` the project's `git diff`, refreshed after each
   turn; `status` the live state - the phase, the current request (route,
   bytes out and in, chunks, time to headers and first token, proxied),
-  the sockets the process owns with the traffic over each (`ss`), memory
-  and descriptors, refreshed every second while a request runs, every 3 s otherwise (and never sooner than 5 times the last `ss` took). `/split` alone toggles.
+  the TCP sockets of the process's lws contexts with the traffic over each (kernel TCP_INFO through lws.so, no `ss`), memory
+  and descriptors, refreshed every second while a request runs, every 3 s otherwise. `/split` alone toggles.
 - `/proxy` reports the socks proxy the gateway sends upstream requests
   through (here the anon service): its settings, bypassed platforms,
   per-key proxies, the latency it adds and the time to first byte per

@@ -1,26 +1,24 @@
-/* test-own-sockets.js: joinLws() matches ss entries to lws sockets by local+peer */
-import { joinLws } from '../lib/project/resources.js';
+/* test-own-sockets.js: toEntry() turns an lws socket with tcpInfo into a pane entry */
+import { ownSockets, toEntry } from '../lib/project/resources.js';
 
 const check = (what, ok) => {
   if(!ok) throw new Error(`test-own-sockets: ${what}`);
 };
 
-const lws = [
-  { id: 1, protocol: 'http', buffered: 7, local: '127.0.0.1:40000', peer: '127.0.0.1:11434' },
-  { id: 2, protocol: 'raw', buffered: 0, local: '10.0.0.2:50000', peer: '1.2.3.4:443' },
-];
+const sock = (id, local, peer, tcpInfo) => ({ id, protocol: 'http', bufferedAmount: 7, local, peer, tcpInfo });
+const info = { state: 'ESTAB', bytesSent: 5, bytesReceived: 9, rtt: 1.5, bufferedAmount: 3 };
 
-const entries = [
-  { kind: 'tcp', state: 'ESTAB', local: '127.0.0.1:40000', peer: '127.0.0.1:11434', sent: 5, received: 9 },
-  { kind: 'tcp', state: 'ESTAB', local: '[::ffff:10.0.0.2]:50000', peer: '[::ffff:1.2.3.4]:443', sent: 1, received: 2 },
-  { kind: 'unix', state: 'ESTAB', local: 'x', peer: 'y' },
-];
+let e = toEntry(sock(1, { host: '127.0.0.1', port: 40000 }, { host: '127.0.0.1', port: 11434 }, info));
+check('fields of an entry', e.kind === 'tcp' && e.state === 'ESTAB' && e.sent === 5 && e.received === 9 && e.rtt === 1.5);
+check('addresses are host:port', e.local === '127.0.0.1:40000' && e.peer === '127.0.0.1:11434');
+check('the lws part', e.lws.id === 1 && e.lws.protocol === 'http' && e.lws.buffered === 3);
 
-joinLws(entries, lws);
-check('ss entry gains its lws socket', entries[0].lws.id === 1 && entries[0].lws.buffered === 7 && entries[0].sent === 5);
-check('v4-mapped IPv6 column matches the plain IPv4 address', entries[1].lws.id === 2);
-check('unix entries are left alone', !('lws' in entries[2]) && entries.length === 3);
+e = toEntry(sock(2, { host: '::ffff:10.0.0.2', port: 50000 }, { host: '[::ffff:1.2.3.4]', port: 443 }, info));
+check('v4-mapped IPv6 is plain IPv4', e.local === '10.0.0.2:50000' && e.peer === '1.2.3.4:443');
 
-const extra = joinLws([], lws);
-check('lws sockets ss did not list are added as ESTAB with zero counters', extra.length === 2 && extra[0].state === 'ESTAB' && extra[0].sent === 0 && extra[0].lws.id === 1);
+check('no tcpInfo (UDP, UNIX): skipped', toEntry(sock(3, { host: 'a', port: 1 }, { host: 'b', port: 2 }, undefined)) === null);
+check('no peer (a listener): skipped', toEntry(sock(4, { host: 'a', port: 1 }, null, { ...info, state: 'LISTEN' })) === null);
+check('missing counters count as 0', toEntry(sock(5, { host: 'a', port: 1 }, { host: 'b', port: 2 }, { state: 'SYN-SENT' })).sent === 0);
+
+check('ownSockets() is an array without contexts', Array.isArray(ownSockets()));
 console.log('test-own-sockets: ok');

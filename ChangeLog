@@ -1,5 +1,13 @@
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/project/resources.js (ownSockets, toEntry, pollDelay), repl.js
+	(paneLines, split poll), lib/tui/net-pane.js, tests/test-own-sockets.js,
+	tests/test-poll-delay.js, README.md, doc/ARCHITECTURE.md: the socket
+	panes read the lws sockets and their tcpInfo (state, cumulative
+	bytes, rtt) instead of polling ss; joinLws and the ss shell string
+	are gone.  Unix sockets and the queue sizes are dropped.  The poll
+	is synchronous: 1 s with a request in flight, else 3 s.
+
 	* repl.js (runToolLoop), lib/agent/loop-control.js (createStopGate,
 	stopGateText), tests/test-loop-control.js: stop gate.  The same
 	tool failing 3 times in a row ends the turn once the round's

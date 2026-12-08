@@ -967,12 +967,12 @@ function statusPane(width) {
     out.push('');
   }
 
-  out.push(`\x1b[1msockets\x1b[0m \x1b[2m(pid ${getpid()}, ss)\x1b[0m`);
+  out.push(`\x1b[1msockets\x1b[0m \x1b[2m(lws)\x1b[0m`);
   for(const so of split.sockets) {
     const port = /:(\d+)$/.exec(so.peer)?.[1];
-    const name = PORT_NAMES[port] ?? (so.kind === 'unix' && /phalanx/.test(so.local) ? 'control' : '');
-    out.push(`${so.kind === 'tcp' ? 'tcp ' : 'unix'} ${so.state.padEnd(6)} ${so.peer}${name ? ` \x1b[2m(${name})\x1b[0m` : ''}`);
-    if(so.kind === 'tcp') out.push(`     \x1b[2m↑ ${fmtBytes(so.sent)} ↓ ${fmtBytes(so.received)}${so.rtt != null ? ` rtt ${so.rtt}ms` : ''}${so.sendQ || so.recvQ ? ` queued ${so.sendQ}/${so.recvQ}` : ''}\x1b[0m`);
+    const name = PORT_NAMES[port] ?? '';
+    out.push(`tcp  ${so.state.padEnd(6)} ${so.peer}${name ? ` \x1b[2m(${name})\x1b[0m` : ''}`);
+    out.push(`     \x1b[2m↑ ${fmtBytes(so.sent)} ↓ ${fmtBytes(so.received)}${so.rtt != null ? ` rtt ${so.rtt}ms` : ''}\x1b[0m`);
   }
   if(!split.sockets.length) out.push('\x1b[2m(none open)\x1b[0m');
 
@@ -4729,11 +4729,14 @@ async function main() {
       if(arg === 'status' || arg === 'net') {
         const poll = async () => {
           if(split.mode !== arg) return;
-          const t0 = Date.now();
-          split.sockets = await ownSockets(getpid()).catch(() => []);
+          try {
+            split.sockets = ownSockets();
+          } catch(e) {
+            split.sockets = [];
+          }
           if(arg === 'net') annotateRates(split.sockets);
           tui.drawPane();
-          split.timer = setTimeout(poll, pollDelay(net.active.length, Date.now() - t0));
+          split.timer = setTimeout(poll, pollDelay(net.active.length));
         };
         await poll();
       }
