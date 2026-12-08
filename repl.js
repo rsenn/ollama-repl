@@ -113,7 +113,7 @@ import { SETTINGS, configDir, settingsPath, globalSettings, setSetting, unsetSet
 import { sessionKey, sessionFile, sessionDir, loadSessionState, saveSessionState, setLogName, readSession, addRoot, adoptLegacySession, listSavedSessions, pruneSessions, pickSettings, applySettings } from './lib/session/session-cache.js';
 import { findPeers, askPeer, peerAnswer } from './lib/agent/peer.js';
 import { listSkills, findSkill, skillMessage, skillMarker, skillDirs } from './lib/agent/skills.js';
-import { Delegates, KINDS, DELEGATE_NOTES, discoverGateway, memoryLines } from './lib/agent/delegates.js';
+import { Delegates, KINDS, DELEGATE_NOTES, discoverGateway, memoryLines, plainModel } from './lib/agent/delegates.js';
 import { gatewayReport, reportText } from './lib/gateway/gateway-report.js';
 import { releaseRecovered } from './lib/gateway/skips.js';
 import { routingHealth } from './lib/gateway/routing-health.js';
@@ -411,6 +411,8 @@ insert_above (add lines above an existing line), edit_file (replace exact
 existing text), write_file (new files),
 for_each (same task over a list of items), run_command (shell; the user
 approves it), ask_user.
+
+If a file is too large for read_file, you must use run_command (like head or grep) instead of delegating to a sub-agent. Do not assume the sub-agent can read files that you cannot.
 
 How to work:
 - Look before you change anything: read_file the file you will edit and
@@ -1843,7 +1845,7 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
   const { task, max_turns = 10, read_only = false } = args;
   const kind = KINDS.includes(args.kind) ? args.kind : 'other';
   /* "standby" names the warm standby model, when there is one */
-  let subModel = args.model === 'standby' ? (standbyReady() ? standby.id : undefined) : args.model;
+  let subModel = args.model === 'standby' ? (standbyReady() ? standby.id : undefined) : typeof args.model === 'string' ? plainModel(args.model) : args.model;
   let chosen = null;
 
   let peer = null;
@@ -5524,7 +5526,7 @@ async function main() {
 
     if(prompt === '/delegate' || prompt.startsWith('/delegate ')) {
       const [verb = '', ...rest] = prompt.slice('/delegate'.length).trim().split(/\s+/).filter(Boolean);
-      const key = id => (id.includes(':') && /^(openai|freellm|ollama|bridge|gemini):/.test(id) ? id : delegateKey(opts, id));
+      const key = id => ((id = plainModel(id)).includes(':') && /^(openai|freellm|ollama|bridge|gemini):/.test(id) ? id : delegateKey(opts, id));
       const plain = id => id.replace(/^[a-z]+:/, '');
       const refreshPrompt = () => {
         if(isDefaultSystem(messages[0])) messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root);

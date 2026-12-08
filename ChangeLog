@@ -1,5 +1,13 @@
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent/tool-requests.js (readFile), lib/agent/delegates.js
+	(plainModel), repl.js (BUILTIN_SYSTEM_PROMPT, spawnAgent, /delegate),
+	tests/test-read-large.js: read_file of a whole file over 64KB says it
+	is too large and to use run_command (a start/end slice still reads).
+	"ollama/MODEL" is "MODEL" for /delegate and spawn_agent, as the
+	gateway knows it.  The prompt says a file too big for read_file is not
+	to be handed to a sub-agent.
+
 	* lib/agent/control-socket.js (event, #accept), web/app.js (select,
 	message handler), repl.js (isDefaultSystem, /cd), web/style.css: audit
 	fixes.  A client that connects later gets the last net_state, and the
