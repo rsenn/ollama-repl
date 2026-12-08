@@ -1,5 +1,21 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* repl.js (spawnAgent, DOCS_BRIEF, /delegate add): a docs sub-agent
+	is told to find the Markdown files itself, batch many with for_each
+	and return a summary under 300 words, never the file text; a
+	read-only docs sub-agent keeps for_each.  `ollama/MODEL` (as a
+	spawn_agent model or in /delegate add) is keyed `ollama:MODEL` and runs
+	on the local Ollama server even when the primary uses the gateway;
+	before, it was sent to the gateway under the stripped name.
+
+	* web/console.html, web/style.css (#viewtabs): the "Terminal" heading
+	is gone; the session picker and the view buttons are one toolbar over
+	the whole width, flush with the top.
+
+	* web/style.css: long lines in the workspace panes wrap inside the
+	pane (pre-wrap, break-all, overflow-x auto); on a phone the session
+	picker and the view buttons are a full-width row of 44px targets.
+
 	* tools/triage.js, doc/TRIAGE.md, doc/ARCHITECTURE.md,
 	lib/agent/tool-requests.js (readFile, write_file), repl.js
 	(runToolLoop): New.  The session triage is a tool of the repository

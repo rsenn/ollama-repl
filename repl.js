@@ -1913,12 +1913,17 @@ let restarting = false;
  * Spawns a sub-agent with isolated conversation history.
  * Returns the sub-agent's final summary.
  */
+/* what a docs sub-agent is told on top of the task: find the files, batch them, return a summary, never the text */
+const DOCS_BRIEF = `Documentation job. Find the files yourself: list_directory lists the Markdown files and README* of a directory recursively (run_command with find . -name '*.md' also works). Your task is to read the specified documentation files and return a concise summary of the project's architecture, purpose, and key modules. DO NOT return the raw contents of the files. Maximize information density. With more than 5 files, summarize them with one for_each call (one item per file, the task asks for 3 lines on that file), then merge the lines into the answer. Keep the final answer under 300 words.`;
+
 async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, askUser, abortRef, forEach, args) {
   const { task, max_turns = 10, read_only = false } = args;
   const kind = KINDS.includes(args.kind) ? args.kind : 'other';
   /* "standby" names the warm standby model, when there is one */
   let subModel = args.model === 'standby' ? (standbyReady() ? standby.id : undefined) : typeof args.model === 'string' ? plainModel(args.model) : args.model;
   let chosen = null;
+  /* `ollama/MODEL` (or a delegate keyed `ollama:MODEL`) runs on the local Ollama server whatever the primary's provider */
+  let viaOllama = typeof args.model === 'string' && /^ollama\//.test(args.model) && opts.provider !== 'ollama';
 
   let peer = null;
 
@@ -1927,16 +1932,21 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
   if((!subModel || subModel === 'auto') && delegates.enabled && delegateNotesOn) {
     const prefix = delegateKey(opts, '');
     const peers = findPeers({ root: opts.root, selfPid: getpid() }).filter(p => !p.busy);
-    const ranked = delegates.rank(kind, [...peers.map(p => `peer:${p.name}`), ...(await delegateCandidates(opts)).map(id => delegateKey(opts, id))]).filter(r => r.id.startsWith(prefix) || r.id.startsWith('peer:'));
+    const ranked = delegates.rank(kind, [...peers.map(p => `peer:${p.name}`), ...(await delegateCandidates(opts)).map(id => delegateKey(opts, id))]).filter(r => r.id.startsWith(prefix) || r.id.startsWith('peer:') || (opts.provider !== 'ollama' && r.id.startsWith('ollama:')));
     const best = ranked[0]?.id;
 
     if(best?.startsWith('peer:')) peer = peers.find(p => `peer:${p.name}` === best) ?? null;
-    else subModel = best?.slice(prefix.length);
-    if(subModel && subModel !== opts.model) chosen = delegateKey(opts, subModel);
+    else if(best && !best.startsWith(prefix) && best.startsWith('ollama:')) {
+      viaOllama = true;
+      subModel = best.slice('ollama:'.length);
+      chosen = best;
+    } else subModel = best?.slice(prefix.length);
+    if(subModel && !viaOllama && subModel !== opts.model) chosen = delegateKey(opts, subModel);
   } else if(typeof subModel === 'string' && subModel.startsWith('peer:')) {
     peer = findPeers({ root: opts.root, selfPid: getpid(), all: true }).find(p => `peer:${p.name}` === subModel);
     if(!peer) return `Sub-agent failed: no phalanx session "${subModel.slice(5)}" listens on this project (phalanx-ctl list)`;
-  } else if(subModel && subModel !== opts.model) chosen = delegateKey(opts, subModel);
+  } else if(viaOllama) chosen = `ollama:${subModel}`;
+  else if(subModel && subModel !== opts.model) chosen = delegateKey(opts, subModel);
   if(subModel === 'auto') subModel = undefined;
   const t0 = Date.now();
 
@@ -1969,10 +1979,11 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
   let subClient = parentClient;
   let originalModel = opts.model;
   
-  if(subModel && subModel !== opts.model) {
+  if(subModel && (viaOllama || subModel !== opts.model)) {
     // Need to create a new client with the specified model
     const subOpts = { ...opts, model: subModel };
-    if(opts.provider === 'gemini') subClient = new (await import('./lib/clients/gemini-client.js')).GeminiClient(subOpts);
+    if(viaOllama) subClient = new (await import('./lib/clients/ollama-client.js')).OllamaClient({ ...subOpts, host: 'localhost', port: 11434 });
+    else if(opts.provider === 'gemini') subClient = new (await import('./lib/clients/gemini-client.js')).GeminiClient(subOpts);
     else if(opts.provider === 'openai') subClient = new (await import('./lib/clients/openai-client.js')).OpenAIClient(subOpts);
     else subClient = new (await import('./lib/clients/ollama-client.js')).OllamaClient(subOpts);
     watchNet(subClient, 'sub-agent');
@@ -1983,7 +1994,7 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
   
   const subMessages = [
     { role: 'system', content: systemPrompt },
-    { role: 'user', content: `You are a sub-agent handling this task: ${task}\n\n${read_only ? 'You are in READ-ONLY mode. You may only use inspection tools (list_directory, read_file, grep). Do not make any changes.' : 'You have full access to all tools. Complete the task and provide a summary.'}` }
+    { role: 'user', content: `You are a sub-agent handling this task: ${task}\n\n${kind === 'docs' ? DOCS_BRIEF + '\n\n' : ''}${read_only ? 'You are in READ-ONLY mode. You may only use inspection tools (list_directory, read_file, grep). Do not make any changes.' : 'You have full access to all tools. Complete the task and provide a summary.'}` }
   ];
 
   // Filter tools if read_only
@@ -1991,7 +2002,7 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
     ...opts, 
     maxRounds: max_turns,
     /* a sub-agent never spawns agents or restarts the harness itself */
-    omitTools: ['spawn_agent', 'restart_harness', 'yield_control', ...(read_only ? ['edit_file', 'write_file', 'insert_above', 'run_command', 'for_each', 'ask_user'] : [])]
+    omitTools: ['spawn_agent', 'restart_harness', 'yield_control', ...(read_only ? ['edit_file', 'write_file', 'insert_above', 'run_command', ...(kind === 'docs' ? [] : ['for_each']), 'ask_user'] : [])]
   };
 
   // Update status to show sub-agent activity
@@ -5629,7 +5640,8 @@ async function main() {
 
     if(prompt === '/delegate' || prompt.startsWith('/delegate ')) {
       const [verb = '', ...rest] = prompt.slice('/delegate'.length).trim().split(/\s+/).filter(Boolean);
-      const key = id => ((id = plainModel(id)).includes(':') && /^(openai|freellm|ollama|bridge|gemini):/.test(id) ? id : delegateKey(opts, id));
+      /* `ollama/MODEL` is a model of the local Ollama server whatever the primary's provider is: keyed `ollama:MODEL` */
+      const key = id => (/^ollama\//.test(id) ? `ollama:${plainModel(id)}` : (id = plainModel(id)).includes(':') && /^(openai|freellm|ollama|bridge|gemini):/.test(id) ? id : delegateKey(opts, id));
       const plain = id => id.replace(/^[a-z]+:/, '');
       const refreshPrompt = () => {
         if(isDefaultSystem(messages[0])) messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root, opts.model);

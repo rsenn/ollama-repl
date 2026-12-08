@@ -155,3 +155,15 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 05:20 - roman
 
 > Institutionalize the triage findings: doc/TRIAGE.md (methodology, gladiators, failure modes with the real data, before/after), comments in the code that reference it, a section in doc/ARCHITECTURE.md, tools/triage.js (with --help, executable); smoke, ChangeLog, commit.
+
+## 2026-12-09 06:00 - roman
+
+> agnes should use spawn_agent kind=docs to have a local qwen3:4b-instruct gather and summarize the README/Markdown files: web reasoning pane wrapping, verify TUI mouse-wheel scrolling (also while streaming), spawn_agent docs kind (tools, prompt, for_each), /delegate add ollama/qwen3:4b-instruct docs routing; smoke, verify, commit.
+
+## 2026-12-09 06:40 - roman
+
+> [Image #32] the drop-down and buttons on the top are too small on mobile..
+
+## 2026-12-09 07:00 - roman
+
+> we dont need the "TERMINAL" title at the upper left... better fit the top toolbar to use the whole client width and be gapless at the top

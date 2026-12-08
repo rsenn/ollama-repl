@@ -42,7 +42,9 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 #json .rm { color:var(--red); font-weight:600; }
 
 /* monitor: structured activity events coloured like the TUI */
-#viewtabs { float:right; text-transform:none; letter-spacing:0; }
+#viewtabs { display:flex; gap:6px; width:100%; text-transform:none; letter-spacing:0; }
+#viewtabs select { flex:1 1 auto; }
+#viewtabs button { flex:0 0 auto; }
 #viewtabs button { padding:1px 8px; font-size:11px; color:var(--mute); }
 #viewtabs select { font:inherit; font-size:11px; background:#111; color:var(--fg); border:1px solid var(--line); border-radius:4px; max-width:140px; }
 #viewtabs button.on, #verbose.on { color:#fff; border-color:var(--mute); }
@@ -87,6 +89,10 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
   #diff { overflow-wrap:anywhere; }
   #diff div, .prompt, .reason { white-space:pre-wrap; overflow-wrap:anywhere; }
   .buttons button { flex:1; padding:10px 0; }
+  /* the session picker and view buttons: a full-width row of touch-size targets under the heading */
+  #viewtabs { gap:8px; }
+  #viewtabs select { flex:2; max-width:none; min-height:44px; font-size:15px; padding:0 8px; }
+  #viewtabs button { flex:1; min-height:44px; padding:0 6px; font-size:14px; }
   table { table-layout:fixed; }
   #tabs { display:flex; position:fixed; left:0; right:0; bottom:0; height:56px; z-index:3;
     background:var(--bg); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
@@ -131,6 +137,8 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 .workspace-grid h3 { margin:0; padding:6px 10px; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--mute); border-bottom:1px solid var(--pane-line); }
 .workspace-grid .content { padding:6px 10px; flex:1; min-height:0; max-height:28vh; overflow-y:auto; overscroll-behavior:contain; }
 .workspace-grid .pane { min-height:80px; flex:none; }
+/* long lines wrap inside the pane (code and comments stay crisp), they do not widen it */
+.workspace-grid .content, .workspace-grid .content pre, #pane-reasoning .box { overflow-x:auto; white-space:pre-wrap; word-break:break-all; max-width:100%; }
 #pane-reasoning { border-top:2px solid var(--reasoning-color); }
 #pane-reasoning h3 { color:var(--reasoning-color); }
 #pane-tools { border-top:2px solid var(--tool-color); }
@@ -156,7 +164,7 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 #pane-network .up { color:var(--green); } #pane-network .down { color:#58a6ff; }
 
 /* the workspace bar (Terminal | session | Verbose | Monitor | Raw) stays at the top of the scrolling column */
-#middle > h2:first-child { position:sticky; top:-12px; z-index:3; margin:-12px -12px 10px; padding:12px 12px 8px; background:var(--bg); border-bottom:1px solid var(--line); }
+#middle > h2:first-child { position:sticky; top:-12px; z-index:3; margin:-12px -12px 10px; padding:8px 12px; background:var(--bg); border-bottom:1px solid var(--line); }
 
 /* right pane: tabs over independently scrolling views */
 #right { display:flex; flex-direction:column; padding:0; overflow:hidden; }
