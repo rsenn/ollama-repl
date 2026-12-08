@@ -11,14 +11,14 @@ const USAGE = `usage: server.js [options]
 
   -h, --help       show this help
   -H, --host HOST  address to listen on (default 127.0.0.1)
-  -p, --port PORT  port to listen on (default 8080)
+  -p, --port PORT  port to listen on (default 8099)
   -d, --dev        development mode: log requests, ws events, files read
       --no-demo    do not start the mock UNIX socket session "demo"
 `;
 
 /* --host H, --host=H, -H H; returns { host, port, dev } or exits */
 function parseArgs(argv) {
-  const opts = { host: '127.0.0.1', port: 8080, dev: false, demo: true };
+  const opts = { host: '127.0.0.1', port: 8099, dev: false, demo: true };
   const fail = msg => {
     process.stderr.write(`server.js: ${msg}\n\n${USAGE}`);
     process.exit(2);

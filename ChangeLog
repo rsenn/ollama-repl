@@ -3,6 +3,9 @@
 	* CMakeLists.txt (PHALANXD_PORT), doc/ARCHITECTURE.md: phalanxd
 	listens on port 8099 by default.
 
+	* web/server.js (USAGE, parseArgs): the default port is 8099 as well,
+	8080 is where an http proxy usually sits.
+
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
 	* lib/agent/tool-requests.js (editFile, nearDuplicates, write_file),
