@@ -1775,3 +1775,9 @@ The right pane of the web console is a set of tabs, one per detail view of the T
   the previous one (or of the demo) stays. The demo session fills its own state from the mock.
 - History of a session whose name is not the cache key (a branch name): the server looks for the cache directory of the
   project (`<basename of root>-*`, same `root` in its state.json), newest first.
+
+### Gotcha: std.err is the terminal (2026-12-09)
+
+`console.warn` and `console.error` write to `std.err`, `console.log` to `std.out`. The TUI redirects both `puts` into the
+transcript (`Tui.start`); anything that writes to fd 2 by another route (a child process sharing the terminal, `os.write(2,
+...)`) still lands on the prompt row. Test: `tests/test-tui-stderr.js`.

@@ -1,5 +1,12 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/tui/tui.js (constructor, start, close), tests/test-tui-stderr.js,
+	doc/ARCHITECTURE.md: console.warn and console.error write to std.err,
+	which was the terminal itself: a warning (warning: file not found:
+	...) landed raw on the prompt row.  The TUI takes std.err.puts over
+	like std.out.puts, so they go into the transcript, wrapped and bounded
+	above the input and status rows; close() gives it back.
+
 	* lib/agent/inspect.js (inspectPayload, changedKeys),
 	lib/agent/control-socket.js (inspect, snapshot), repl.js (startControl:
 	pushNet, runToolLoop, confirmAst), web/history.js (historyDir,

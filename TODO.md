@@ -1,3 +1,11 @@
+## TUI: warnings drawn over the prompt row (2026-12-09, DONE; install pending)
+
+`console.warn`/`console.error` (e.g. `warning: file not found: ...` in lib/agent/tool-requests.js) reach the terminal raw while
+the TUI is active and land on the prompt row. Steps: (1) find how console.log is routed into the transcript and why warn/error
+are not; (2) route them through `tui.write`; (3) clip client-area lines, re-anchor the cursor to the prompt after async
+renders; (4) regression test, reinstall, check in tmux. Postponed (done, 2026-12-09): `/tmp/session-triage.js` (handoff report
+of the session cache; not in this repository).
+
 ## Web console: switchable right-pane inspector (2026-12-09, DONE; installs pending)
 
 The right pane of `web/console.html` becomes tabs: Overview, Diff, Git, Status, Net, Context, AST. Design: `doc/ARCHITECTURE.md`,

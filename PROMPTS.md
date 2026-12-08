@@ -127,3 +127,11 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 01:30 - roman
 
 > redesign the Web UI right pane into a tabbed/switchable inspector: all TUI split panes, AST Explorer, Context View, Overview/Telemetry; sticky tab bar, independent scrolling, mobile; per-session state cleared on switch; live per-session data; history by cwd basename when the session advertises a branch name.
+
+## 2026-12-09 01:45 - roman
+
+> Inspect the session cache under ~/.cache/phalanx/sessions/ and the session/log code, then write /tmp/session-triage.js (qjsm): classify clean vs problematic turnarounds, extract grep -C N context around incidents, format a handoff report for Claude or Gemini (--target, --max-chars), test on the real cache.
+
+## 2026-12-09 02:10 - roman
+
+> fix TUI output bleeding into the prompt line (warning: file not found: ... drawing over the >> prompt row): route warnings, errors and status updates through the scrollable client region, clip client-area lines, re-anchor the cursor to the prompt row, add a regression test, reinstall and verify in tmux.
