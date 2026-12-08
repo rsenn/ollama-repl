@@ -151,4 +151,6 @@ if(PHALANXD_SERVICE_DIR)
   configure_file(runit/phalanxd/run.in "${CMAKE_CURRENT_BINARY_DIR}/runit/phalanxd/run" @ONLY)
   install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/runit/phalanxd/run" DESTINATION "${PHALANXD_SERVICE_DIR}/phalanxd")
   install(PROGRAMS runit/phalanxd/log/run DESTINATION "${PHALANXD_SERVICE_DIR}/phalanxd/log")
+  # svlogd does not create its directory: without it the log service exits and restarts every second
+  install(CODE "file(MAKE_DIRECTORY \"\$ENV{DESTDIR}${PHALANXD_SERVICE_DIR}/phalanxd/log/main\")")
 endif()

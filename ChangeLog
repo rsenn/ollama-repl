@@ -1,5 +1,9 @@
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+	* CMakeLists.txt (phalanxd), doc/ARCHITECTURE.md: the install creates
+	log/main of the service; svlogd does not, and its service restarted
+	every second.
+
 	* runit/phalanxd/run.in, runit/phalanxd/log/run, CMakeLists.txt
 	(PHALANXD_*), TODO.md, doc/ARCHITECTURE.md: runit service phalanxd,
 	web/server.js on qjsm.  cmake --install puts the web files in

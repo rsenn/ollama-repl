@@ -1737,4 +1737,5 @@ quip was picked from the phase of every frame, so the text jumped. Rules now:
 - Installing only puts the directory in `/var/service`; runsvdir watches `/etc/service` (-> /etc/runit/runsvdir/current),
   where each service is a symlink, so enabling is `sudo ln -s /var/service/phalanxd /etc/service/phalanxd` (root).
   A restart of the server is `sv restart phalanxd`.
+- `log/main` is created by the install: svlogd does not, and the log service restarts every second without it.
 - The run script sets `XDG_RUNTIME_DIR=/run/user/<uid>`: runsv has none, and the sessions' control sockets are there.
