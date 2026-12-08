@@ -106,7 +106,20 @@ $('middle').addEventListener('scroll', e => {
   if(m.scrollHeight - m.scrollTop - m.clientHeight > 24) m.dataset.away = '1'; else delete m.dataset.away;
 });
 
+/* each pane scrolls by itself and follows its newest line, like a panel of the TUI; scrolling up holds it */
+for(const k of PANES) {
+  const c = $('pane-' + k).querySelector('.content');
+  c.addEventListener('scroll', () => {
+    if(c.scrollHeight - c.scrollTop - c.clientHeight > 24) c.dataset.away = '1'; else delete c.dataset.away;
+  });
+}
+
 function scroll() {
+  for(const k of PANES) {
+    const c = $('pane-' + k).querySelector('.content');
+    if(!c.dataset.away) c.scrollTop = c.scrollHeight;
+  }
+
   const m = $('middle');
   if(!m.dataset.away) m.scrollTop = m.scrollHeight;
   $('term').scrollTop = $('term').scrollHeight;

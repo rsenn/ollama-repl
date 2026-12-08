@@ -129,7 +129,7 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 .workspace-grid { display:flex; flex-direction:column; gap:10px; }
 .workspace-grid .pane { background:var(--pane-bg); border:1px solid var(--pane-line); border-radius:6px; box-shadow:0 4px 12px rgba(0,0,0,0.5); display:flex; flex-direction:column; min-width:0; }
 .workspace-grid h3 { margin:0; padding:6px 10px; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--mute); border-bottom:1px solid var(--pane-line); }
-.workspace-grid .content { padding:6px 10px; flex:1; }
+.workspace-grid .content { padding:6px 10px; flex:1; min-height:0; max-height:28vh; overflow-y:auto; overscroll-behavior:contain; }
 .workspace-grid .pane { min-height:80px; flex:none; }
 #pane-reasoning { border-top:2px solid var(--reasoning-color); }
 #pane-reasoning h3 { color:var(--reasoning-color); }

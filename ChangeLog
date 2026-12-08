@@ -1,5 +1,11 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* web/style.css (.workspace-grid .content), web/app.js (scroll):
+	the Reasoning, Tools and Execution panes are at most 28vh high and
+	scroll by themselves, following the newest line until the reader
+	scrolls up (as a TUI panel).  Stacked without a limit they grew to
+	the full length of their text.
+
 	* CMakeLists.txt (PHALANXD_PORT), doc/ARCHITECTURE.md: phalanxd
 	listens on port 8099 by default.
 
