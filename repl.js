@@ -2153,6 +2153,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
         continue;
       }
 
+      /* yield_control: the turn ends here instead of a 40-round loop ending in an interrupt, see doc/TRIAGE.md (failure mode 5) */
       if(tc.name === 'yield_control') {
         yielded = { summary: String(tc.args?.summary ?? '').trim(), next: String(tc.args?.suggested_next_prompt ?? '').trim() };
         control?.activity('toolcall', { name: tc.name, args: tc.args });

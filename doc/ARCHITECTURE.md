@@ -1795,3 +1795,9 @@ repeated identical calls (36), interrupts after long read-only loops, and tool r
   gateway, `routedVia` of the last request): `readBytes`, `cmdBytes`, `stopGate`, `maxStale`, `maxNudges`, and a
   work-style note appended to the system prompt. A user-set `--max-stale` wins over a profile.
 - Limit: the note is added when the session's model name matches; under `auto` only the limits follow the routed model.
+
+### Model Behavior & Triage (2026-12-09)
+
+The tool descriptions, the "Failure recovery" rule of the base prompt, the stop gate, the output limits and the per-family profiles are
+driven by what sessions did, not by taste. The evidence, the method (`tools/triage.js` and the 3-task benchmark), the failure modes
+and the before/after numbers are in [`TRIAGE.md`](TRIAGE.md). Change a guard only with new numbers from the same tool.

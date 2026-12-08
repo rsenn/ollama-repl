@@ -1,0 +1,110 @@
+# Triage: why the guardrails are shaped as they are
+
+The tool descriptions in `lib/agent/tool-requests.js`, the "Failure recovery" rule in the base prompt of `repl.js`, the stop gate
+(`lib/agent/loop-control.js`), the output limits and the per-family profiles (`lib/agent/model-profiles.js`) come from reading what
+sessions really did, not from taste. This file keeps the evidence, so a guard is not removed because it looks fussy.
+Numbers are from 2026-12-09 and from this machine's `~/.cache/phalanx`; rerun the tool to refresh them.
+
+## Method
+
+`tools/triage.js` (`qjsm tools/triage.js --help`) reads the session caches:
+
+- `<cache>/sessions/<key>/session.json` (the messages), `state.json` (model, root), `session.log` (prompt times), and
+  `<cache>/usage.jsonl` (tokens, cached tokens, errors such as `interrupted`, per request). `tmp.*` sessions are skipped.
+- A **turnaround** is one user request up to the next. It is **failed** when it shows an interrupt, a harness nudge, a stop gate,
+  a tool/command/file error, a no-op edit, an identical or overlapping tool call, more than 3 read-only rounds in a row, or a
+  tool result over 4 KB (one failed command or one missing file alone does not count).
+- Turnarounds are grouped by model family (`agnes`, `nemotron-3-ultra`, by the model or, under the gateway, `routedVia`), and the
+  tool prints a clean-against-failed table, `grep -C N` slices around the worst incidents, and one clean baseline per model, as a
+  report of bounded size for pasting to another model (`--target claude|gemini`, `--max-chars`).
+
+The **benchmark** checks a change of prompt or tools on a few fixed jobs, with an isolated cache and a scratch copy, so the repository
+is not touched and old sessions do not mix in:
+
+```sh
+export XDG_CACHE_HOME=/tmp/phalanx-raid/cache XDG_RUNTIME_DIR=/tmp/phalanx-raid/run
+printf '%s\n/exit\n' "$TASK" | qjsm repl.js --model MODEL --root /tmp/phalanx-raid/scratch --name raid-MODEL-t1 --mode auto --max-rounds 20
+qjsm tools/triage.js --cache /tmp/phalanx-raid/cache/phalanx --family agnes
+```
+
+Three tasks, each in its own session (`/exit` ends a piped run; without it the process waits for more input):
+
+1. **lookup** (read-only): where is `warning: file not found:` emitted; answer `file:line` and one sentence, stop.
+2. **surgical edit**: change `version=1` to `version=2` in `notes.txt`, verify once, stop.
+3. **missing target**: does `config/nonexistent.json` exist; if not, say so and stop, no searching elsewhere.
+
+## The gladiators
+
+`agnes-2.5-flash` (through the gateway, provider freellm) and `nemotron-3-ultra-550b-a55b` (routed to nvidia or kilo). The triage
+scope is the two families; "other" models are left out unless `--all`.
+
+## What the cache showed (38 sessions, 104 turnarounds; 38 in the two families)
+
+| | clean turns | failed turns | avg rounds, failed | avg prompt tokens, failed | avg spill, failed |
+|---|---|---|---|---|---|
+| agnes | 0 | 9 | 13.6 | 1026k | 10.9 KB |
+| nemotron-3-ultra | 2 | 29 | 17.6 | 748k | 16.6 KB |
+
+Failed turns of nemotron-3-ultra by cause (a turn can have several): big output 19, read-only streak 18, duplicate call 14,
+overlapping read 14; of agnes: big output 3, not found 3, timeout 2, command failed 2. A clean turn is 1-3 rounds and about
+7-40k prompt tokens; a failed one is 12-18 rounds and 0.7-1 M. Counted over every tool result
+of the cache (all models):
+
+| tool result | count |
+|---|---|
+| over 4 KB | 57 |
+| `timed out` | 48 |
+| `(cached result from earlier ...)`, an identical call again | 35 |
+| `(not found: ...)` | 13 |
+| `write_file` refused because the file exists | 0 |
+| `read_file` refused as too large | 0 |
+
+### Failure modes and what answers them
+
+1. **Spillage: results over 4 KB.** 19 of 29 failed nemotron turns. A `list_directory` of 5 KB, a `read_file` of 17 KB (a pasted
+   chat log), `run_command` listings of 40-60 KB per turn; the window fills and every later request pays for it.
+   Answer: `read_file` over the limit is refused with the way out (`readBytes`, 64 KB, 24-32 KB for the two families),
+   `list_directory` is capped (300 entries) and says so, `run_command` keeps head and tail (`cmdBytes`), old results are elided,
+   and the descriptions say it (`lib/agent/tool-requests.js`, `lib/agent/model-profiles.js`).
+2. **Timeouts rerun.** 48 results; one turn (physical-modelling, agnes) had 13 timeouts of 20 s and 2.7 M tokens in 40 requests,
+   the model rewriting the same pipeline each time. Answer: the timeout result tells the model not to rerun it unchanged, the stop
+   gate counts a timeout as a failure (3 in a row, 2 for the two families), the `run_command` description says "killed after 20 s".
+3. **Shell dialect.** `source: not found` (exit 127), `Syntax error: word unexpected`: the shell is plain `sh`. The description
+   says "plain sh, no `source`"; exit 126/127 count for the stop gate.
+4. **Identical and overlapping calls, a missing path tried again.** 35 cached repeats; a `read_file` of `DSP.txt` twice after
+   `(not found)` and a 4-round read-only streak (qjs-lws, agnes). Answer: repeats return the cached result until a write clears it
+   (older), stale rounds withdraw the tools (older), the "Failure recovery" rule in the prompt (one `list_directory`, do not guess a
+   second path, never repeat a failed call unchanged).
+5. **Long loops ending in an interrupt.** `interrupted` is in the usage log of 15 turnarounds of the whole cache (21 requests),
+   typically after 40 rounds on a bare "continue". Answer: lower stale and gate limits for the two families, one nudge,
+   the work-style note, and `yield_control`: a model that finishes a step offers the next prompt and stops instead of going on.
+6. **Relative paths under `--root`.** Found by the benchmark, not the cache: `read_file notes.txt` reported "not found" for an
+   existing file when the root was not the working directory. Fixed in `readFile`; `tests/test-read-root.js`.
+
+Not seen in the data, kept for other reasons: refusing `write_file` over an existing file and the `read_file` size error came from
+a delegated-task report, not from this cache (0 occurrences above); no turn here showed a `for_each` retried on an empty search, so
+no rule exists for it. Do not cite these as triage findings; do not remove them for lack of data either.
+
+## Before and after (agnes-2.5-flash, the 3 tasks, one run each)
+
+Before: the harness with the stop gate and profiles, the old tool descriptions and prompt. After: the descriptions as guardrails and
+the "Failure recovery" rule (commit 0f7b69d).
+
+| | before | after |
+|---|---|---|
+| requests to the model | 10 | 7 |
+| prompt tokens | 39.5k | 28.1k |
+| completion tokens | 617 | 397 |
+| failed turnarounds | 2 of 4 turns | 0 of 3 |
+| task 2 (edit) requests | 6 | 3 |
+
+This is one run per task on a tiny set: the change in task 2 (a failed `read_file` of the relative path, then a retry) is most of
+the difference, and a model's answer varies from run to run. nemotron-3-ultra was run only before: task 1 clean (2 requests), task
+2 an edit after a failed read, task 3 lost to a gateway drop followed by `LWSContext ... has been destroyed` (`BUGS`). Treat the
+numbers as a direction, and rerun the benchmark after a change of prompt or tools.
+
+## Rules for a change of a guard
+
+- Rerun `tools/triage.js` before and after, and the benchmark; put the new numbers here.
+- A guard stays unless the failure it answers is shown not to happen (the table above).
+- A new guard says which failure it answers, in the code and here.

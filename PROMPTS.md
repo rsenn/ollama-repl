@@ -151,3 +151,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 05:00 - roman
 
 > fix the relative path bug in read_file
+
+## 2026-12-09 05:20 - roman
+
+> Institutionalize the triage findings: doc/TRIAGE.md (methodology, gladiators, failure modes with the real data, before/after), comments in the code that reference it, a section in doc/ARCHITECTURE.md, tools/triage.js (with --help, executable); smoke, ChangeLog, commit.

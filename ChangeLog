@@ -1,5 +1,12 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* tools/triage.js, doc/TRIAGE.md, doc/ARCHITECTURE.md,
+	lib/agent/tool-requests.js (readFile, write_file), repl.js
+	(runToolLoop): New.  The session triage is a tool of the repository
+	(qjsm tools/triage.js --help); TRIAGE.md keeps the method, the
+	findings with their numbers (including the guards the data does not
+	support) and the before/after of the benchmark; the code points to it.
+
 	* lib/agent/tool-requests.js (readFile), tests/test-read-root.js, BUGS:
 	read_file joins a relative path to the project root.  Under --root or
 	/cd, where the root is not the working directory, the file was looked up
