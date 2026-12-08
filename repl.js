@@ -1106,12 +1106,37 @@ const fmtAgo = ms => (ms < 90e3 ? `${Math.round(ms / 1e3)}s` : ms < 5400e3 ? `${
 function livePanel(title, text, { kind = 0, tail = false, ...opts } = {}) {
   const n = keepPanel(title, text);
   const max = () => Math.max(6, Math.floor(tui.rows / 2) - 4);
+  /* the first line shown: null follows the end of a tail panel, else a line number (the wheel moves it) */
+  let off = tail ? null : 0;
+  let total = 0;
+  let last = [title, text];
   const render = (t, x, o = {}) => {
+    last = [t, x, o];
     const lines = String(x).replace(/\n+$/, '').split('\n');
-    const body = tail && lines.length > max() ? [fg(HINT)+ `… ${lines.length - max()} earlier lines · /view ${n} shows all`, ...lines.slice(-max())].join('\n') : x;
-    return panel(t, body, tui.width, { max: tail ? Infinity : max(), more: k => `… ${k} more lines · /view ${n} shows all`, ...opts, ...o });
+    const m = max();
+    total = lines.length;
+    if(lines.length <= m) return panel(t, x, tui.width, { max: Infinity, ...opts, ...o });
+
+    const top = Math.max(0, Math.min(off ?? Infinity, lines.length - m));
+    const above = top ? [`${fg(HINT)}… ${top} earlier lines · wheel scrolls · /view ${n} shows all`] : [];
+    const below = top + m < lines.length ? [`${fg(HINT)}… ${lines.length - top - m} more lines · wheel scrolls · /view ${n} shows all`] : [];
+    return panel(t, [...above, ...lines.slice(top, top + m), ...below].join('\n'), tui.width, { max: Infinity, ...opts, ...o });
   };
   const id = tui.openPanel(render(title, text), kind);
+
+  /* the wheel over the panel scrolls its lines; false at either end hands the wheel to the transcript */
+  tui.onPanelScroll(id, d => {
+    const m = max();
+    if(total <= m) return false;
+
+    const cur = Math.max(0, Math.min(off ?? Infinity, total - m));
+    const next = Math.max(0, Math.min(total - m, cur + d));
+    if(next === cur) return false;
+
+    off = tail && next === total - m ? null : next;
+    tui.updatePanel(id, render(...last));
+    return true;
+  });
 
   return {
     n,

@@ -1739,3 +1739,16 @@ quip was picked from the phase of every frame, so the text jumped. Rules now:
   A restart of the server is `sv restart phalanxd`.
 - `log/main` is created by the install: svlogd does not, and the log service restarts every second without it.
 - The run script sets `XDG_RUNTIME_DIR=/run/user/<uid>`: runsv has none, and the sessions' control sockets are there.
+
+### Scrolling a panel with the wheel (decided 2026-12-09)
+
+A live panel (`livePanel` in repl.js: reasoning, tool, request) shows at most `max` lines and says "N more lines".
+The wheel over it now scrolls the lines inside the box:
+
+- `Tui.panelAt(y)` gives the id of the panel under screen row y; `Tui.onPanelScroll(id, fn)` registers `fn(n) -> moved`
+  for a panel. `ChatREPL.handleMouse` offers the wheel to the panel first; at the panel's top or bottom (or over no
+  panel) it scrolls the transcript as before, so a long panel never traps the wheel.
+- A tail panel (streaming reasoning) follows its end until the reader scrolls up; scrolling back to the end follows
+  again. A head panel (tool output) starts at its first line. `/view N` still shows all.
+- Only panels that are cut at all scroll (`livePanel` registers the handler); the split pane keeps its own wheel
+  (x right of the transcript) and Alt-PgUp/PgDn.

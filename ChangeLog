@@ -1,5 +1,12 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/tui/tui.js (onPanelScroll, panelAt, scrollPanelAt, closePanel),
+	lib/tui/chat-repl.js (handleMouse), repl.js (livePanel),
+	tests/test-panel-wheel.js, doc/ARCHITECTURE.md: the wheel over a live
+	panel (reasoning, tool, request) scrolls the lines inside it, with a
+	hint above and below; at its top or bottom the transcript scrolls as
+	before.  A streaming tail panel follows its end until scrolled up.
+
 	* web/style.css (.workspace-grid .content), web/app.js (scroll):
 	the Reasoning, Tools and Execution panes are at most 28vh high and
 	scroll by themselves, following the newest line until the reader
