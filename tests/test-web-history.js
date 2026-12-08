@@ -1,0 +1,38 @@
+/* test-web-history.js: the saved history of a session is found by its name, else by its project (a model or branch name is no key) */
+import fs from 'fs';
+import { rmSync } from 'fs';
+import { utimes } from 'os';
+import { historyDir, loadHistory } from '../web/history.js';
+
+const check = (what, ok) => {
+  if(!ok) throw new Error(`test-web-history: ${what}`);
+};
+
+const tmp = `/tmp/phalanx-test-history-${Date.now()}`;
+const sess = `${tmp}/phalanx/sessions`;
+const put = (key, root, messages, mtime) => {
+  fs.mkdirSync(`${sess}/${key}`, { recursive: true });
+  fs.writeFileSync(`${sess}/${key}/session.json`, JSON.stringify({ messages }));
+  fs.writeFileSync(`${sess}/${key}/state.json`, JSON.stringify({ root, settings: { verbose: true } }));
+  utimes(`${sess}/${key}/session.json`, mtime * 1000, mtime * 1000);
+};
+const proj = `${tmp}/myproj`;
+fs.mkdirSync(proj, { recursive: true });
+process.env.XDG_CACHE_HOME = tmp;
+
+put('myproj-aaa', fs.realpathSync(proj), [{ role: 'user', content: 'old' }], 1000);
+put('myproj-bbb', fs.realpathSync(proj), [{ role: 'user', content: 'new' }], 2000);
+put('myproj-ccc', '/elsewhere', [{ role: 'user', content: 'other project' }], 3000);
+put('work', '/x', [{ role: 'user', content: 'named' }], 500);
+
+check('a name finds its own directory', historyDir({ name: 'work', root: proj }).endsWith('/work'));
+check('a branch name finds the newest of the project', historyDir({ name: 'feature/x', root: proj }).endsWith('/myproj-bbb'));
+check('another project is not taken', !historyDir({ name: 'm', root: proj }).endsWith('/myproj-ccc'));
+check('nothing for an unknown project', historyDir({ name: 'm', root: `${tmp}/nope` }) === '');
+
+const h = loadHistory({ name: 'qwen3', root: proj });
+check('messages and verbose', h.total === 1 && h.data[0].content === 'new' && h.verbose === true);
+check('null when there is none', loadHistory({ name: 'q', root: `${tmp}/nope` }) === null);
+
+rmSync(tmp, { recursive: true, force: true });
+console.log('test-web-history: ok');

@@ -6,6 +6,7 @@
  * mock "local" session works.
  */
 import fs from 'fs';
+import { loadHistory } from './history.js';
 
 const USAGE = `usage: server.js [options]
 
@@ -126,26 +127,6 @@ const publicList = list => (list.length ? list : [{ id: 'local', name: 'local', 
 
 /* ---- history: the session cache, ~/.cache/phalanx/sessions/<name>/ (lib/session/session-cache.js) ---- */
 
-const HISTORY_KEEP = 200;   // messages sent on attach; the page says how many are older
-const cacheDirs = () => ['phalanx', 'ollama-repl'].map(n => `${process.env.XDG_CACHE_HOME || `${process.env.HOME}/.cache`}/${n}`);
-const readJson = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
-
-/* the saved conversation and the saved verbose setting of a named session, or null */
-function loadHistory(name) {
-  const key = String(name).replace(/[^\w.@+-]/g, '_');   // sessionKey({ name })
-  const d = cacheDirs().map(c => `${c}/sessions/${key}`).find(x => fs.existsSync(`${x}/session.json`)) ?? '';
-  const conv = d && readJson(`${d}/session.json`);
-
-  if(!conv?.messages) return null;
-
-  const shown = conv.messages.filter(m => m.role != 'system');
-  return {
-    total: shown.length,
-    data: shown.slice(-HISTORY_KEEP).map(({ role, content, name, toolCalls }) => ({ role, content, name, toolCalls })),
-    verbose: readJson(`${d}/state.json`)?.settings?.verbose ?? null,
-  };
-}
-
 /* ---- mock session, used when no socket exists ---- */
 
 const MOCK_TELEMETRY = { context_pct: 41, git_diff: '+455 -97' };
@@ -192,7 +173,7 @@ function onSessionLine(ws, id, line) {
   log('session event', id, ev.type);
   if(ev.type == 'output') tell(ws, id, { type: 'output', data: ev.text });
   else if(ev.type == 'telemetry') tell(ws, id, { type: 'telemetry', data: ev.data ?? ev });
-  else if(ev.type == 'net_state') tell(ws, id, { type: 'net_state', data: ev.data });
+  else if(ev.type == 'net_state' || ev.type == 'inspect') tell(ws, id, { type: ev.type, data: ev.data });
   else tell(ws, id, { type: 'event', data: ev });
 }
 
@@ -213,7 +194,7 @@ async function attach(ws, id) {
   if(typeof Bun.connect != 'function')
     return tell(ws, id, { type: 'output', data: '[Bun.connect is not available on this runtime]\n' });
 
-  const past = loadHistory(info.name);
+  const past = loadHistory(info);
 
   if(past) tell(ws, id, { type: 'history', ...past });   // before the live events: the socket opens after this
 

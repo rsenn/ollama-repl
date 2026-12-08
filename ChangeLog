@@ -1,5 +1,19 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent/inspect.js (inspectPayload, changedKeys),
+	lib/agent/control-socket.js (inspect, snapshot), repl.js (startControl:
+	pushNet, runToolLoop, confirmAst), web/history.js (historyDir,
+	loadHistory), web/server.js, web/console.html, web/style.css,
+	web/app.js, tests/test-inspect.js, tests/test-web-history.js,
+	doc/ARCHITECTURE.md, TODO.md: the right pane of the web console is a
+	set of tabs (Overview, Diff, Git, Status, Net, Context, AST).  The
+	harness sends an inspect event (changed keys, once a second, a
+	snapshot for late clients) and an ast event on shell_parse and on a
+	harness confirmation; the page keeps its state per session and
+	redraws every tab on a switch.  The saved history of a session named
+	by its model or a branch is found by the project's cache directory.
+	New.
+
 	* lib/tui/tui.js (onPanelScroll, panelAt, scrollPanelAt, closePanel),
 	lib/tui/chat-repl.js (handleMouse), repl.js (livePanel),
 	tests/test-panel-wheel.js, doc/ARCHITECTURE.md: the wheel over a live

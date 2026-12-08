@@ -88,6 +88,7 @@ import { shouldAskAgain, withContinuation } from './lib/failover/continuation.js
 import { diagnose } from './lib/agent/diagnose.js';
 import { modelHeadroom, platformShares } from './lib/gateway/headroom.js';
 import { editRejection, isCommentOnly, repeatsChange } from './lib/agent/edit-check.js';
+import { changedKeys, inspectPayload } from './lib/agent/inspect.js';
 import { createCoverage, createProgress, createStopGate, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from './lib/agent/loop-control.js';
 import { deepBudget } from './lib/gateway/probe-context.js';
 import { proxyLatency } from './lib/session/usage-baseline.js';
@@ -2280,6 +2281,12 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
         console.log(toolResult(output));
       }
       control?.activity('toolresult', { name: tc.name, text: String(output).slice(0, 2000) });
+      if(tc.name === 'shell_parse' && control?.hasClients && !/^error/.test(output)) {
+        /* the web inspector's AST tab: the tree the model just asked for */
+        try {
+          control.inspect({ ast: { source: 'parse', script: String(tc.args?.script ?? ''), ast: JSON.parse(output), blocked: [], at: Date.now() } });
+        } catch(e) {}
+      }
       log.toolResults(`${tc.name}(${JSON.stringify(tc.args)})\n${output}`);
       if(tc.name === 'read_file') coverage.add(tc.args ?? {}, output);
 
@@ -4600,6 +4607,7 @@ async function main() {
 
     /* the three panes read this: reasoning, AST + blocked, the script that runs */
     if(shellRun) shellUi?.attach(shellRun, { ...payload, left: payload.left || shellLeft });
+    control?.inspect({ ast: { source: 'harness', script: info.script, ast: info.ast, blocked: info.blocked, at: Date.now() } });
     emit('shell', `AST filter intercepted ${info.blocked.length} command(s): ${info.blocked.map(b => b.command).join(', ')}`, 'warn', payload);
 
     if(tui?.active) showPanel(title, detail, { type: 'error' });
@@ -6472,19 +6480,45 @@ async function main() {
 
     /* the web console's network pane: the sockets once a second while a client listens, only when changed */
     let lastNet = '';
+    let lastInspect = null;
+    let gitAt = 0;
     const mine = control;
     const pushNet = () => {
       if(control !== mine) return;
       if(control.hasClients) {
         try {
-          const data = netState(ownSockets());
+          const socks = ownSockets();
+          const data = netState(socks);
           const json = JSON.stringify(data);
           if(json !== lastNet) {
             lastNet = json;
             control.event({ type: 'net_state', data });
           }
+
+          /* the other tabs of the web inspector (lib/agent/inspect.js); the git diff is refreshed every 5 s */
+          if(Date.now() - gitAt > 5000) {
+            gitAt = Date.now();
+            refreshGit().catch(() => {});
+          }
+          split.sockets = socks;
+
+          const next = inspectPayload({
+            messages,
+            baseMessageCount,
+            tools: TOOLS.filter(x => toolAllowed(opts.mode, x.name)),
+            window: ctxWindowNow ?? 0,
+            compactAt: opts.compactAt,
+            last: statsRef?.last(),
+            changes,
+            git: split.git ?? '',
+            status: statusPane(80),
+            root: opts.root,
+          });
+          const patch = changedKeys(lastInspect, next);
+          lastInspect = next;
+          if(Object.keys(patch).length) control.inspect(patch);
         } catch(e) {}
-      } else lastNet = '';
+      } else (lastNet = ''), (lastInspect = null);
       setTimeout(pushNet, 1000);
     };
     setTimeout(pushNet, 1000);

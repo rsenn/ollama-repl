@@ -20,8 +20,8 @@
       <tbody></tbody>
     </table>
     <h2>Quota</h2>
-    <div class="meter"><div id="quota" style="width:62%"></div></div>
-    <div class="muted" id="quotalabel">62% of daily tokens</div>
+    <div class="meter"><div id="quota" style="width:0%"></div></div>
+    <div class="muted" id="quotalabel">-</div>
   </aside>
 
   <main id="middle" class="pane active" data-view="raw">
@@ -49,20 +49,42 @@
   </main>
 
   <aside id="right" class="pane">
-    <h2>Context</h2>
-    <div class="meter"><div id="ctx" style="width:41%"></div></div>
-    <div class="muted" id="ctxlabel">41% of 32k</div>
-    <h2>Git diff</h2>
-    <div id="gitdiff"><span class="add">+455</span> <span class="del">-97</span></div>
-    <h2>Network / VFS</h2>
-    <ul id="net" class="mono muted">
-      <li>ws /ws &middot; <span id="wsstate">connecting</span></li>
-      <li>vfs /home/roman/Sources/phalanx</li>
-    </ul>
-    <h2>Network</h2>
-    <div class="pane" id="pane-network"><div class="content mono muted">no sockets</div></div>
-    <h2>AST inspector</h2>
-    <pre id="json"></pre>
+    <nav id="rtabs" role="tablist">
+      <button data-rtab="overview" class="on">Overview</button>
+      <button data-rtab="diff">Diff</button>
+      <button data-rtab="git">Git</button>
+      <button data-rtab="status">Status</button>
+      <button data-rtab="net">Net</button>
+      <button data-rtab="context">Context</button>
+      <button data-rtab="ast">AST</button>
+    </nav>
+    <div id="rviews">
+      <div class="rview on" id="rv-overview">
+        <h2>Context</h2>
+        <div class="meter"><div id="ctx" style="width:0%"></div></div>
+        <div class="muted" id="ctxlabel">-</div>
+        <h2>Git diff</h2>
+        <div id="gitdiff" class="mono muted">-</div>
+        <h2>Sockets</h2>
+        <div id="sockcount" class="mono muted">-</div>
+        <h2>VFS</h2>
+        <ul id="net" class="mono muted">
+          <li>ws /ws &middot; <span id="wsstate">connecting</span></li>
+          <li id="vfsroot">vfs -</li>
+        </ul>
+      </div>
+      <div class="rview" id="rv-diff"><pre id="rdiff" class="mono"></pre></div>
+      <div class="rview" id="rv-git"><pre id="rgit" class="mono"></pre></div>
+      <div class="rview" id="rv-status"><pre id="rstatus" class="mono"></pre></div>
+      <div class="rview" id="rv-net"><div class="pane" id="pane-network"><div class="content mono muted">no sockets</div></div></div>
+      <div class="rview" id="rv-context"><div id="rcontext"></div></div>
+      <div class="rview" id="rv-ast">
+        <div id="astverdict" class="muted">no script parsed yet</div>
+        <div id="asttree" class="mono"></div>
+        <h2>Intercept payload</h2>
+        <pre id="json"></pre>
+      </div>
+    </div>
   </aside>
 </div>
 <nav id="tabs">

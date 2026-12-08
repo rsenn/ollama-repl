@@ -1,3 +1,13 @@
+## Web console: switchable right-pane inspector (2026-12-09, DONE; installs pending)
+
+The right pane of `web/console.html` becomes tabs: Overview, Diff, Git, Status, Net, Context, AST. Design: `doc/ARCHITECTURE.md`,
+"Web inspector". Steps, in order: (1) `lib/agent/inspect.js` builds the payload (tests), `ControlSocket.inspect()` keeps a
+snapshot for late clients; (2) repl.js pushes it once a second while a client listens, and `ast` from shell_parse and the
+harness confirm; (3) web/server.js forwards `inspect` and finds the saved history by project basename when the session
+name is a branch; (4) console.html/style.css/app.js: tabs, per-session state, reset on switch, mobile; (5) check `?demo`,
+a live session, a mobile viewport. Done and checked in a browser (?demo, desktop and a 390 px frame); live data needs `/restart` of the sessions. Postponed: the Net tab shows sockets only (the TUI also lists the requests on them);
+the Diff tab shows the plain text of the session's file changes, no syntax colour.
+
 ## Async ask prompts over the control socket (2026-12-08, DONE; installs pending)
 
 Approvals/ask dialogs (`choose`/`ask`/`confirm` in `lib/tui/chat-repl.js`) are mirrored to every socket client and

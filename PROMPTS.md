@@ -123,3 +123,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 00:40 - roman
 
 > the web ui panes are full-length and not scrollable anymore: make them scrollable again like in the TUI; btw, in the TUI make them scrollable as well (by the mouse and scrollwheel if possible)
+
+## 2026-12-09 01:30 - roman
+
+> redesign the Web UI right pane into a tabbed/switchable inspector: all TUI split panes, AST Explorer, Context View, Overview/Telemetry; sticky tab bar, independent scrolling, mobile; per-session state cleared on switch; live per-session data; history by cwd basename when the session advertises a branch name.

@@ -1752,3 +1752,26 @@ The wheel over it now scrolls the lines inside the box:
   again. A head panel (tool output) starts at its first line. `/view N` still shows all.
 - Only panels that are cut at all scroll (`livePanel` registers the handler); the split pane keeps its own wheel
   (x right of the transcript) and Alt-PgUp/PgDn.
+
+### Web inspector (decided 2026-12-09)
+
+The right pane of the web console is a set of tabs, one per detail view of the TUI plus two the TUI lacks.
+
+| tab | content | source |
+|---|---|---|
+| Overview | context bar, git stat, socket count, project root | `inspect.overview` |
+| Diff | the file changes of the session, newest first (TUI `/split diff`) | `inspect.diff` |
+| Git | `git diff --stat` and the diff of the root (TUI `/split git`) | `inspect.git` |
+| Status | the phase, request, traffic, process (TUI `/split status`) | `inspect.status` |
+| Net | sockets with rates (TUI `/split net`) | `net_state` |
+| Context | tokens per category, the messages with role and size, last prompt and cached tokens (`/context`) | `inspect.context` |
+| AST | the last parsed script as an expandable tree, with the verdict of the harness | `inspect.ast` |
+
+- Wire: `{ type: 'inspect', data: { ...changed keys } }`, built by `lib/agent/inspect.js` (plain text, no ANSI), at most once
+  a second, only keys that changed, only while a control client is connected. `ControlSocket.inspect(patch)` merges into
+  a snapshot that a client connecting later receives at once. `ast` is sent when shell_parse runs and when the harness
+  asks for confirmation (with `blocked`).
+- Page: state is per session (`view.insp`); switching the session redraws every tab from that session's state, so nothing of
+  the previous one (or of the demo) stays. The demo session fills its own state from the mock.
+- History of a session whose name is not the cache key (a branch name): the server looks for the cache directory of the
+  project (`<basename of root>-*`, same `root` in its state.json), newest first.

@@ -88,7 +88,7 @@ function view(id) {
       $('pane-' + k).querySelector('.content').appendChild(mon[k]);
     }
     $('term').appendChild(raw);
-    v = { id, mon, raw, cur: null, pending: '', verbose: null, block: null, busy: false, attn: false };
+    v = { id, mon, raw, cur: null, pending: '', verbose: null, block: null, busy: false, attn: false, insp: {}, net: null, quota: null };
     views.set(id, v);
   }
 
@@ -538,8 +538,11 @@ function select(id) {
     sendMsg({ type: 'attach', session_id: id });
   }
 
+  /* nothing of the session shown before stays: every tab is drawn from this session's own state */
   netPrev.clear();
   updateNet(v.net ?? []);
+  renderInspect(v);
+  paintQuota(v);
   setView(sessions.find(s => s.id == id)?.mock ? 'raw' : 'monitor');
   if(v.block) showBlock(v.block); else hideBlock();
   paintVerbose();
@@ -547,24 +550,113 @@ function select(id) {
   scroll();
 }
 
-/* ---- right pane: telemetry (functions ready; the TUI may not send it yet) ---- */
+/* ---- right pane: the inspector tabs, state per session (v.insp), see doc/ARCHITECTURE.md "Web inspector" ---- */
 
-function updateContext(pct) {
-  $('ctx').style.width = `${pct}%`;
-  $('ctxlabel').textContent = `${pct}% of 32k`;
+const RTABS = ['overview', 'diff', 'git', 'status', 'net', 'context', 'ast'];
+let rtab = 'overview';
+
+function showRtab(name) {
+  rtab = name;
+  for(const b of document.querySelectorAll('#rtabs button')) b.classList.toggle('on', b.dataset.rtab == name);
+  for(const k of RTABS) $('rv-' + k).classList.toggle('on', k == name);
 }
 
-function updateGitDiff(text) {
-  $('gitdiff').innerHTML = esc(text).replace(/\+\d+/, m => `<span class="add">${m}</span>`).replace(/-\d+/, m => `<span class="del">${m}</span>`);
+const dl = line => {
+  const c = /^\+(?!\+\+)/.test(line) ? 'add' : /^-(?!--)/.test(line) ? 'del' : /^(@@|diff |index |\+\+\+ |--- )/.test(line) ? 'h' : '';
+  return c ? `<span class="${c}">${esc(line)}</span>` : esc(line);
+};
+const diffHtml = text => String(text).split('\n').map(dl).join('\n');
+const fmtK = n => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n ?? 0);
+
+function renderOverview(v) {
+  const o = v.insp.overview ?? {};
+  const pct = o.ctxPct;
+  $('ctx').style.width = `${pct ?? 0}%`;
+  $('ctxlabel').textContent = pct == null ? '-' : `${pct}% of the window${v.insp.context?.window ? ` (${fmtK(v.insp.context.window)})` : ''}`;
+  $('gitdiff').innerHTML = o.gitStat ? esc(o.gitStat).replace(/(\d+) insertions?\(\+\)/, '<span class="add">$&</span>').replace(/(\d+) deletions?\(-\)/, '<span class="del">$&</span>') : '-';
+  $('sockcount').textContent = v.net ? `${v.net.length} open` : '-';
+  $('vfsroot').textContent = `vfs ${o.root ?? '-'}`;
 }
 
-function updateTelemetry(t) {
-  if(t.context_pct != null) updateContext(t.context_pct);
-  if(t.git_diff != null) updateGitDiff(t.git_diff);
-  if(t.quota_pct != null) {
-    $('quota').style.width = `${t.quota_pct}%`;
-    $('quotalabel').textContent = `${t.quota_pct}% of daily tokens`;
+function renderDiff(v) {
+  const d = v.insp.diff ?? [];
+  $('rdiff').innerHTML = d.length ? d.map(c => `<b>${esc(c.title)}</b> <span class="muted">${c.at ? new Date(c.at).toLocaleTimeString() : ''}</span>\n${diffHtml(c.text)}`).join('\n\n') : '<span class="empty">(no file changed yet in this session)</span>';
+}
+
+function renderGit(v) {
+  const g = v.insp.git;
+  $('rgit').innerHTML = g ? diffHtml(g) : '<span class="empty">(no changes)</span>';
+}
+
+function renderStatus(v) {
+  $('rstatus').textContent = (v.insp.status ?? []).join('\n') || '(no data yet)';
+}
+
+function renderContext(v) {
+  const c = v.insp.context;
+  if(!c) return void ($('rcontext').innerHTML = '<div class="empty">(no data yet)</div>');
+
+  const rows = c.rows.map(r => `<div class="ctxrow"><span style="min-width:9em">${esc(r.label)}</span><span class="bar"><i style="width:${Math.min(100, r.percent)}%"></i></span><span class="n">${fmtK(r.tokens)} · ${r.percent}%</span></div>`).join('');
+  const unc = Math.max(0, c.lastPrompt - c.cached);
+  const cache = c.lastPrompt ? `<div class="muted">last prompt ${fmtK(c.lastPrompt)} tokens: ${fmtK(c.cached)} cached (${Math.round(100 * c.cached / c.lastPrompt)}%), ${fmtK(unc)} uncached</div>` : '';
+  const msgs = c.messages.map(m => `<tr class="${m.base ? 'base' : ''}"><td>${m.i}</td><td>${esc(m.role)}${m.name ? ' ' + esc(m.name) : ''}</td><td>${fmtK(m.tokens)}</td><td class="pv">${esc(m.preview)}</td></tr>`).join('');
+
+  $('rcontext').innerHTML = `<div class="muted">${fmtK(c.total)} tokens in use${c.window ? ` of ${fmtK(c.window)}` : ''}</div>${rows}${cache}<h2>Messages</h2><table class="msgs"><tbody>${msgs}</tbody></table>`;
+}
+
+/* a node of the parsed script: objects become <details>, a command shows its argv; blocked commands are red */
+function astNode(x, key, blocked) {
+  if(x === null || typeof x != 'object') return `<div class="leaf">${key ? esc(key) + ': ' : ''}${esc(JSON.stringify(x))}</div>`;
+
+  const argv = Array.isArray(x.argv) ? x.argv.join(' ') : '';
+  const bad = argv && blocked.some(b => b.command === argv || b.command.includes(argv) || argv.includes(b.command));
+  const label = Array.isArray(x) ? `${key ?? 'list'} [${x.length}]` : `${key ? esc(key) + ': ' : ''}${esc(x.type ?? 'node')}${argv ? ' ' + esc(argv) : ''}`;
+  const kids = Object.entries(x).filter(([k]) => !(argv && k == 'argv') && k != 'type').map(([k, val]) => astNode(val, Array.isArray(x) ? undefined : k, blocked));
+
+  return `<details${bad || kids.length < 6 ? ' open' : ''} class="${bad ? 'blocked' : ''}"><summary>${bad ? '✗ ' : ''}${label}</summary>${kids.join('')}</details>`;
+}
+
+function renderAst(v) {
+  const a = v.insp.ast;
+  if(!a) {
+    $('astverdict').textContent = 'no script parsed yet';
+    $('asttree').innerHTML = '';
+    return;
   }
+
+  const blocked = a.blocked ?? [];
+  $('astverdict').innerHTML = `${a.source == 'harness' ? 'harness' : 'parse'} · <span class="${blocked.length ? 'verdict-bad' : 'verdict-ok'}">${blocked.length ? `${blocked.length} blocked: ${esc(blocked.map(b => `${b.command} (${b.reason})`).join('; '))}` : 'nothing blocked'}</span><br><span class="mono">${esc(a.script ?? '')}</span>`;
+  $('asttree').innerHTML = astNode(a.ast, undefined, blocked);
+}
+
+const RENDER = { overview: renderOverview, diff: renderDiff, git: renderGit, status: renderStatus, context: renderContext, ast: renderAst };
+
+/* redraws the tabs that `keys` touch (all when omitted) from the state of session v */
+function renderInspect(v, keys) {
+  const all = !keys;
+  const has = k => all || keys.includes(k);
+
+  if(has('overview') || has('context')) renderOverview(v);
+  if(has('diff')) renderDiff(v);
+  if(has('git')) renderGit(v);
+  if(has('status')) renderStatus(v);
+  if(has('context')) renderContext(v);
+  if(has('ast')) renderAst(v);
+}
+
+/* the mock "local" session of the server sends this old shape; it becomes the overview of that session */
+function updateTelemetry(v, t) {
+  v.insp.overview = { ...v.insp.overview, ...(t.context_pct != null ? { ctxPct: t.context_pct } : {}), ...(t.git_diff != null ? { gitStat: t.git_diff } : {}) };
+  if(t.quota_pct != null) v.quota = t.quota_pct;
+  if(isShown(v)) {
+    renderOverview(v);
+    paintQuota(v);
+  }
+}
+
+function paintQuota(v) {
+  $('quota').style.width = `${v.quota ?? 0}%`;
+  $('quotalabel').textContent = v.quota == null ? '-' : `${v.quota}% of daily tokens`;
 }
 
 /* ---- network pane: lws sockets pushed once a second, rates worked out here ---- */
@@ -632,13 +724,16 @@ function connect() {
       case 'output': v.mirror = !!m.llm; feed(v, m.data); break;   // llm: text of the gateway proxy, not a session's own output
       case 'history': history(v, m); break;
       case 'event': sessionEvent(v, m.data); break;
-      case 'telemetry': if(isShown(v)) updateTelemetry(m.data); break;
-      case 'net_state': v.net = m.data; if(isShown(v)) updateNet(m.data); break;
+      case 'telemetry': updateTelemetry(v, m.data); break;
+      case 'net_state': v.net = m.data; if(isShown(v)) { updateNet(m.data); renderOverview(v); } break;
+      case 'inspect': Object.assign(v.insp, m.data); if(isShown(v)) renderInspect(v, Object.keys(m.data)); break;
     }
   };
 }
 
 renderRouting();
+
+for(const b of document.querySelectorAll('#rtabs button')) b.onclick = () => showRtab(b.dataset.rtab);
 
 for(const b of document.querySelectorAll('#tabs button'))
   b.onclick = () => {
@@ -685,6 +780,12 @@ addEventListener('keydown', e => {
 
 if(new URLSearchParams(location.search).has('demo')) {
   const v = view('demo');
+  v.insp = {
+    overview: { ctxPct: 41, gitStat: '2 files changed, 455 insertions(+), 97 deletions(-)', root: '/demo' },
+    ast: { source: 'harness', script: DEMO.script, ast: DEMO.ast, blocked: DEMO.blocked },
+    status: ['● demo session', 'for        0s'],
+  };
+  v.quota = 62;
   select('demo');
   block(v, DEMO);
 }
