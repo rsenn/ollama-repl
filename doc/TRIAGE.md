@@ -120,3 +120,22 @@ or wasteful session can be looked at without a second terminal.
 - The script is the single implementation. It is installed as `share/phalanx/triage.js` and run with `qjsm`; from the source tree
   it is `tools/triage.js`. The command only builds the argument list, runs it (60 s limit) and prints the output.
 - Read-only: it never writes to the cache.
+
+### /triage handoff: a local model reads the incidents
+
+`/triage handoff [N]` turns the worst incidents (N per model, default 3) into a prompt for a stronger model to investigate.
+
+1. `tools/triage.js --json` prints the incidents as data: request, kinds, the main mark, the failing call and its result, the
+   lines around it, the counts, and the table. The facts come from the script, never from a model.
+2. A local model (`qwen3:4b-instruct` if installed, else the first Ollama model; the same pick as the local fallback) is asked,
+   per incident, for exactly three lines: `SYMPTOM:`, `CAUSE?:` (a guess, `unknown` is fine) and `CHECK:` (the file or function
+   to look at). A 4B model reads and condenses well and diagnoses badly, so its lines are printed as "local reading,
+   unverified" and the handoff says so. An answer without the three lines is shown as "no usable reading".
+3. The reproduction is built by the harness from the real failing call, not by the model: a tool call becomes a 4-line `qjsm`
+   script that runs `executeTool(name, args, root)`; a `run_command` call is the command itself. An incident that is
+   loop behaviour (duplicate calls, a read-only streak, a nudge, an interrupt, a token spike) has no single call: it is marked
+   "no single-call repro" and gives the request and the model to replay.
+4. The output is one block: what the data says (counts, table), then per incident the facts, the local reading, the repro and
+   the question "why did this go wrong and what in the harness lets it?". Nothing runs the repro: the reader does.
+5. Pure parts (repro, parsing, assembling) are in `lib/triage-handoff.js`, tested in `tests/test-triage-handoff.js`; the model
+   call and the `/triage` wiring stay in `repl.js`.

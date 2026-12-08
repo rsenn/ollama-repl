@@ -343,7 +343,7 @@ Engaged at warp 9 in 3.2s - auto:fast -> kilo/nvidia/nemotron-3.5-lightning:free
 | `/last [N]` | Everything about the last request, or request #N of `/requests`: requested model, served model, routed platform/model (`X-Routed-Via`), upstream provider, request id (`X-Request-ID` = `execution_id`), HTTP status, finish reason, prompt/completion/reasoning/cached tokens, cost, time to headers / first token / end, failed hops before it (`X-Fallback-Attempts`, `-Trail`, `-Detail`), compression, cache, rate limit left |
 | `/requests [N]` | The last N (10) requests of the session, one line each |
 | `/usage` | Session totals, then a table per routed model and per platform |
-| `/triage [here] [OPTIONS]` | Clean against failed turnarounds of the session cache, per model, with the incidents (`tools/triage.js`, [doc/TRIAGE.md](doc/TRIAGE.md)); `here` = this session only |
+| `/triage [here\|handoff [N]] [OPTIONS]` | Clean against failed turnarounds of the session cache, per model, with the incidents (`tools/triage.js`, [doc/TRIAGE.md](doc/TRIAGE.md)); `here` = this session only; `handoff` = the N worst incidents per model, read by a local model, with reproductions, as a prompt to investigate them |
 | `/budget [N\|off]` | Tokens this run has spent against its budget (`--token-budget`); `N` sets the limit, `off` removes it |
 | `/gateway usage` | The gateway's month across all clients: requests and tokens per platform and key, with caps |
 | `/gateway providers` | Health of every upstream platform (healthy, rate limited, cooldown end, invalid key), the heaviest used first, with the month's recorded tokens (share of all, meter) and requests |

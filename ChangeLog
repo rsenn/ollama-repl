@@ -1,5 +1,12 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/triage-handoff.js, tests/test-triage-handoff.js, tools/triage.js
+	(--json), repl.js (/triage handoff), README.md, doc/TRIAGE.md: New.
+	/triage handoff [N] reads the N worst incidents per model with a local
+	Ollama model (symptom, guessed cause, where to look; labelled
+	unverified), builds the reproduction from the real failing call, and
+	prints one prompt for a stronger model to investigate them.
+
 	* repl.js (/triage, HELP_TEXT, HELP_SECTIONS), CMakeLists.txt,
 	README.md, doc/TRIAGE.md: New /triage [here] [OPTIONS]: runs
 	tools/triage.js (installed as share/phalanx/triage.js) and prints its

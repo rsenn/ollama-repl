@@ -47,6 +47,7 @@ for(let i = 0; i < args.length; i++) {
   else if(a === '-C' || a === '--context') opt.context = Math.max(0, +val() || 0);
   else if(a === '--target') opt.target = val();
   else if(a === '--max-chars') opt.maxChars = +val() || 14000;
+  else if(a === '--json') opt.json = true;
   else if(a === '--incidents') opt.incidents = Math.max(1, +val() || 3);
   else if(a === '-h' || a === '--help') usage();
   else usage(`unknown option ${a}`);
@@ -67,6 +68,7 @@ Clean against problematic turnarounds of the phalanx session caches, per model f
   --incidents N       incidents shown per model (default 3)
   --target T          claude (markdown) or gemini (plain text), default claude
   --max-chars N       size of the report (default 14000)
+  --json              the incidents and the table as JSON (for /triage handoff)
   -h, --help          this text
 
 Method and findings: doc/TRIAGE.md
@@ -406,4 +408,33 @@ function build() {
   return out;
 }
 
-std.out.puts(`${build()}\n`);
+/* the incidents as data: the failing call and its result next to the lines around the main mark */
+function jsonReport() {
+  const out = [];
+
+  for(const g of groups) {
+    inScope.filter(t => t.family === g && t.bad).sort((x, y) => y.score - x.score).slice(0, opt.incidents).forEach((t, k) => {
+      const worst = [...t.marks].sort((x, y) => (SEVERITY[y.kind] ?? 0) - (SEVERITY[x.kind] ?? 0) || x.i - y.i)[0];
+      const ms = t.s.messages;
+      let at = worst.i;
+      let call = null;
+      let result = '';
+
+      if(ms[at]?.role === 'tool') {
+        result = text(ms[at].content);
+        for(let j = at - 1; j > t.a && !call; j--) call = (ms[j].toolCalls ?? []).find(tc => tc.name === ms[at].name) ?? null;
+      } else call = ms[at]?.toolCalls?.[0] ?? null;
+
+      out.push({
+        id: `${g}#${k + 1}`, family: g, model: t.model, session: t.s.key, root: t.s.state.root ?? null, turn: t.n, request: clip(t.prompt, 400),
+        kinds: Object.fromEntries(t.kinds), worst: { kind: worst.kind, note: worst.note ?? '', message: worst.i },
+        call: call ? { name: call.name, args: call.args ?? {} } : null, result: clip(result, 600),
+        rounds: t.rounds, calls: t.calls, tokens: t.tokens.prompt + t.tokens.completion, slice: slice(t, worst.i, opt.context),
+      });
+    });
+  }
+
+  return { scope: `${nSessions} sessions, ${nTurnsAll} turnarounds read, ${inScope.length} in scope`, table: inScope.length ? table() : '', incidents: out };
+}
+
+std.out.puts(opt.json ? `${JSON.stringify(jsonReport())}\n` : `${build()}\n`);

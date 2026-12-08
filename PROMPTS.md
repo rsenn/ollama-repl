@@ -175,3 +175,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 08:00 - roman
 
 > can we use a local model to evaluate the triage and give it back (as reproductions) as handoff prompt to investigate the errors?
+
+## 2026-12-09 08:20 - roman
+
+> yes, i want this built

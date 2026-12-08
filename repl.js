@@ -73,6 +73,7 @@ import { SessionStore } from './lib/session/session-store.js';
 import { SentFiles } from './lib/project/sent-files.js';
 import { FileExchange } from './lib/project/file-exchange.js';
 import { runCommand } from './lib/run-command.js';
+import { readingPrompt, parseReading, buildTriageHandoff } from './lib/triage-handoff.js';
 import { extractTextToolCalls } from './lib/clients/text-tool-calls.js';
 import { formatUsage } from './lib/session/usage.js';
 import { estimateCost } from './lib/clients/pricing.js';
@@ -2496,7 +2497,7 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /restart        - restart the harness with current session state (serializes to temp file and re-execs)
 /events [KIND|WORD] [N] - the recent background events: exploration results, what the gateway inspection saw change (limited, back, quota thresholds, unreachable), skips and switches, standby, takeover, failing models, proxy; in verbose mode (Ctrl+O) they also appear as one line each as they happen
 /budget [N|off] - the token budget of this run (--token-budget): tokens spent and the limit; N sets it, off removes it. The tool loop stops before a request that would start over it.
-/triage [here] [OPTIONS] - clean against failed turnarounds of the session cache (tools/triage.js, doc/TRIAGE.md): per model, with the incidents; here = this session only; other words go to the script (--help lists them)
+/triage [here|handoff [N]] [OPTIONS] - clean against failed turnarounds of the session cache (tools/triage.js, doc/TRIAGE.md): per model, with the incidents; here = this session only; handoff = the N worst incidents per model, read by a local model, with reproductions, as a prompt to investigate them; other words go to the script (--help lists them)
 /usage [history [DAYS]] - tokens and requests of this session, per routed model and platform; history DAYS (default 7) sums up the earlier sessions from usage.jsonl in ~/.cache/phalanx
 /last [N]       - everything known about the last request (or request #N of /requests): route, provider, request id, tokens, timings, fallbacks
 /requests [N]   - the last N (10) requests of this session, one line each
@@ -5118,9 +5119,50 @@ async function main() {
     if(prompt === '/triage' || prompt.startsWith('/triage ')) {
       const words = prompt.slice('/triage'.length).trim().split(/\s+/).filter(Boolean);
       const here = words[0] === 'here';
+      const handoff = words[0] === 'handoff';
       const dir = scriptArgs[0].replace(/[^/]*$/, '') || './';
       const script = [`${dir}tools/triage.js`, `${dir}../share/phalanx/triage.js`].find(f => fileMode(f) !== 0);
       if(!script) return void console.log('/triage: tools/triage.js not found (run phalanx from the source tree or install it)');
+
+      if(handoff) {
+        const n = Math.max(1, +words[1] || 3);
+        const run = await runCommand(`qjsm '${script}' --json --incidents ${n}`, { timeoutMs: 60000 });
+        let data;
+        try {
+          data = JSON.parse(run.output);
+        } catch(e) {
+          return void console.log(`/triage handoff: the script gave no JSON: ${run.output.slice(0, 200)}`);
+        }
+
+        const have = ollamaModels() ?? [];
+        const model = [opts.localModel, 'qwen3:4b-instruct'].find(m => m && have.includes(m)) ?? have[0];
+        const items = [];
+        let client = null;
+
+        if(model) client = watchNet(new OllamaClient({ ...opts, model, host: 'localhost', port: 11434 }), 'triage reading');
+        else console.log('/triage handoff: no local Ollama model, the incidents go without a reading');
+
+        try {
+          for(const incident of data.incidents) {
+            if(tui?.active) setPhase('sub-agent', { tool: `/triage handoff: ${incident.id}` });
+            let reading = null;
+
+            try {
+              const reply = client ? await client.chat([{ role: 'user', content: readingPrompt(incident) }], { max_tokens: 300 }) : null;
+              reading = parseReading(reply?.content);
+            } catch(e) {
+              console.log(`/triage handoff: ${incident.id}: ${(e.detail ?? e.message ?? String(e)).split('\n')[0].slice(0, 100)}`);
+            }
+
+            items.push({ incident, reading });
+          }
+        } finally {
+          client?.destroy();
+          if(tui?.active) setPhase('idle');
+        }
+
+        return void console.log(buildTriageHandoff({ scope: data.scope, table: data.table, items, model: model ?? 'no model' }));
+      }
 
       const args = here ? ['--session', usageSession, '--all', ...words.slice(1)] : words.length ? words : ['--incidents', '2', '--max-chars', '6000'];
       const r = await runCommand(`qjsm '${script}' ${args.map(a => `'${a.replace(/'/g, "'\\''")}'`).join(' ')}`, { timeoutMs: 60000 });
