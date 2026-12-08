@@ -103,3 +103,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 01:00 - roman
 
 > Task: Fix read_file Size Errors & Delegate Model Name Routing: a specific "too large" error above 64KB, strip the ollama/ prefix of delegate model names, and a system prompt rule not to delegate files read_file cannot read.
+
+## 2026-12-09 01:30 - roman
+
+> Task: Implement "Yield Control" checkpoint: a yield_control tool (summary, suggested_next_prompt), intercepted in runToolLoop to print the summary and "Next:", pre-fill the input with the suggestion and end the turn; system prompt rule for multi-step tasks.

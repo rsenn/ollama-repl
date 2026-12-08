@@ -1,5 +1,15 @@
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent/tool-requests.js (TOOLS), lib/agent/modes.js (READ_TOOLS),
+	lib/tui/chat-repl.js (setPrefill), repl.js (runToolLoop, prefillHook,
+	BUILTIN_SYSTEM_PROMPT, spawnAgent, omitToolsFor),
+	tests/test-yield-control.js, doc/ARCHITECTURE.md: yield_control.  The
+	model calls it after a logical step; the loop ends the turn, prints
+	the summary and "Next: ...", and the input line holds the suggested
+	prompt when the turn ends (typed-ahead text wins).  Not offered to
+	sub-agents and for_each items.  The prompt asks for it after each step
+	of a multi-step task.  New.
+
 	* lib/agent/tool-requests.js (readFile), lib/agent/delegates.js
 	(plainModel), repl.js (BUILTIN_SYSTEM_PROMPT, spawnAgent, /delegate),
 	tests/test-read-large.js: read_file of a whole file over 64KB says it

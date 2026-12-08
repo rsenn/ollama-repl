@@ -1702,3 +1702,15 @@ The harness pushes its lws sockets to control-socket clients; the web console dr
   as `annotateRates` does in the TUI); the pane shows 10 rows at most. Chip: `SOCKS` when the peer port is 9050, else
   `DIRECT`; a red `✗` for a state other than ESTAB.
 - Open: `#pane-network` sits in the right column of `web/console.html` (the 3-pane monitor grid is Reasoning/Tools/Execution).
+
+### yield_control (decided 2026-12-08)
+
+A checkpoint tool: the model calls it when a logical step is done, the harness ends the turn and offers the next prompt.
+
+- Schema in `lib/agent/tool-requests.js` (`summary`, `suggested_next_prompt`); allowed in plan mode; never offered to
+  sub-agents or `for_each` items (they have no user to yield to).
+- `runToolLoop` (repl.js) does not run it as a tool: it prints the summary and `Next: ...`, answers the call, skips
+  the other calls of that round, and returns. The suggestion goes to `ChatREPL.setPrefill()`: when the turn ends in
+  the TUI and the input is empty, the line holds the suggestion, so Enter runs it and keys edit it. Typed-ahead text wins.
+- Piped (no TUI): the summary and `Next:` are printed, nothing is pre-filled.
+- The built-in system prompt tells the model to call it after each step of a multi-step task.

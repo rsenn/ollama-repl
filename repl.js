@@ -410,7 +410,9 @@ Tools: list_directory, read_file (optionally start/end lines), grep,
 insert_above (add lines above an existing line), edit_file (replace exact
 existing text), write_file (new files),
 for_each (same task over a list of items), run_command (shell; the user
-approves it), ask_user.
+approves it), ask_user, yield_control.
+
+MULTI-STEP TASKS: If a user asks for something that requires batches, sub-agents, or multiple steps, you MUST call the yield_control tool after completing each logical step. Do not chain into the next step automatically. Let the user review the result first.
 
 If a file is too large for read_file, you must use run_command (like head or grep) instead of delegating to a sub-agent. Do not assume the sub-agent can read files that you cannot.
 
@@ -511,7 +513,7 @@ function asksForChange(messages) {
    drops or duplicates the declarations in it (path_parentlen/path_dirlen
    vanished from a header); insert_above cannot destroy anything. */
 function omitToolsFor(task) {
-  return isCommentOnly(task) ? ['edit_file', 'write_file', 'run_command'] : [];
+  return isCommentOnly(task) ? ['edit_file', 'write_file', 'run_command', 'yield_control'] : ['yield_control'];
 }
 
 /** Absolute, normalised directory for `/cd arg`: ~ is the home directory, a relative arg is taken from the current root (not the process cwd), . and .. are folded. */
@@ -786,6 +788,9 @@ let shellLeft = '';
 
 /* context window of the model that answers (tokens), set by main(); undefined when unknown */
 let ctxWindowNow;
+
+/* set by main(): pre-fills the input line when the turn ends (yield_control) */
+let prefillHook = null;
 
 /* set by main(): compacts a conversation when it nears the window (or at once with force) */
 let compactHook = null;
@@ -1919,7 +1924,7 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
     ...opts, 
     maxRounds: max_turns,
     /* a sub-agent never spawns agents or restarts the harness itself */
-    omitTools: ['spawn_agent', 'restart_harness', ...(read_only ? ['edit_file', 'write_file', 'insert_above', 'run_command', 'for_each', 'ask_user'] : [])]
+    omitTools: ['spawn_agent', 'restart_harness', 'yield_control', ...(read_only ? ['edit_file', 'write_file', 'insert_above', 'run_command', 'for_each', 'ask_user'] : [])]
   };
 
   // Update status to show sub-agent activity
@@ -2005,6 +2010,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
   const canForEach = tools.some(t => t.name === 'for_each');
   let usedForEach = false;
   let forEachNudged = false;
+  let yielded = null; // { summary, next } once the model calls yield_control
 
   for(let round = 0; ; round++) {
     checkStop();
@@ -2073,6 +2079,18 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
     let repeats = 0;
 
     for(const tc of result.toolCalls) {
+      if(yielded) {
+        messages.push({ role: 'tool', name: tc.name, toolCallId: tc.id, content: '(skipped: the turn was yielded to the user)' });
+        continue;
+      }
+
+      if(tc.name === 'yield_control') {
+        yielded = { summary: String(tc.args?.summary ?? '').trim(), next: String(tc.args?.suggested_next_prompt ?? '').trim() };
+        control?.activity('toolcall', { name: tc.name, args: tc.args });
+        messages.push({ role: 'tool', name: tc.name, toolCallId: tc.id, content: 'yielded: the user sees your summary and decides the next step' });
+        continue;
+      }
+
       const sig = tc.name + JSON.stringify(tc.args);
       const seen = seenCalls.get(sig) ?? 0;
       seenCalls.set(sig, seen + 1);
@@ -2216,6 +2234,14 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       progress.result(output, { write: WRITE_TOOLS.has(tc.name) && !/^(error|\(declined)/.test(output ?? ''), repeat: covered });
       gateTripped ??= gate.result(tc.name, output);
       messages.push({ role: 'tool', name: tc.name, toolCallId: tc.id, content: output });
+    }
+
+    /* yield_control: the turn ends, the summary and the suggested prompt go to the user, the input line holds the prompt */
+    if(yielded) {
+      const text = `${yielded.summary}${yielded.next ? `\n\nNext: ${yielded.next}` : ''}`;
+      if(!opts.quiet) console.log(`\n${text}`);
+      if(yielded.next) prefillHook?.(yielded.next);
+      return text;
     }
 
     /* every call of the round has its result now: the turn ends here, the model gets the reason for the next one */
@@ -6043,6 +6069,7 @@ async function main() {
     tui.write(reportPanel(prompt.length > 40 ? prompt.slice(0, 39) + '…' : prompt, text, tui.width, { max: Math.max(6, tui.rows - 12), more: k => `… ${k} more lines · /view ${n} shows all` }) + '\n');
   };
 
+  prefillHook = text => repl.setPrefill(text);
   repl = new ChatREPL(opts.model, reportLine, opts.root, () => abortRef.current?.() ?? false, sessionFile(cacheKey, 'history'));
 
   /* the model of the last /model command of this session, unless --model names one now (an uninstalled ollama model is dropped) */
