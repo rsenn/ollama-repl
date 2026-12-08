@@ -111,6 +111,12 @@ Tier 8, lowest leverage:
 
 ## Uncommitted and open right now
 
+- **Extracted from qjs-lws (2026-12-08, DONE; open items)**: own repository `~/Sources/ollama-repl` (no remote yet: create the GitHub
+  repo, then push); the qjs-lws side is commit 2ee1ad8 there (not pushed). `CMakeLists.txt` finds or clones+builds qjs-lws
+  (`BUILD_QJS_LWS`): checked: local find, the clone step, the nested qjs-lws configure; NOT run: the full compile of qjs-lws and
+  libwebsockets from the clone, a cross build, a machine without quickjs. `CLAUDE.md` imports qjs-lws's CLAUDE.md (a
+  self-contained one is a decision for the user). The installed `/usr/local/bin/ollama-repl` is still the old one: `cmake -S . -B build
+  && cmake --install build` here installs the new layout. The saved transcripts (`20*-*.txt`) are ignored, not deleted.
 - **shish.wasm in-process, portable qjsm + Bun (asked 2026-12-08, DONE 2026-12-08 incl. the web UI; option 1 approved by the user)**:
   Bun runs `~/Sources/shish/build/wasi/shish.wasm` in-process (`lib/wasm-bridge.js`), qjsm runs the native
   `build/harness-on/shish` as a subprocess (wasm3 and WAMR lack exception handling, which shish.wasm needs).
