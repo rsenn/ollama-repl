@@ -127,7 +127,7 @@ import { exitAfterNewnym, exitIp, measure, newExit, proxied, proxySettings, setP
 import { PORT_NAMES, netState, ownSockets, pollDelay, processInfo } from './lib/project/resources.js';
 import { MarkdownStream } from './lib/tui/markdown.js';
 import { isHarnessError } from './lib/agent/harness-error.js';
-import { done as doneQuip, quip } from './lib/tui/quips.js';
+import { done as doneQuip, slotQuip } from './lib/tui/quips.js';
 import { colorArgs, colorContent, colorJson, colorMeta, colorReasoning, lastLines, fg, HEADER, HINT, THEME } from './lib/tui/rawcolor.js';
 import { quotaPanel, file, highlight, note, card, controlNote, remoteText, replyMark, remoteMark, waveNote, banner, gradientRule, helpPanel, numberedDiff, toolLine, toolCallLine, toolResult, meter, pctCell, modeBadge, panel, reportPanel, shortPath } from './lib/look.js';
 import { stripAnsi } from 'terminal';
@@ -597,26 +597,27 @@ function formatElapsed(ms) {
    Claude Code's own "still working" indicator. */
 const SPINNER_ELAPSED_THRESHOLD_MS = 60_000;
 
-/* how long one quip stays in the spinner before the next */
-const QUIP_MS = 4000;
-
 /** Starts an animated "<glyph> Thinking...(1m 5s)" line - the elapsed-time
     suffix only appears past SPINNER_ELAPSED_THRESHOLD_MS - and returns a
     function that stops it and clears the line. */
 function plainSpinner(label) {
   const t0 = Date.now();
-  const seed = Math.floor(Math.random() * 1e6);
-  let i = 0;
+  const nextQuip = slotQuip();
   let timer;
   let lastLen = 0;
+  let lastText = '';
 
   const tick = () => {
     const elapsed = Date.now() - t0;
     const suffix = elapsed >= SPINNER_ELAPSED_THRESHOLD_MS ? ` (${formatElapsed(elapsed)})` : '';
-    const text = `${SPINNER_FRAMES[i++ % SPINNER_FRAMES.length]} ${label ?? quip(phase.name, seed + Math.floor(elapsed / QUIP_MS))}...${suffix}`;
+    const text = `${SPINNER_FRAMES[Math.floor(elapsed / SPINNER_MS) % SPINNER_FRAMES.length]} ${label ?? nextQuip(phase.name, elapsed)}...${suffix}`;
 
-    stdout.puts(`\r${text}${' '.repeat(Math.max(0, lastLen - text.length))}`);
-    stdout.flush();
+    /* \r and clear-to-end-of-line: the frame is overwritten in place, only when it differs */
+    if(text !== lastText) {
+      stdout.puts(`\r${text}\x1b[K`);
+      stdout.flush();
+      lastText = text;
+    }
     lastLen = text.length;
     timer = setTimeout(tick, SPINNER_MS);
   };
@@ -655,7 +656,25 @@ const phase = { name: 'idle', since: Date.now(), meta: null, tool: null };
 
 function setPhase(name, extra = {}) {
   Object.assign(phase, { name, since: Date.now(), tool: null }, extra);
-  tui?.drawPane();
+  paneSoon();
+}
+
+/* the status pane is redrawn at most every PANE_MS: a fast model changes the phase several times a second */
+const PANE_MS = 80;
+let paneAt = 0;
+let paneTimer = null;
+function paneSoon() {
+  if(!tui || paneTimer) return;
+
+  const wait = paneAt + PANE_MS - Date.now();
+  const run = () => {
+    paneTimer = null;
+    paneAt = Date.now();
+    tui?.drawPane();
+  };
+
+  if(wait <= 0) run();
+  else paneTimer = setTimeout(run, wait);
 }
 
 /** 900 -> '900B', 12345 -> '12.1KB' */
@@ -693,15 +712,28 @@ function phaseText() {
 /* the rule says a quip for the phase (see lib/tui/quips.js), then what really happens */
 function tuiSpinner(label) {
   const t0 = Date.now();
-  const seed = Math.floor(Math.random() * 1e6);
-  let i = 0;
+  const nextQuip = slotQuip();
   let timer;
+  let facts = '';
+  let factsAt = -Infinity;
+  let lastText = '';
 
   const tick = () => {
-    const elapsed = Date.now() - t0;
-    const facts = phaseText() ?? label;
-    const joke = quip(phase.name, seed + Math.floor(elapsed / QUIP_MS));
-    tui.setActivity(`${SPINNER_FRAMES[i++ % SPINNER_FRAMES.length]} ${joke}…${facts ? ` · ${facts}` : ''} ${formatElapsed(elapsed)}`);
+    const now = Date.now();
+    const elapsed = now - t0;
+
+    /* the facts (rates, byte counts) are rebuilt twice a second, not on every frame */
+    if(now - factsAt >= 500) {
+      facts = phaseText() ?? label;
+      factsAt = now;
+    }
+
+    const text = `${SPINNER_FRAMES[Math.floor(elapsed / SPINNER_MS) % SPINNER_FRAMES.length]} ${nextQuip(phase.name, elapsed)}…${facts ? ` · ${facts}` : ''} ${formatElapsed(elapsed)}`;
+
+    if(text !== lastText) {
+      lastText = text;
+      tui.setActivity(text);
+    }
     timer = setTimeout(tick, SPINNER_MS);
   };
 

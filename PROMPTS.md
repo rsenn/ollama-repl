@@ -107,3 +107,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 01:30 - roman
 
 > Task: Implement "Yield Control" checkpoint: a yield_control tool (summary, suggested_next_prompt), intercepted in runToolLoop to print the summary and "Next:", pre-fill the input with the suggestion and end the turn; system prompt rule for multi-step tasks.
+
+## 2026-12-09 02:00 - roman
+
+> Task: Fix TUI Progress Spinner Flickering with fast models (agnes-2.5-flash): throttle the spinner redraw, keep its clock and quip independent of stream state, limit status redraws to about 10-15 fps.

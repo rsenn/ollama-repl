@@ -1,5 +1,14 @@
 2026-12-08  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/tui/quips.js (slotQuip), repl.js (plainSpinner, tuiSpinner,
+	setPhase, paneSoon), tests/test-slot-quip.js, doc/ARCHITECTURE.md:
+	spinner flicker with fast models.  The quip was picked from the phase
+	of every frame, and the phases follow each other within a second; it
+	is now fixed for a 4 s slot.  The glyph comes from the clock, the
+	facts are rebuilt twice a second, the rule is written only when its
+	text changed, the plain spinner overwrites with \r and \e[K, and the
+	status pane redraws at most every 80 ms.  QUIP_MS is gone.
+
 	* lib/agent/tool-requests.js (TOOLS), lib/agent/modes.js (READ_TOOLS),
 	lib/tui/chat-repl.js (setPrefill), repl.js (runToolLoop, prefillHook,
 	BUILTIN_SYSTEM_PROMPT, spawnAgent, omitToolsFor),

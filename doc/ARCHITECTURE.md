@@ -1714,3 +1714,15 @@ A checkpoint tool: the model calls it when a logical step is done, the harness e
   the TUI and the input is empty, the line holds the suggestion, so Enter runs it and keys edit it. Typed-ahead text wins.
 - Piped (no TUI): the summary and `Next:` are printed, nothing is pre-filled.
 - The built-in system prompt tells the model to call it after each step of a multi-step task.
+
+### Spinner (decided 2026-12-08)
+
+With a fast model the phases (sending, waiting, headers, streaming, tool-call) follow each other within a second, and the
+quip was picked from the phase of every frame, so the text jumped. Rules now:
+
+- the quip is chosen once per 4 s slot (`slotQuip` in lib/tui/quips.js, by the phase at the start of the slot) and stays
+  until the slot ends, whatever the phase does meanwhile;
+- the glyph frame comes from the clock (`elapsed / 120 ms`), not from a counter of ticks, so a late timer skips a frame
+  instead of showing two in a row;
+- the facts (phase text, rates) are rebuilt twice a second at most, and the rule is written only when its text changed;
+- `setPhase` redraws the status pane at most every 80 ms (leading edge at once, one trailing redraw).
