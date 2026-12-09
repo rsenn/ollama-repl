@@ -2230,7 +2230,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
 
       if(tc.name === 'spawn_agent') {
         setPhase('tool', { tool: tc.name });
-        const stop = tui?.active && !opts.quiet ? tuiSpinner(`spawning agent for: ${tc.args.task.slice(0, 60)}`) : () => {};
+        const stop = tui?.active && !opts.quiet ? startSpinner(`spawning agent for: ${tc.args.task.slice(0, 60)}`) : () => {};
         try {
           output = await spawnAgent(client, messages, opts, log, confirmRun, askUser, abortRef, forEach, tc.args);
           finishTool(output);
@@ -2254,7 +2254,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       else if(!selfEdit && needsApproval(opts.mode, tc.name) && tc.name !== 'run_command' && !(await approveWrite?.(describeWrite(tc.name, tc.args ?? {}), tc.name, tc.args ?? {}))) output = '(declined by the user - nothing was changed)';
       else {
         setPhase('tool', { tool: tc.name });
-        const stop = tui?.active && !opts.quiet ? tuiSpinner(`running ${tc.name}`) : () => {};
+        const stop = tui?.active && !opts.quiet ? startSpinner(`running ${tc.name}`) : () => {};
         try {
           if(tc.name === 'for_each') usedForEach = true;
           if(tc.name === 'shell_execute_harness') shellRun = shellUi?.begin(String(tc.args?.script ?? ''), shellLeft) ?? 0;

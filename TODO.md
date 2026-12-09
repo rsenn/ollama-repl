@@ -1,6 +1,6 @@
 ## Open now (2026-12-09)
 
-0. IN PROGRESS: spinner catch-up (hyper-fast frames after the loop was blocked). `lib/tui/shared-spinner.js`: frame from `Date.now()`
+0. DONE (committed): spinner catch-up (hyper-fast frames after the loop was blocked). `lib/tui/shared-spinner.js`: frame from `Date.now()`
    not from tick counts, one timer (clear before start), render throttle (~15 fps) in tui.js/repl.js; check what the clock-driven
    frames of ff0e95f already cover first. Items 1 (resize, postponed) and 2 (attach, done) stay below.
 

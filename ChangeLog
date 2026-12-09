@@ -1,5 +1,14 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* repl.js (executeToolCalls: spawn_agent, other tools),
+	lib/tui/tui.js (setActivity), tests/test-tui-activity.js: a tool or
+	sub-agent call started its own spinner timer next to the shared one
+	(tuiSpinner), so two timers wrote the activity line; they use the shared
+	spinner now.  The activity line is redrawn at most every 66 ms (15 per
+	second), a clear always.  The frame already came from the clock
+	(Date.now() / 120 ms) and the timer is re-armed per tick, so a blocked
+	loop never replays missed frames.
+
 	* lib/project/file-refs.js (isSearchPrompt, extractFileRefs),
 	tests/test-file-refs.js, doc/ARCHITECTURE.md: a prompt that names
 	run_command, list_directory or grep, or asks to find files, attaches
