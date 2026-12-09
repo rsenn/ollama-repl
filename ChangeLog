@@ -1,5 +1,12 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/failover/retry-gate.js, tests/test-retry-gate.js, repl.js
+	(chatRound), lib/tui/tui.js (drawStatus), doc/ARCHITECTURE.md: New.
+	An interrupted request (Esc, Ctrl-C) is thrown at once, never retried
+	on another route, and any retry waits 500 ms after the last failure.
+	The status rows are redrawn at most every 66 ms, a burst of calls
+	merged into one trailing draw (layout and resize draw at once).
+
 	* web/style.css (#viewtabs button, #verbose): the active view button
 	(Monitor, Raw) lights up yellow like a filament bulb, with a glow and a
 	brighter pressed state; Verbose lights green while it is on.

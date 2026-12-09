@@ -1806,3 +1806,12 @@ repeated identical calls (36), interrupts after long read-only loops, and tool r
 The tool descriptions, the "Failure recovery" rule of the base prompt, the stop gate, the output limits and the per-family profiles are
 driven by what sessions did, not by taste. The evidence, the method (`tools/triage.js` and the 3-task benchmark), the failure modes
 and the before/after numbers are in [`TRIAGE.md`](TRIAGE.md). Change a guard only with new numbers from the same tool.
+
+### Retries after a failure (decided 2026-12-09)
+
+`chatRound` (repl.js) asks again on another route only when the user did not stop the request. `lib/failover/retry-gate.js`:
+`isInterrupt(e)` (the clients' `Error('interrupted')`, or `e.stopped`) is thrown at once, no failover, no wait. Every retry waits
+until `MIN_RETRY_MS` (500 ms) have passed since the last failure (`cooldownLeft`), so an instant refusal (429, a dropped
+connection) is not followed by a burst of requests; Esc and Ctrl-C end that wait. The status rows are redrawn at most every 66 ms
+(`Tui#drawStatus`, merged into one trailing draw) and the activity line likewise (`Tui#setActivity`), so a flood of network events
+does not repaint the terminal each time. The spinner frame comes from `Date.now()` (a lagging loop skips frames).

@@ -73,6 +73,7 @@ import { SessionStore } from './lib/session/session-store.js';
 import { SentFiles } from './lib/project/sent-files.js';
 import { FileExchange } from './lib/project/file-exchange.js';
 import { runCommand } from './lib/run-command.js';
+import { isInterrupt, cooldownLeft } from './lib/failover/retry-gate.js';
 import { readingPrompt, parseReading, buildTriageHandoff } from './lib/triage-handoff.js';
 import { extractTextToolCalls } from './lib/clients/text-tool-calls.js';
 import { formatUsage } from './lib/session/usage.js';
@@ -1280,9 +1281,14 @@ async function chatRound(client, messages, opts, abortRef, chatOptions = {}) {
   let pass = 0;
   let dropRetried = false;
   let carried = ''; /* the answer text already shown by failed attempts of this round */
+  let lastFailAt = 0;
 
   for(;;) {
     checkStop();
+
+    /* a retry comes at least MIN_RETRY_MS after the failure: an instant refusal is not asked again back to back */
+    const gap = cooldownLeft(lastFailAt);
+    if(gap > 0 && !(await waitUntil(Date.now() + gap, abortRef))) throw Object.assign(new Error('interrupted'), { stopped: true });
 
     /* a route that is cooling down is not asked again: go straight to the next one */
     if(providerHook && providerHook.keys(client).some(k => providerHook.pf.cooling(k))) {
@@ -1299,7 +1305,8 @@ async function chatRound(client, messages, opts, abortRef, chatOptions = {}) {
       const result = await chatRoundOnce(client, messages, opts, abortRef, carried ? { ...chatOptions, continuation: carried } : chatOptions);
       return carried ? { ...result, content: carried + (result.content ?? '') } : result;
     } catch(e) {
-      if(stopRequested) throw e; /* no failover, no wait, no retry */
+      if(stopRequested || isInterrupt(e)) throw e; /* no failover, no wait, no retry: the user stopped it */
+      lastFailAt = Date.now();
       if(e?.partial) carried += e.partial; /* kept: the next attempt continues after it */
 
       /* the connection was cut in the middle of the reply (lib/lws/protocols.js "dropped after N ms"): the same route is

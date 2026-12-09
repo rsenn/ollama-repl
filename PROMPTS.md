@@ -203,3 +203,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 11:20 - roman
 
 > pushbuttons like Monitor should light up on yellow and shades like a real glühlampe-button... when pressed... verbose should light up in some color when pressed ;-)
+
+## 2026-12-09 11:50 - roman
+
+> Fix TUI redraw flooding on interrupts and retries: agnes-2.5-flash shows back-to-back failed requests in the Network pane (653ms x, 11.0s x, 200 ok) and the spinner spins wildly. Debounce the renderer (~15-20 fps, pending flag), no immediate retry after an interrupt or an instant failure (500 ms cooldown, none after Ctrl-C), confirm the spinner uses Date.now(); smoke, install, verify with Ctrl-C bursts; commit.
