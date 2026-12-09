@@ -1,4 +1,20 @@
+2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
+
+	* lib/tui/chat-repl.js (sigintHandler): hard-flush the prompt queue
+	after a double Ctrl-C so nothing queued auto-restarts.
+	(handleCmd): bypass the queue entirely for "/exit" and "/quit" so
+	they terminate instantly even if a sub-agent is hanging.
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+	* repl.js (spawnAgent, SUB_LINE_CAPS, runToolLoop),
+	lib/agent/tool-requests.js (capLines, spawn_agent: stateless),
+	lib/agent/delegates.js, lib/agent/ingest.js, tests/test-cap-lines.js,
+	doc/ARCHITECTURE.md: sub-agents keep their tools again; `files` are
+	starting points, the tool-less ingest only with `stateless: true`.  A
+	sub-agent sees at most 100 lines of list_directory and 50 of
+	run_command (the 4B model drowned in a 1042-line listing).  The
+	delegation note says the sub-agent can explore.  Ingest takes one file
+	of each path in turn, up to 60.
 
 	* repl.js (delegationApplies, main): the delegation switch was set
 	only when a session started fresh, not when it came back from
