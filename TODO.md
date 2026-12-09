@@ -28,6 +28,11 @@ Now, in order:
    their own pane, ruby-red border by default (theme key; needs the theme editor entry). Ask before building the pane.
    In progress right now: the benchmark of /brief modes (item 4), then 5, then 6.
 
+7. **Port to Bun** (PLAN WRITTEN 2026-12-09, no code; `doc/port-to-bun.md`): 8 steps from node names for `std`/`os` to the Bun TUI,
+   on the common API qjs-modules already has. Decided: own input loop over `LineEditor`, SOCKS stays, `phalanxd` stays on qjsm,
+   common backend in qjs-modules, common HTTP client = a generic `LLMClient` base class (transport interface, lws and fetch implementations) under
+   `OllamaClient`, `OpenAIClient`, `GeminiClient`. Open: Bun first-class or convenience ("maybe").
+
 Checks and loose ends from today:
 - `dsp-scan-delegated` runs old code and does not answer `phalanx-ctl` (even `/delegate`): the user closes or restarts it by hand;
   afterwards re-check the `docs` delegate record for qwen3 after a few real runs.

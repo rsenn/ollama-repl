@@ -228,7 +228,7 @@ restart snapshot of an installed copy keeps that shape: `snap/bin/phalanx`, `sna
 | `lib/gateway/cdp-token.js` | `dashboardTokenFromBrowser`: reads the dashboard session token over Chrome DevTools Protocol. |
 | `lib/gateway/bridge-process.js` | `startBridge`, `pickModel`: `--provider bridge`. |
 | `lib/tui/net-activity.js` | `NetActivity`: in-flight HTTP requests with phases (feeds the net pane). |
-| `lib/project/resources.js` | `ownSockets`, `processInfo`, `PORT_NAMES`: this process's sockets: `LWSContext.sockets()` with each socket's `tcpInfo` (state, bytes sent/received, rtt, buffered); `toEntry`. |
+| `lib/project/resources.js` | `ownSockets`, `processInfo`, `PORT_NAMES`: this process's sockets: `LWSContext.sockets()` with the portable node:net counters `bytesRead`, `bytesWritten`, `writableLength` (decided 2026-12-09, asked by qjs-lws: they work on Bun too; `tcpInfo` is Linux-only and optional, it adds state and rtt) (state, bytes sent/received, rtt, buffered); `toEntry`. |
 
 ### Terminal UI
 

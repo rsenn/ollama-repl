@@ -1,4 +1,4 @@
-/* test-own-sockets.js: toEntry() turns an lws socket with tcpInfo into a pane entry */
+/* test-own-sockets.js: toEntry() turns a socket with the portable counters (and optionally tcpInfo) into a pane entry */
 import { ownSockets, toEntry } from '../lib/project/resources.js';
 
 const check = (what, ok) => {
@@ -19,6 +19,14 @@ check('v4-mapped IPv6 is plain IPv4', e.local === '10.0.0.2:50000' && e.peer ===
 check('no tcpInfo (UDP, UNIX): skipped', toEntry(sock(3, { host: 'a', port: 1 }, { host: 'b', port: 2 }, undefined)) === null);
 check('no peer (a listener): skipped', toEntry(sock(4, { host: 'a', port: 1 }, null, { ...info, state: 'LISTEN' })) === null);
 check('missing counters count as 0', toEntry(sock(5, { host: 'a', port: 1 }, { host: 'b', port: 2 }, { state: 'SYN-SENT' })).sent === 0);
+
+/* portable counters (node:net names), no tcpInfo: works without the Linux-only extra */
+e = toEntry({ id: 6, protocol: 'http', local: { host: 'a', port: 1 }, peer: { host: 'b', port: 2 }, bytesWritten: 11, bytesRead: 22, writableLength: 4 });
+check('portable counters alone', e.sent === 11 && e.received === 22 && e.lws.buffered === 4 && e.state === 'open' && e.rtt === undefined);
+e = toEntry({ id: 7, protocol: 'http', local: { host: 'a', port: 1 }, peer: { host: 'b', port: 2 }, bytesWritten: 11, bytesRead: 22, writableLength: 4, tcpInfo: { state: 'ESTAB', bytesSent: 99, bytesReceived: 98, rtt: 2 } });
+check('portable counters win, tcpInfo adds state and rtt', e.sent === 11 && e.received === 22 && e.state === 'ESTAB' && e.rtt === 2);
+check('only bytesRead: sent is 0', toEntry({ id: 8, local: { host: 'a', port: 1 }, peer: { host: 'b', port: 2 }, bytesRead: 5 }).sent === 0);
+check('no counters at all: skipped', toEntry({ id: 9, local: { host: 'a', port: 1 }, peer: { host: 'b', port: 2 } }) === null);
 
 check('ownSockets() is an array without contexts', Array.isArray(ownSockets()));
 console.log('test-own-sockets: ok');

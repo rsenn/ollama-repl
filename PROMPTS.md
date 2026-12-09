@@ -280,3 +280,6 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 
 > if "remote > You are working in /home/roman/Sources/shish (C, a POSIX shell with builtin utilities). Your context was just cleared; everyt....." gets bigger than 1 screen or say half of the screen, then abbreviate it, except when verbose mode is in effect, then show the full...   maybe we should also show remote commands in a pane? a pane which has a ruby-red border by default
 
+## 2026-12-09 14:39 - roman
+
+> identify all the things that keep phalanx from running under Bun... make  a port-to-bun.md plan in ~/Sources/phalanx/doc/

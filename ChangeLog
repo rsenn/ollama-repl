@@ -1,5 +1,21 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* doc/port-to-bun.md: New.  What keeps phalanx from running on Bun
+	(lws.so HTTP clients, std/os modules, subprocess polling, the REPL
+	base class, unix sockets, small runtime items) and the order of work.
+	The common low-level API is the one qjs-modules already has
+	(terminal/internal.js backend, node and Bun names on qjsm); the gaps
+	are added there.  Decided: own input loop over LineEditor, SOCKS
+	stays, phalanxd stays on qjsm, common HTTP client is a generic LLMClient base class.
+
+	* lib/project/resources.js (toEntry): Socket metering uses the
+	portable node:net counters bytesRead, bytesWritten and writableLength
+	first; the Linux-only tcpInfo is an optional extra (state, rtt, and
+	the counters the portable ones lack).  A socket with neither is
+	skipped, as before.
+	* tests/test-own-sockets.js: portable counters alone, with tcpInfo,
+	partial, none.
+
 	* lib/tui/abbreviate.js (abbreviate): New.  Text longer than half the
 	screen keeps its first rows and says how much was left out.
 	* lib/tui/chat-repl.js (handleCmd): A remote prompt is shown
