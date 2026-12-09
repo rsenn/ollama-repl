@@ -3,7 +3,8 @@
 Collected 2026-12-09 from the shish session (`~/Sources/shish/doc/wasm.md`, `TODO.md` section 22) and the
 quickjs session (`~/Sources/quickjs/WASI.md`), each asked directly, plus `JS-API.md` 8.6 of this repository.
 Status of everything below: **nothing is built**. Sections 1-3 are what the sessions said; section 4 is a
-proposal of the phalanx session, marked as such, for the user to decide.
+proposal of the phalanx session, **agreed by the shish and quickjs sessions on 2026-12-09** (section 6); the
+user's decisions are still open (section 5).
 
 ## 1. Status
 
@@ -73,7 +74,7 @@ Facts about the shish side (from the shish session): the tty imports are `shish_
 writes the resize report into fd 0 before the first read and on every resize and `term_escape` parses it.
 The tasks are `TODO.md` section 22 "Web demo", 1-9; task 9 is the phalanx switch.
 
-## 4. Proposal (phalanx session; not agreed with either session)
+## 4. Proposal (phalanx session; agreed by shish and quickjs, see section 6)
 
 Three consumers (shish demo, QuickJS REPL demo, phalanx harness) want one host. Needed to make that work:
 
@@ -162,3 +163,50 @@ copy with a check keeps each repo buildable alone. Alternative: a separate small
 5. Exception-handling form of each module and the minimum browser: `wasm-objdump` on both builds.
 6. The harness build (`quickjs.wasm` with `lws`/`sockets` gone): after `doc/port-to-bun.md` steps 1-3; phalanx.
 7. Test runtime: Bun for the host (4.6).
+
+## 6. Agreement (shish and quickjs sessions, 2026-12-09)
+
+Both sessions accepted section 4 in full, no disagreements. Design only, nothing built. Recorded in
+`~/Sources/shish/doc/wasm.md` ("Common host design"); `shish_tty` is renamed `wasi_tty` there.
+
+- **Owner**: shish `web/wasi-host.js`; quickjs and phalanx keep a copy by a POSIX sh sync script plus a check test
+  that diffs against `../shish/web/wasi-host.js`.
+- **`wasi_tty`**: `tcgetattr(fd,ptr)->errno`, `tcsetattr(fd,action,ptr)->errno` (action 0/1/2), `interrupted()->i32`
+  (returns 1 and clears). errno 59 for fd > 2. Wire struct 48 bytes LE: u32 iflag, oflag, cflag, lflag at 0..15,
+  u8 cc[32] at 16..47; Linux values (ISIG 1, ICANON 2, ECHO 8, ICRNL 0x100, OPOST 1; VINTR 0, VEOF 4, VTIME 5,
+  VMIN 6). shish's C `struct termios` has `c_line` (52 bytes), so its shim marshals field by field. The host acts on
+  ISIG/ICANON/ECHO(E)/ICRNL/OPOST/VINTR/VEOF/VMIN/VTIME and stores the rest.
+- **Resize**: in-band `ESC[8;R;C t`, no winsize import. quickjs: `ttyGetWinSize` falls back to COLUMNS/LINES and
+  `repl.js` parses the report (their work).
+- **Interrupt**: rule 4.2 exactly; poll sites shish `src/eval/`, `sleep`, `yes`; quickjs `JS_SetInterruptHandler`.
+- **API**: `createVfs`, `createHost({vfs,input,onStdout,onStderr})`, `host.spawn(bytes,{args,env,tty,extraImports})`
+  -> `{start,initialize,exports}`; `host.tty.resize/interrupt`; `vfs.readFile/writeFile/readdir/stat/mkdir/unlink/rename`.
+  Two instances share one vfs with separate fd tables; only `tty:true` gets fd 0-2 as terminal.
+  `input = {read(max,timeoutMs), ready(timeoutMs)}`: null = EOF, empty Uint8Array = timeout, else bytes.
+  `poll_oneoff` handles fd 0 read + clock in one call; `clock_time_get` monotonic.
+  Ring (fixed in shish task 3): Int32 header [0] head [1] tail [2] waiting [3] interrupt, 64 KiB byte ring, a second
+  ring for output, `Atomics.wait/notify`.
+- **Tests**: Bun primary, scripted input array (no Worker) so the same file runs under Node (quickjs second runner).
+- **Order**: shish writes tasks 1-3 first.
+
+Additions from the quickjs summary (same day, from `~/Sources/quickjs/WASI.md` "Agreed host design"):
+
+- `tcsetattr` action: 0 NOW, 1 DRAIN, 2 FLUSH. The C shim maps errno > 0 to -1/errno. More flag values: ECHOE 0x10,
+  ECHOK 0x20, ECHONL 0x40, IXON 0x400, IEXTEN 0x8000. The host acts on ISIG, ICANON, ECHO(+ECHOE), ICRNL, OPOST,
+  VINTR, VEOF, VMIN/VTIME 0/1; the rest is stored and returned.
+- Resize report `ESC[8;ROWS;COLS t` goes into fd 0 before the first read and on every resize; quickjs
+  `TIOCGWINSZ` returns the last parsed size (fallback COLUMNS/LINES).
+- Interrupt: the main thread pushes every byte into the ring; if the Worker is not in `Atomics.wait` (a `waiting`
+  word) and the byte is 0x03, it also sets the `interrupt` word; with ISIG set the host turns 0x03 into the flag
+  and drops the byte.
+- `input.read` and `ready` both block; `ready()` is true on EOF too. One wasm per Worker and two per Worker (the
+  harness plus shish, with a synchronous `phalanx.host_call` through `extraImports`) both work.
+- Ring header proposal: [0] head (main), [1] tail (Worker), [2] waiting, [3] interrupt, [4] cols, [5] rows
+  (informational), [6] closed (EOF; confirmed by shish), then 64 KiB; a second ring of the
+  same shape Worker -> main for output. shish fixes it in its task 3.
+- Non-tty `spawn` (empty stdin; `start()` returns the exit code and handles `proc_exit` itself): the harness needs
+  it; confirmed by shish: no throw. `poll_oneoff` returns both outcomes of a mixed fd 0 + clock call.
+
+Still open for the user: final owner call (shish repo vs a separate repo), exception-handling form of each module
+(`wasm-objdump`), Bun JSC acceptance, harness build timing (phalanx), the shape of `extraImports` for
+`phalanx.host_call` beyond its name.

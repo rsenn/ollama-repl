@@ -97,7 +97,7 @@ import { modelHeadroom, platformShares } from './lib/gateway/headroom.js';
 import { editRejection, isCommentOnly, repeatsChange } from './lib/agent/edit-check.js';
 import { changedKeys, inspectPayload } from './lib/agent/inspect.js';
 import { PROFILE_NOTES, profileFor, toolLimits } from './lib/agent/model-profiles.js';
-import { createCoverage, createProgress, createStopGate, itemMissed, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from './lib/agent/loop-control.js';
+import { createCoverage, createProgress, createReadStreak, createStopGate, itemMissed, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from './lib/agent/loop-control.js';
 import { deepBudget } from './lib/gateway/probe-context.js';
 import { proxyLatency } from './lib/session/usage-baseline.js';
 import { costText, Exploration, isTransientProbe, probeBrief, probeCells } from './lib/gateway/exploration.js';
@@ -113,7 +113,7 @@ import { contextUsage, renderContextUsage } from './lib/tui/context-usage.js';
 import { messageText, messageSelection, summarizeMessages, summarizeToolCalls, isToolMessage, parseContextArgs } from './lib/tui/context-view.js';
 import { appendEvent, appendUsage, readUsage, trimLogs, flushPersist, loadQuota } from './lib/session/persist.js';
 import { hopLine, hopStyle } from './lib/failover/hop-line.js';
-import { exploreOrder as exploreOrderOf, earliestReset, makeModelName, routeFailure as routeFailureText, servedIds } from './lib/tui/transcript-text.js';
+import { backoffSecs, exploreOrder as exploreOrderOf, earliestReset, makeModelName, routeFailure as routeFailureText, servedIds } from './lib/tui/transcript-text.js';
 import { Ratings, setRater, setProviderRater, rateOf, ratingCell, sortByRating } from './lib/gateway/rating.js';
 import { ipProxyTargets, ipProxyReleases, ipLimitedPlatforms, routedAll, ANON_PROXY, ipCandidates, routedKeys, setKeyProxy, clearCooldowns, keylessExhausted, exhaustedPlatforms as exhaustedByAddress } from './lib/gateway/ip-fix.js';
 import { ipGroups, ipChangePanel, ipChangeParts } from './lib/tui/ip-pane.js';
@@ -1397,7 +1397,7 @@ async function chatRound(client, messages, opts, abortRef, chatOptions = {}) {
 
       /* everything failed: a limit or an outage is waited out, a few times, before the error is surfaced */
       if(providerHook && fail && ['limit', 'upstream', 'network'].includes(fail.kind) && !opts.quiet && backoffs < BACKOFF_SECS.length) {
-        const secs = BACKOFF_SECS[backoffs++];
+        const secs = backoffSecs(attempts, BACKOFF_SECS[backoffs++]);
         const lines = attempts.length ? attempts.map(([r, why]) => routeFailure(r, why)) : [fail.reason];
         const earliest = earliestReset(attempts);
         if(earliest) lines.push(`\x1b[2m${earliest}\x1b[0m`);
@@ -2181,6 +2181,8 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
   const coverage = createCoverage();
   /* circuit breaker: the same tool failing 3 times in a row ends the turn (lib/agent/loop-control.js) */
   const gate = createStopGate();
+  /* 3 read-only rounds in a row get one line telling the model to write the plan or the change */
+  const streak = createReadStreak();
   let gateTripped = null;
   /* the pre-write rules of lib/agent/edit-check.js: the request of this turn, whether for_each was used, whether it was asked for */
   const request = messages.findLast(m => m.request)?.request;
@@ -2436,6 +2438,14 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       if(!opts.quiet) console.log(note(text, 'warn'));
       emit('loop', text, 'warn');
       return text;
+    }
+
+    const hint = streak.round(result.toolCalls, { change: opts.mode === 'plan' || wantsChange(request ?? ''), spawn: tools.some(t => t.name === 'spawn_agent') });
+    if(hint && !final && nudges < (profileNow()?.maxNudges ?? MAX_NUDGES)) {
+      nudges++;
+      const last = messages.at(-1);
+      if(last?.role === 'tool' && typeof last.content === 'string') last.content += `\n\n${hint}`;
+      if(!opts.quiet) console.log(note(hint.replace('[harness] ', 'nudge: ')));
     }
 
     progress.endRound();

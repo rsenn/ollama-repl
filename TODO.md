@@ -5,7 +5,7 @@ Now, in order:
 1. **TUI resize artifacts** (IN PROGRESS, no code yet): `Tui#resize` clears the screen, remembers the pane function (a pane hidden when
    narrow returns when wide), history re-wrapped at the new width (`#soft`/`#carry` rows, `lib/tui/rewrap.js`, a pure tested function);
    verify in tmux. Section "TUI resize" below.
-2. **Triage items still open**: section "Triage of the session cache" (2, 5-12).
+2. **Triage items still open**: section "Triage of the session cache" (2, 6, 8, 11, 12). Built 2026-12-09, not yet measured in a real run: 5 (near-miss names on not found), 7 (read-only streak hint), 9 (transcript read from its tail), 10 (capacity wait takes the stated time); check them in a live session after the install.
 3. **Installed 2026-12-09 14:59; no live session runs. Start a new one** and check (new code since b9baa82: hard cancel, force quit, caps, build id, soft reads,
    the sticky-warning routing, the web inspector push, async asks, `/stop`, `/brief explore`); then check one real row has `build`,
    that Ctrl-C x3 works in a real terminal, Ctrl-C with a queue and `/stop` mid-request.
@@ -64,28 +64,14 @@ In order of leverage:
    dsp-scan-delegated never returned (the loop was pinned by a sub-agent stream; fixed in b9baa82 for new runs, but any wedge
    does the same). Change: a timeout with a clear message ("session N does not answer; phalanx-ctl kill N"), a `kill` verb, and
    `list` showing busy/idle and the age of the last event (`ctl.js`, `lib/agent/control-socket.js`).
-5. **After "not found" the model guesses a second path.** agnes#1 and #3: `readme.list`, `DSP.txt`, `PROJECTS_OVERVIEW.md` named
-   from memory, each "not found", then the same call again (a cached stub). Change: a not-found result names the closest
-   entries of the parent directory ("did you mean ./DSP.txt?": a basename match), so one retry succeeds (`readFile` in
-   `lib/agent/tool-requests.js`).
 6. **Timeouts on `grep -r` over big trees (48 timeouts in the cache, 13 in one agnes turn).** The 20 s limit kills the command and
    the hint says "narrow it", which small models do not do. Change: `run_command` gets `timeout_seconds` (max 120) and a
    `background: true` form that returns a log path; the hint names both; a `grep -r` without `-m`/`--include` on a path over
    1000 files is rewritten by the harness with `timeout 15` and `| head -50` and says so (see HANDOVER_DEEPSEEK.md, item 2).
-7. **read-only streaks end in nothing (nemotron: 16 of 27 failed turns, 18 streaks).** After 3 read-only rounds the loop only
-   nudges or stops. Change: at the 3rd read-only round without a change inject one line "you have read N files and found X:
-   write your plan or the change now" and count it against `maxNudges`; for analysis tasks (no change verb) suggest `spawn_agent`
-   with the files named. Measure with the 3-task benchmark and `tools/triage.js` before and after.
 8. **Interrupts at 40 rounds on a bare "continue" (nemotron#2: 3.4 M tokens in 44 requests; MIDI turn: 1.5 M).** `continue` re-enters
    the whole loop with the whole history. Change: a turn started by `continue` after a stop starts with a one-line status of
    what was done (the harness has the tool log) and runs with `maxRounds` 12 instead of 40; `/compact` offered when the prompt
    tokens of one request pass 90 k (agnes#... 98 k prompt tokens in a request today).
-9. **Pasted chat logs are read whole.** MIDI turn: `read_file` of a 17.5 KB pasted Claude Code transcript as the task. Change: a
-   file whose first lines look like a chat transcript (`▐▛███▛█`, `❯`) is read with a note "this is a transcript, 17 KB: read the
-   last 120 lines first", or attached as its tail only.
-10. **Gateway capacity messages repeat 14-22 times a day** ("N keys are paused by provider free limits, the first comes back in about
-    1 minute"): the backoff waits 30/45/60 s but the message gives the time. Change: wait the stated time (+5 s) when it is under
-    2 minutes, once, instead of the fixed ladder (`BACKOFF_SECS`, `chatRound`).
 11. **The triage itself:** `--incidents` shows 3 per model and old data first; `/triage handoff` readings from the 4B model are
     weak (a wrong cause for a timeout). Change: `--since`, rank by recency, and let the handoff run the repro and attach its
     result before the local model reads it.

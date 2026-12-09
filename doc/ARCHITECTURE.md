@@ -472,6 +472,25 @@ rule here first.
   (`(not found: ...`, `error: ... not found`, `(no matches)`) and no `read_file` of it returned content. The batch ends
   there: the remaining items are reported `(not run)` and the result tells the model to check the list and call again
   with real items. An item that read a file and changed nothing is not a miss (a complete answer). `/each` stops the same way.
+- *A read-only streak is answered once* (decided 2026-12-09; nemotron: 16 of 27 failed turns ended in read-only streaks).
+  A round is read-only when every call is `list_directory`, `read_file` or `grep`. After 3 such rounds in a row the
+  harness appends one line to the last tool result (not a user message, so the request detection is untouched): for a
+  change request or in plan mode `you have read N files in 3 rounds and changed nothing: write your plan or make the
+  change now`; for any other task `... answer from what you have, or spawn_agent with the files named` (only when
+  `spawn_agent` is offered). It counts against `maxNudges` of the model profile and fires at most once per run of
+  read-only rounds; any other tool call starts the count again. Pure state in `createReadStreak`.
+- *A not-found read names the near misses* (decided 2026-12-09; agnes guessed `readme.list`, `DSP.txt`, ... in turn).
+  `read_file` of a missing path lists up to 3 entries of the parent directory whose name matches by case, by stem
+  (`DSP` for `DSP.txt`) or by containment: `(not found: ./readme.list - did you mean ./README.md?)`. No match: the old
+  text. Pure function `nearEntries` in `lib/agent/tool-requests.js`.
+- *A pasted chat transcript is read from its tail* (decided 2026-12-09; a 17.5 KB Claude Code transcript was read whole).
+  A whole-file `read_file` over `SOFT_READ_BYTES` whose first 60 lines hold at least two transcript markers (a line
+  starting with `❯` or `▐▛`) returns the last 120 lines and says `(transcript, N lines: the last 120 are shown; read
+  start/end for earlier parts)`. A read with `start`/`end` is never touched. `looksLikeTranscript`, same file.
+- *A capacity wait takes the stated time* (decided 2026-12-09; the same message came 14-22 times a day). When the
+  failed routes name a reset time under 2 minutes (`Soonest cooldown reset ~48s`), the wait before the retry is that
+  time + 5 s instead of the 30/45/60 s ladder step; with no time, or 2 minutes and more, the ladder stays. The retry cap
+  (3) is unchanged. `backoffSecs(attempts, step)` in `lib/tui/transcript-text.js`.
 - Not changed: `MAX_REPEAT_ROUNDS` (exact repeats), `maxRounds`.
 
 **`chatRoundOnce`** is one request: spinner, verbose panels (`showPanel`),

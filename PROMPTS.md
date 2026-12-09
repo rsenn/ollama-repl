@@ -331,3 +331,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 19:07 - roman
 
 > so the 'shish' and the 'quickjs' sessions both decided to have a common wasi-host.js for the web browser... please query them about details.. collect all info in doc/phalanx/WASI.md
+
+## 2026-12-09 19:40 - roman
+
+> do Item 9 & 10 and 5 & 7

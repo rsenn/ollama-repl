@@ -1,5 +1,28 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent/loop-control.js (createReadStreak): New.  The 3rd read-only
+	round in a row gets one line appended to its last tool result: write
+	the plan or the change, or answer / spawn_agent for an analysis.
+	* repl.js (runToolLoop): Use it; counts against maxNudges.
+
+	* lib/agent/tool-requests.js (nearEntries, looksLikeTranscript,
+	readFile): New.  A missing path names the near entries of its
+	directory; a whole read of a pasted chat transcript returns its last
+	120 lines.
+
+	* lib/tui/transcript-text.js (backoffSecs), repl.js (chatRound): New.
+	The capacity wait is the reset time the errors name plus 5 s when it
+	is under 2 minutes, else the ladder step.
+
+	* tests/test-loop-control.js: Tests for the four.
+	* doc/ARCHITECTURE.md (Loop control): The four rules.
+	* TODO.md: Triage items 5, 7, 9, 10 built.
+
+	* doc/phalanx/WASI.md (1, 4, 6): The shish and quickjs sessions agreed
+	to the section 4 proposal; the agreed design is recorded in a new
+	section 6, with the details from the quickjs summary (ring word 6
+closed and non-tty spawn, both confirmed by shish).
+
 	* doc/phalanx/WASI.md: New.  What the shish and quickjs sessions decided
 	about one browser WASI host (wasi-host.js), where they differ, and a
 	proposal: one wasi_tty import module, termios layout, host API, owner.

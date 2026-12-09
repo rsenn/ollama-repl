@@ -1,5 +1,5 @@
 /* test-loop-control.js: when the nudge fires and when the tool loop stops for lack of news */
-import { createCoverage, createProgress, createStopGate, hadToolError, isQuestion, itemMissed, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from '../lib/agent/loop-control.js';
+import { createCoverage, createProgress, createReadStreak, createStopGate, hadToolError, isQuestion, itemMissed, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from '../lib/agent/loop-control.js';
 import { createInterrupt } from '../lib/tui/press-counter.js';
 
 const check = (what, ok) => {
@@ -138,4 +138,38 @@ console.log('test-loop-control: ok');
   ok('"can you add", "please fix", "to add" are orders', wantsChange('can you add a header') && wantsChange('please fix the crash') && wantsChange('I need you to add a test'));
   ok('the Task overview prompt is no change', !wantsChange('Task: I need an overview of the physical modelling techniques.\n1. First, use run_command to find the first 20 markdown files\n2. Once you have the list, use spawn_agent with kind=docs.\n3. Summarize your findings in 3 bullet points.'));
   ok('sentence start and after "then"', wantsChange('rename foo to bar') && wantsChange('look at it, then fix it'));
+}
+
+{
+  const ok = (what, v) => { if(!v) throw new Error(`test-loop-control: ${what}`); };
+  const rd = path => ({ name: 'read_file', args: { path } });
+  let st = createReadStreak();
+  ok('2 read rounds: no hint', st.round([rd('a')]) === null && st.round([{ name: 'grep', args: {} }]) === null);
+  const h = st.round([rd('b'), rd('a')], { change: true });
+  ok('3rd read round: hint with the file count', /read 2 files in 3 rounds.*write your plan or make the change now/.test(h));
+  ok('the count starts again after a hint', st.round([rd('c')]) === null);
+  st = createReadStreak();
+  st.round([rd('a')]); st.round([rd('b')]);
+  ok('a write resets', st.round([{ name: 'edit_file', args: {} }]) === null && st.round([rd('c')]) === null && st.round([rd('d')]) === null);
+  ok('analysis: answer or spawn_agent', /spawn_agent with the files named/.test(st.round([rd('e')], { spawn: true })));
+  st = createReadStreak();
+  st.round([rd('a')]); st.round([rd('b')]);
+  ok('analysis without spawn_agent', !/spawn_agent/.test(st.round([rd('c')])));
+  ok('a round without calls resets', createReadStreak({ limit: 1 }).round([]) === null);
+}
+
+{
+  const { nearEntries, looksLikeTranscript } = await import('../lib/agent/tool-requests.js');
+  const { backoffSecs } = await import('../lib/tui/transcript-text.js');
+  const ok = (what, v) => { if(!v) throw new Error(`test-loop-control: ${what}`); };
+  ok('near: case', nearEntries('readme.md', ['README.md', 'src']).join() === 'README.md');
+  ok('near: stem', nearEntries('DSP', ['DSP.txt', 'x.c']).join() === 'DSP.txt');
+  ok('near: none', nearEntries('readme.list', ['src', 'lib']).length === 0);
+  ok('near: at most 3', nearEntries('notes', ['notes.md', 'notes.txt', 'Notes.org', 'notes.old']).length === 3);
+  ok('transcript: two prompt lines', looksLikeTranscript('▐▛███▜▌ Claude\n❯ fix it\nok\n❯ more'));
+  ok('transcript: one mark is code', !looksLikeTranscript('a\n❯ only once\nb'));
+  ok('backoff: stated time + 5 s', backoffSecs([['kilo/x', 'Rate limit. Soonest cooldown reset ~48s.']], 30) === 53);
+  ok('backoff: the earliest of several', backoffSecs([['a', 'Soonest cooldown reset ~1m.'], ['b', 'Soonest cooldown reset ~20s.']], 30) === 25);
+  ok('backoff: 2 minutes or more keeps the ladder', backoffSecs([['a', 'Soonest cooldown reset ~3m.']], 45) === 45);
+  ok('backoff: no time keeps the ladder', backoffSecs([['a', 'refused']], 60) === 60 && backoffSecs([], 30) === 30);
 }
