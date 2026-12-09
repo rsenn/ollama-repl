@@ -144,6 +144,9 @@ set(PHALANXD_USER "roman" CACHE STRING "user phalanxd runs as (its sessions' con
 set(PHALANXD_HOST "127.0.0.1" CACHE STRING "address phalanxd listens on")
 set(PHALANXD_PORT "8099" CACHE STRING "port phalanxd listens on")
 
+# BUILD_ID: the git state of this source tree at install time; lib/build-id.js reads it, usage.jsonl rows carry it
+install(CODE "execute_process(COMMAND git -C \"${CMAKE_CURRENT_SOURCE_DIR}\" describe --always --dirty OUTPUT_VARIABLE _id OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+file(WRITE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/BUILD_ID\" \"\${_id}\\n\")")
 install(PROGRAMS tools/triage.js DESTINATION "share/phalanx")   # run by /triage
 install(DIRECTORY web/ DESTINATION "share/phalanx/web" FILES_MATCHING PATTERN "*.html" PATTERN "*.js" PATTERN "*.css")
 

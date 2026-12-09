@@ -8,7 +8,7 @@ baseline, not the present. Fixed today and seen in the data: `(not found: readme
 
 Open, in order of leverage (each with the evidence and the proposed change):
 
-1. **Exploration probes flood the gateway with requests that cannot work.** 65 rows 02:32-02:34 (`label: explore`, status 422
+1. DONE 2026-12-09: **Exploration probes flood the gateway with requests that cannot work.** 65 rows 02:32-02:34 (`label: explore`, status 422
    "This request needs tool calling, but none of your available models support tools"), two per model over about 30 models. The
    gateway said it once for all; the harness asked again for every model. Change: on that 422 stop the tool-calling probes for a few
    minutes (the same `isExhausted` style cool-down), count it once; probe without tools for models not known to call tools
@@ -17,11 +17,11 @@ Open, in order of leverage (each with the evidence and the proposed change):
    dsp-scan-delegated never returned (the loop was pinned by a sub-agent stream; fixed in b9baa82 for new runs, but any wedge
    does the same). Change: a timeout with a clear message ("session N does not answer; phalanx-ctl kill N"), a `kill` verb, and
    `list` showing busy/idle and the age of the last event (`ctl.js`, `lib/agent/control-socket.js`).
-3. **A usage row does not say which code produced it.** The triage mixes pre-fix and post-fix turns (nemotron's 27 failures are
+3. DONE 2026-12-09: **A usage row does not say which code produced it.** The triage mixes pre-fix and post-fix turns (nemotron's 27 failures are
    mostly before the guards). Change: write `build` (git short hash, or the install time) into every `usage.jsonl` row and the
    session log, add `--since DATE|--build HASH` to `tools/triage.js`, show failed/clean per build. (Same item as the old
    "usage recording gaps".)
-4. **Whole-file reads and listings still spill 5-18 KB per call for the small models.** agnes#2 (qjs-sound): 73 KB spill in
+4. DONE 2026-12-09 (the top-level `ls` case is the run_command line clip): **Whole-file reads and listings still spill 5-18 KB per call for the small models.** agnes#2 (qjs-sound): 73 KB spill in
    10 rounds from `read_file` of TODO.md (15.8 KB), `lib/smf.js` (18 KB), `quickjs-midifile.cpp` (13.8 KB); agnes#3: a
    `run_command ls` of 5.7 KB over 368 directories. Change: a `read_file` without a range on a file over about 8 KB returns the
    first 150 lines and says "N more lines, read start=..end=" (profile `readBytes` 24 KB for agnes is too generous); a top-level

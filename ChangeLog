@@ -1,5 +1,28 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/gateway/exploration.js (Exploration#run, NO_TOOLS_ERROR): New.
+	The gateway's 422 "needs tool calling, but none of your available
+	models support tools" stops the tool probes for 5 minutes: the model
+	that got it is asked again without tools, the next ones are probed
+	plain at once (65 identical requests in 2 minutes before).
+	* tests/test-exploration.js: covers it.
+
+	* lib/build-id.js (buildId): New.  git describe of the source tree, or
+	the BUILD_ID file that cmake --install writes next to the installed
+	bin/phalanx.
+	* lib/session/persist.js (usageRow): every usage.jsonl row carries
+	the build.
+	* tools/triage.js: --since DATE and --build HASH, and a "By build"
+	table (turnarounds and failed per build).
+	* CMakeLists.txt: install writes BUILD_ID.
+
+	* lib/agent/tool-requests.js (readFile, clipLines, runTool),
+	tests/test-soft-read.js: New.  A read_file without a range of a file
+	over 8 KB and 150 lines returns the first 150 lines and how to read
+	on; run_command output over 150 lines keeps the first 100 and the
+	last 20 with the count between.  Small models spilled 13-18 KB per
+	read (doc/TRIAGE.md).
+
 	* TODO.md: triage of the session cache (12 open items with the
 	evidence and the proposed change).
 

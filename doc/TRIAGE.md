@@ -103,6 +103,15 @@ the difference, and a model's answer varies from run to run. nemotron-3-ultra wa
 2 an edit after a failed read, task 3 lost to a gateway drop followed by `LWSContext ... has been destroyed` (`BUGS`). Treat the
 numbers as a direction, and rerun the benchmark after a change of prompt or tools.
 
+## Added after the triage of 2026-12-09
+
+- Exploration: the gateway's 422 "none of your available models support tools" is asked once; the probes then go without tools for
+  5 minutes (it was 65 identical requests in 2 minutes).
+- Every usage row carries `build` (git describe or the install's `BUILD_ID`); `tools/triage.js --since DATE --build HASH` and the
+  "By build" table separate turns of old code from turns of the current one.
+- Whole-file `read_file` over 8 KB and 150 lines returns 150 lines and the way on (agnes spilled 73 KB in 10 rounds on 13-18 KB
+  files); `run_command` output over 150 lines keeps 100 head and 20 tail lines.
+
 ## Rules for a change of a guard
 
 - Rerun `tools/triage.js` before and after, and the benchmark; put the new numbers here.

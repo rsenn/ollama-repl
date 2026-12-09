@@ -184,3 +184,29 @@ import { probeCells, costText } from '../lib/gateway/exploration.js';
   chk('the done count says so', done.skipped === 2 && done.explored === 2);
   chk('a skipped model is not cached', !ex.fresh('hub/b') && ex.pending.size === 0);
 }
+
+/* 422 "needs tool calling, but none ...": asked once, then plain probes (no tool offered) for the next models */
+{
+  const { Exploration } = await import('../lib/gateway/exploration.js');
+  const { setenv } = await import('std');
+  setenv('XDG_CACHE_HOME', `/tmp/phalanx-test-explore-notools-${Date.now()}`);
+  const chk = (w, ok) => { if(!ok) throw new Error(`test-exploration: ${w}`); };
+
+  const sent = [];
+  const makeClient = id => ({
+    destroy() {},
+    abort() {},
+    async chat(messages, opts = {}) {
+      sent.push(`${id}:${opts.tools ? 'tools' : 'plain'}`);
+      if(opts.tools) throw Object.assign(new Error('422'), { detail: 'This request needs tool calling, but none of your available models support tools.' });
+      return { content: 'OK', meta: {} };
+    },
+  });
+
+  const ex = new Exploration('http://notools');
+  const results = {};
+  await new Promise(resolve => ex.run(['m1', 'm2', 'm3'], makeClient, { concurrency: 1, tools: { m1: true, m2: true, m3: true }, onResult: (id, r) => (results[id] = r), onDone: resolve }));
+
+  chk('only the first model is asked with tools', sent.filter(s => s.endsWith(':tools')).join() === 'm1:tools');
+  chk('every model is probed plain and usable', ['m1', 'm2', 'm3'].every(id => results[id].ok && !results[id].toolOk));
+}

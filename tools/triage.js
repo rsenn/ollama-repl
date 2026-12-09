@@ -44,6 +44,8 @@ for(let i = 0; i < args.length; i++) {
   else if(a === '--family') opt.families.push(val());
   else if(a === '--model') opt.model = val();
   else if(a === '--session') opt.session = val();
+  else if(a === '--since') opt.since = Date.parse(val()) || usage('--since needs a date such as 2026-12-09 or 2026-12-09T14:00');
+  else if(a === '--build') opt.build = val();
   else if(a === '-C' || a === '--context') opt.context = Math.max(0, +val() || 0);
   else if(a === '--target') opt.target = val();
   else if(a === '--max-chars') opt.maxChars = +val() || 14000;
@@ -63,6 +65,8 @@ Clean against problematic turnarounds of the phalanx session caches, per model f
   --family NAME       only that family (default: agnes and nemotron-3-ultra); repeatable
   --all               every other model too, as "other"
   --model SUBSTR      only sessions that used a model with this in its name
+  --since DATE        only turnarounds that started at or after DATE (2026-12-09, 2026-12-09T14:00)
+  --build HASH        only turnarounds whose requests carry this build id (prefix; usage rows since 2026-12-09)
   --session SUBSTR    only sessions with this in their key or name
   -C N, --context N   lines before and after an incident, like grep -C (default 3)
   --incidents N       incidents shown per model (default 3)
@@ -233,6 +237,10 @@ for(const cache of opt.caches) {
       t.family = Object.keys(fam).sort((x, y) => fam[y] - fam[x])[0] ?? familyOf(state.model) ?? familyOf(s.key) ?? 'other';
       t.model = t.rows.at(-1)?.routedVia ?? t.rows.at(-1)?.model ?? state.model ?? '?';
 
+      t.build = t.rows.findLast(r => r.build)?.build;
+      if(opt.since && (t.from ?? 0) < opt.since) return;
+      if(opt.build && !(t.build ?? '').startsWith(opt.build)) return;
+
       nTurnsAll++;
       turns.push(t);
     });
@@ -375,6 +383,15 @@ function build() {
   const caches = opt.caches.map(shortHome).join(', ');
   const parts = [FRAME.open, FRAME.ask, '', FRAME.head('Scope'), `caches: ${caches}\n${nSessions} sessions, ${nTurnsAll} turnarounds read, ${inScope.length} in scope (${groups.join(', ') || 'none'}${opt.all ? ' + other' : ''}); failed = interrupt, nudge, stop gate, error, no-op edit, duplicate/overlapping call, >${READ_STREAK} read-only rounds, output >4KB`, ''];
   const room = () => opt.maxChars - parts.join('\n').length - FRAME.close.length - 100;
+
+  const byBuild = new Map();
+  for(const t of inScope) {
+    const e = byBuild.get(t.build ?? 'unknown') ?? { n: 0, bad: 0 };
+    e.n++;
+    if(t.bad) e.bad++;
+    byBuild.set(t.build ?? 'unknown', e);
+  }
+  if(byBuild.size > 1 || opt.build || opt.since) parts.push(FRAME.head('By build'), [...byBuild].map(([b, e]) => `${b}: ${e.n} turnarounds, ${e.bad} failed`).join('\n'), '');
 
   parts.push(FRAME.head('Clean vs failed'), inScope.length ? table() : '(no turnarounds in scope)', '');
 
