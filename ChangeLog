@@ -1,5 +1,12 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* doc/PROJECT-EXPLORATION.md: New.  The /brief modes, the benchmark
+	(phalanx: condense 651 s, explore 53 s, explore with 3 preloaded docs
+	8 s; qjs-lws: 687 s, 24 s, 8 s), findings and recommendations.
+	* tools/brief-bench.js: New.  Times the modes on project roots.
+	* lib/project/explore.js (exploreProject): New option preload, the
+	harness reads the top docs first.
+
 	* doc/port-to-bun.md: New.  What keeps phalanx from running on Bun
 	(lws.so HTTP clients, std/os modules, subprocess polling, the REPL
 	base class, unix sockets, small runtime items) and the order of work.

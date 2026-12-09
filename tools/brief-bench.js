@@ -1,0 +1,42 @@
+/* brief-bench.js: times the /brief modes on project roots.
+ *
+ *   qjsm tools/brief-bench.js [--size N] ROOT...
+ *
+ * Modes: condense (buildBrief, refresh), explore, explore+pre3 (the harness
+ * reads the 3 top docs first). Prints seconds, rounds, tokens, chars and
+ * grounding: backticked path-like tokens of the brief that exist in the
+ * project (crude: a brief that uses no backticks scores 0/0 or 0/1).
+ * The condense mode takes minutes on a project with many documents.
+ */
+import { exploreProject } from '../lib/project/explore.js';
+import { buildBrief, listFiles } from '../lib/project/project-brief.js';
+
+const args = scriptArgs.slice(1);
+let size = 6000;
+const roots = [];
+for(let i = 0; i < args.length; i++) {
+  if(args[i] === '--size') size = +args[++i];
+  else roots.push(args[i]);
+}
+
+const ground = async (root, text) => {
+  const files = new Set(await listFiles(root));
+  const dirs = new Set([...files].flatMap(f => { const p = f.split('/'); return p.slice(0, -1).map((_, i) => p.slice(0, i + 1).join('/')); }));
+  const toks = [...new Set([...text.matchAll(/`([A-Za-z0-9_.\/-]+)`/g)].map(m => m[1].replace(/\/$/, '')).filter(t => /[.\/]/.test(t)))];
+  const ok = toks.filter(t => files.has(t) || dirs.has(t) || [...files].some(f => f.endsWith('/' + t)));
+  return `${ok.length}/${toks.length}`;
+};
+
+for(const root of roots) {
+  console.log('==', root);
+  for(const [name, run] of [
+    ['condense', async () => { const r = await buildBrief(root, { size, refresh: true }); return r && { brief: r.brief, rounds: '-', tokens: '?' }; }],
+    ['explore', () => exploreProject(root, { size })],
+    ['explore+pre3', () => exploreProject(root, { size, preload: 3 })],
+  ]) {
+    const t = Date.now();
+    const r = await run();
+    const s = ((Date.now() - t) / 1000).toFixed(0);
+    console.log(name.padEnd(13), r ? `${s}s rounds=${r.rounds} tok=${r.tokens} chars=${r.brief.length} grounded=${await ground(root, r.brief)}` : `${s}s NULL`);
+  }
+}
