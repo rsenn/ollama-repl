@@ -254,10 +254,10 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 .rview.on { display:block; }
 .rview pre { white-space:pre-wrap; word-break:break-word; font-size:11px; line-height:1.45; }
 
-/* Diff view: lines never wrap; the diff pane scrolls horizontally
-   (scrollbar at the bottom of the pane, on #rv-diff, the vertical scroller) */
-#rv-diff { overflow-x:auto; }
-#rdiff { white-space:pre; word-break:normal; }
+/* Diff + git-diff views: lines never wrap; the pane scrolls horizontally
+   (scrollbar at the bottom of the pane, on the #rv-* container, the vertical scroller) */
+#rv-diff, #rv-git { overflow-x:auto; }
+#rdiff, #rgit { white-space:pre; word-break:normal; }
 .rview .empty { color:var(--mute); }
 #rdiff .add, #rgit .add, .dl-add { color:var(--green); } #rdiff .del, #rgit .del, .dl-del { color:var(--red); }
 #rdiff .h { color:#e3b341; }
