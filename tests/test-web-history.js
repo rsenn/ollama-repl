@@ -30,6 +30,10 @@ check('a branch name finds the newest of the project', historyDir({ name: 'featu
 check('another project is not taken', !historyDir({ name: 'm', root: proj }).endsWith('/myproj-ccc'));
 check('nothing for an unknown project', historyDir({ name: 'm', root: `${tmp}/nope` }) === '');
 
+put('fresh', fs.realpathSync(proj), [{ role: 'system', content: 's' }], 4000);
+check('a fresh named session falls back to the project', historyDir({ name: 'fresh', root: proj }).endsWith('/myproj-bbb'));
+check('root "." is taken relative to cwd', historyDir({ name: 'm', root: '.', cwd: proj }).endsWith('/myproj-bbb'));
+
 const h = loadHistory({ name: 'qwen3', root: proj });
 check('messages and verbose', h.total === 1 && h.data[0].content === 'new' && h.verbose === true);
 check('null when there is none', loadHistory({ name: 'q', root: `${tmp}/nope` }) === null);

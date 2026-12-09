@@ -112,7 +112,7 @@ function scanSessions() {
       try {
         const info = JSON.parse(fs.readFileSync(`${d}/${name}`, 'utf8'));
         process.kill(info.pid, 0);   // throws when the process is gone
-        out.push({ id: String(info.pid), name: info.name ?? String(info.pid), model: info.model, sock: info.sock });
+        out.push({ id: String(info.pid), name: info.name ?? String(info.pid), model: info.model, sock: info.sock, root: info.root, cwd: info.cwd });
       } catch {}
     }
   }
