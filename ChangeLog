@@ -1,5 +1,12 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/tui/paste.js (splitPaste), lib/tui/chat-repl.js (pasteChar),
+	tests/test-tui-paste.js, doc/ARCHITECTURE.md: a pasted block that
+	starts with /commands runs them in order, one line each (/system never
+	takes the following lines); the first other line starts the final
+	multi-line prompt, queued last.  Before, a block with a trailing prompt
+	was inserted whole and ran as one line.
+
 	* lib/failover/retry-gate.js, tests/test-retry-gate.js, repl.js
 	(chatRound), lib/tui/tui.js (drawStatus), doc/ARCHITECTURE.md: New.
 	An interrupted request (Esc, Ctrl-C) is thrown at once, never retried

@@ -207,3 +207,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 11:50 - roman
 
 > Fix TUI redraw flooding on interrupts and retries: agnes-2.5-flash shows back-to-back failed requests in the Network pane (653ms x, 11.0s x, 200 ok) and the spinner spins wildly. Debounce the renderer (~15-20 fps, pending flag), no immediate retry after an interrupt or an instant failure (500 ms cooldown, none after Ctrl-C), confirm the spinner uses Date.now(); smoke, install, verify with Ctrl-C bursts; commit.
+
+## 2026-12-09 12:20 - roman
+
+> Fix multi-line paste parsing (commands vs prompt): leading /commands and !commands run in order, the first line that is not a command starts the final multi-line prompt, which is queued last; /system stays one line; test with the block from the screenshot (/cd, /rename, /system ..., Task: ..., 1. ...).

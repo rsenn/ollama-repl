@@ -245,7 +245,7 @@ shared part to the base. Tests stay flat in `tests/`. Moves are done with
 | `lib/tui/markdown.js` | `MarkdownStream`, `highlight`, `inline`: markdown for the terminal, one line at a time. |
 | `lib/tui/rawcolor.js` | colouring of the raw content the verbose view shows. |
 | `lib/tui/quips.js`, `lib/session/session-name.js` | spinner words, funny session names. |
-| `lib/tui/paste.js` | `splitPaste`: a bracketed paste of /commands (or !commands) runs line by line, the last stays in the input line; other text is one multi-line prompt (decided 2026-12-09: the base editor inserted the whole block as one line). `ChatREPL#pasteChar` applies it. |
+| `lib/tui/paste.js` | `splitPaste`: a bracketed paste that starts with /commands (or !commands) runs them line by line (one line each, so /system is always a single line); the first other line starts the prompt, which takes all following lines and is sent last; a block of only commands leaves the last in the input line; text that starts with a non-command is one multi-line prompt (decided 2026-12-09: the base editor inserted the whole block as one line). `ChatREPL#pasteChar` applies it. |
 
 ### Files, sessions, config
 
