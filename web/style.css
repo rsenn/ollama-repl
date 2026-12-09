@@ -142,7 +142,7 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 @keyframes fadeIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
 
 /* entry types rendered as inline cards with pane-like styling */
-.transcript-entry { border-radius:6px; padding:8px 12px; box-shadow:0 2px 8px rgba(0,0,0,0.3); position:relative; }
+.transcript-entry { margin-top:14px; border-radius:6px; padding:8px 12px; box-shadow:0 2px 8px rgba(0,0,0,0.3); position:relative; }
 .transcript-entry::before { content:attr(data-label); position:absolute; top:-9px; left:12px; background:var(--bg); padding:0 6px; font-size:11px; text-transform:uppercase; letter-spacing:.08em; font-weight:600; }
 .transcript-entry .content { font-family:monospace; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
 .transcript-entry .code { color:#58a6ff; }
@@ -235,6 +235,11 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 #pane-network { background:none; border:0; box-shadow:none; }
 #pane-network .content { font-size:11px; line-height:1.5; max-height:16em; overflow-y:auto; }
 #pane-network .sock { white-space:pre-wrap; overflow-wrap:anywhere; padding:2px 0; border-bottom:1px solid var(--line); }
+/* a card per connection on the colour of its kind, as in /split net (lib/palette.js net.<kind>: border, fill); the web
+   sees only the port, so model, cdp, http and tcp (the TUI also knows sub-agent, standby, ... from the request) */
+#pane-network .sock { margin:0 0 4px; padding:6px 8px; border:1px solid var(--k, #2a2a2a); border-radius:6px; background:var(--kf, #2a2a2a); }
+#pane-network .k-model { --k:#2dd4bf; --kf:#0f3d3a; } #pane-network .k-cdp { --k:#22c55e; --kf:#15401f; }
+#pane-network .k-http { --k:#60a5fa; --kf:#1d3347; } #pane-network .k-tcp { --k:#9ca3af; --kf:#2a2a2a; }
 #pane-network .chip { display:inline-block; padding:0 5px; border-radius:3px; color:#000; font-weight:600; }
 #pane-network .chip.socks { background:var(--amber); }
 #pane-network .chip.direct { background:var(--green); }
@@ -261,6 +266,8 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 .rview .empty { color:var(--mute); }
 #rdiff .add, #rgit .add, .dl-add { color:var(--green); } #rdiff .del, #rgit .del, .dl-del { color:var(--red); }
 #rdiff .h { color:#e3b341; }
+#rdiff .add, #rgit .add { background:rgba(63,185,80,.1); } #rdiff .del, #rgit .del { background:rgba(248,81,73,.1); }
+#rdiff .ln, #rgit .ln { color:var(--mute); } #rdiff .add .ln { color:var(--green); opacity:.6; } #rdiff .del .ln { color:var(--red); opacity:.6; }
 .ctxrow { display:flex; align-items:center; gap:8px; font-size:11px; margin:2px 0; }
 .ctxrow .bar { flex:1; height:6px; background:var(--line); border-radius:3px; overflow:hidden; }
 .ctxrow .bar i { display:block; height:100%; background:#58a6ff; }

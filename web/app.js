@@ -553,7 +553,19 @@ function showRtab(name) {
   for(const k of RTABS) $('rv-' + k).classList.toggle('on', k == name);
 }
 
+/* a diff line, plain ('+x', '-x') or numbered ('  12 + x', '   3 - x', '   5   x'): + green, - red, the line number
+   in the same theme colour, dimmed */
 const dl = line => {
+  const m = /^(\s*\d+|\s{2,}) ([+-]) ?/.exec(line);
+
+  if(m) {
+    const c = m[2] == '+' ? 'add' : 'del';
+    return `<span class="${c}"><span class="ln">${esc(m[1])}</span>${esc(line.slice(m[1].length))}</span>`;
+  }
+
+  const n = /^( {2,}\d+ )( {2}.*)$/.exec(line);
+  if(n) return `<span class="ln">${esc(n[1])}</span>${esc(n[2])}`;
+
   const c = /^\+(?!\+\+)/.test(line) ? 'add' : /^-(?!--)/.test(line) ? 'del' : /^(@@|diff |index |\+\+\+ |--- )/.test(line) ? 'h' : '';
   return c ? `<span class="${c}">${esc(line)}</span>` : esc(line);
 };
@@ -670,10 +682,12 @@ function updateNet(socks) {
     const down = p && now > p.t ? Math.max(0, (s.bytesReceived - p.received) * 1000 / (now - p.t)) : 0;
     const socks5 = /:9050$/.test(s.peer);
     const bad = s.state && s.state != 'ESTAB';
+    const port = /:(\d+)$/.exec(s.peer)?.[1];
+    const kind = port == '9222' ? 'cdp' : ['11434', '3001'].includes(port) ? 'model' : ['80', '443', '8080'].includes(port) ? 'http' : 'tcp';
 
     seen.add(key);
     netPrev.set(key, { t: now, sent: s.bytesSent, received: s.bytesReceived });
-    rows.push(`<div class="sock"><span class="chip ${socks5 ? 'socks' : 'direct'}">${socks5 ? 'SOCKS' : 'DIRECT'}</span> ${esc(s.protocol ?? '')} ${bad ? '<span class="err">✗</span> ' : ''}${esc(s.state ?? '')}<br>${esc(s.local)} → ${esc(s.peer)}<br><span class="up">↑${fmtBytes(s.bytesSent)} ${fmtBytes(up)}/s</span> <span class="down">↓${fmtBytes(s.bytesReceived)} ${fmtBytes(down)}/s</span>${s.rtt != null ? ` rtt ${Number(s.rtt).toFixed(1)}ms` : ''}</div>`);
+    rows.push(`<div class="sock k-${kind}"><span class="chip ${socks5 ? 'socks' : 'direct'}">${socks5 ? 'SOCKS' : 'DIRECT'}</span> ${esc(s.protocol ?? '')} ${bad ? '<span class="err">✗</span> ' : ''}${esc(s.state ?? '')}<br>${esc(s.local)} → ${esc(s.peer)}<br><span class="up">↑${fmtBytes(s.bytesSent)} ${fmtBytes(up)}/s</span> <span class="down">↓${fmtBytes(s.bytesReceived)} ${fmtBytes(down)}/s</span>${s.rtt != null ? ` rtt ${Number(s.rtt).toFixed(1)}ms` : ''}</div>`);
   }
 
   for(const k of netPrev.keys()) if(!seen.has(k)) netPrev.delete(k);
