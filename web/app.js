@@ -68,6 +68,7 @@ function formatAnsi(text) {
 }
 
 let ws = null;
+let reconnectTimer = null;
 let sessions = [];          // last sessions_list
 let shown = null;           // id of the displayed session
 const views = new Map();    // id -> { transcript, raw, cur, pending, verbose, block, busy, attn, insp, net, quota }
@@ -692,15 +693,50 @@ function renderRouting() {
 
 /* ---- websocket ---- */
 
+function wsUrl() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  // Ensure directory base ends with '/' so `new URL('ws', base)` resolves to `<base>/ws`
+  const basePath = location.pathname.endsWith('/') ? location.pathname : `${location.pathname}/`;
+  return new URL('ws', `${proto}//${location.host}${basePath}`).toString();
+}
+
 function sendMsg(m) {
   if(ws && ws.readyState == 1) ws.send(JSON.stringify(m));
 }
 
 function connect() {
-  ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onopen = () => $('wsstate').textContent = 'open';
-  ws.onclose = () => { $('wsstate').textContent = 'closed'; staleAsks(); };
-  ws.onmessage = e => {
+  if(reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  if(ws && (ws.readyState == 0 || ws.readyState == 1)) return;
+
+  $('wsstate').textContent = 'connecting';
+  const url = wsUrl();
+  const sock = new WebSocket(url);
+  ws = sock;
+
+  sock.onopen = () => {
+    if(ws !== sock) return;
+    $('wsstate').textContent = 'open';
+    sendMsg({ type: 'list' });
+  };
+
+  sock.onclose = () => {
+    if(ws !== sock) return;
+    ws = null;
+    $('wsstate').textContent = 'closed';
+    staleAsks();
+    reconnectTimer = setTimeout(connect, 2000);
+  };
+
+  sock.onerror = () => {
+    if(ws !== sock) return;
+    $('wsstate').textContent = 'error';
+  };
+
+  sock.onmessage = e => {
+    if(ws !== sock) return;
     const m = JSON.parse(e.data);
     const v = m.session_id != null ? view(String(m.session_id)) : null;
 
