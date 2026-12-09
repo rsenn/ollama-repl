@@ -1,5 +1,29 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* web/app.js (updateNet), web/style.css (#pane-network .sock): every
+	connection card is on the background colour of its kind (model, cdp,
+	http, tcp by port), with a border in the kind's colour, as in the
+	TUI's /split net.
+
+	* web/app.js (dl): numbered diff lines ('  12 + x', as write_file
+	and edit_file make them) are recognised: + green, - red, the line
+	number in the same colour, dimmed; context rows get a dim number.
+	* web/style.css (#rdiff .add/.del/.ln): a faint green or red band
+	behind added and removed lines, as in the cards.
+
+	* web/style.css (.transcript-entry): margin-top 14px, and no
+	overflow-x:auto on the entry itself (only on its pre and .box).
+	The label (::before, top -9px) sticks out above the border; an
+	overflow other than visible clipped its upper half, which looked
+	like the entries overlapping. The entries of a session sit in a
+	plain block, so they also had no space between them.
+
+	* lib/clients/openai-client.js (#readStream): the reject function of
+	live.dead is kept in a local; the promise was read inside its own
+	executor, so every streamed request failed with "cannot set property
+	'reject' of undefined".
+	* tests/test-openai-stream.js: New.
+
 	* lib/agent/agent.js (Agent, resetFiles): rootsList, stats, ctxWindow,
 	log, store, stateSig, envSig and prevRoot join the fields; the file
 	bookkeeping is created by resetFiles() when main() has settled the

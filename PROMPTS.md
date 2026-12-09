@@ -363,3 +363,19 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 21:20 - roman
 
 > the automatically proposed prompt should be put onto the editing line only as proposal, like in Claude 'Try "fix lint errors"' ... its color should be darker than the normal white, and TAB key would make the command line expand to the suggested prompt
+
+## 2026-12-09 21:45 - roman
+
+> fix this bug (screenshot: "error: cannot set property 'reject' of undefined" at openai-client.js:720:65, in #readStream / chatStream)
+
+## 2026-12-09 21:54 - roman
+
+> fix the overlapping panes in the layout (web console screenshot: the monitor view blocks overlap, labels like TOOL/RESULT/IDLE are cut off behind the next block)
+
+## 2026-12-09 21:58 - roman
+
+> in the diff view, color the lines red on - and green on +, also color line numbers according to theme color ....
+
+## 2026-12-09 21:58 - roman
+
+> in the Net pane, color the background of every connection card, like in the TUI
