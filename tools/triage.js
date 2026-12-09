@@ -6,12 +6,13 @@
  *
  *   qjsm tools/triage.js [--cache DIR]... [--family agnes|nemotron-3-ultra|NAME]... [--all]
  *                               [--model SUBSTR] [--session SUBSTR] [-C N | --context N]
- *                               [--target claude|gemini] [--max-chars N] [--incidents N]
+ *                               [--target claude|gemini] [--max-chars N] [--incidents N] [--grep REGEX [-i]]
  *
  *   --cache     a phalanx cache directory (default $XDG_CACHE_HOME/phalanx or ~/.cache/phalanx); repeatable
  *   --family    keep only that family (default: agnes and nemotron-3-ultra); --all adds every other model as "other"
  *   --context   lines before and after an incident, like grep -C (default 3)
  *   --max-chars size of the report (default 14000)
+ *   --grep      only failed tool calls whose name + arguments match REGEX (-i: ignore case), e.g. --grep shish, --grep 'run_command.*shish'
  *
  * A turnaround is one user request up to the next. It is problematic when it shows: an interrupt (Ctrl-C), a harness
  * nudge, a stop gate, a tool/command/file error, a no-op edit, identical or overlapping tool calls, more than 3
@@ -33,7 +34,7 @@ const SEVERITY = { interrupted: 5, 'stop-gate': 5, nudge: 4, 'noop-edit': 4, 're
 /* ---- arguments ---- */
 
 const args = scriptArgs.slice(1);
-const opt = { caches: [], families: [], all: false, model: '', session: '', context: 3, target: 'claude', maxChars: 14000, incidents: 3 };
+const opt = { caches: [], families: [], all: false, grep: null, ignoreCase: false, model: '', session: '', context: 3, target: 'claude', maxChars: 14000, incidents: 3 };
 
 for(let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -50,6 +51,8 @@ for(let i = 0; i < args.length; i++) {
   else if(a === '--target') opt.target = val();
   else if(a === '--max-chars') opt.maxChars = +val() || 14000;
   else if(a === '--json') opt.json = true;
+  else if(a === '--grep') opt.grep = val();
+  else if(a === '-i' || a === '--ignore-case') opt.ignoreCase = true;
   else if(a === '--incidents') opt.incidents = Math.max(1, +val() || 3);
   else if(a === '-h' || a === '--help') usage();
   else usage(`unknown option ${a}`);
@@ -72,6 +75,9 @@ Clean against problematic turnarounds of the phalanx session caches, per model f
   --incidents N       incidents shown per model (default 3)
   --target T          claude (markdown) or gemini (plain text), default claude
   --max-chars N       size of the report (default 14000)
+  --grep REGEX        only failed tool calls whose name + arguments match REGEX (all families, one failure is enough)
+                      the text tested is NAME {json args}: --grep 'run_command.*shish' is the failed shish shell calls (no spaces in a regex used from /triage)
+  -i, --ignore-case   with --grep: ignore case
   --json              the incidents and the table as JSON (for /triage handoff)
   -h, --help          this text
 
@@ -81,6 +87,12 @@ Method and findings: doc/TRIAGE.md
 }
 
 if(!['claude', 'gemini'].includes(opt.target)) usage('--target is claude or gemini');
+
+try {
+  opt.re = opt.grep === null ? null : new RegExp(opt.grep, opt.ignoreCase ? 'i' : '');
+} catch(e) {
+  usage(`--grep: bad regular expression: ${e.message}`);
+}
 
 const home = std.getenv('HOME');
 if(!opt.caches.length) opt.caches.push(`${std.getenv('XDG_CACHE_HOME') || `${home}/.cache`}/phalanx`);
@@ -97,6 +109,7 @@ const fmtK = n => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(Math.round(n
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '-');
 const isRealUser = m => m.role === 'user' && !text(m.content).startsWith(SCAN_START) && !text(m.content).startsWith(NUDGE_START);
 const familyOf = name => FAMILIES.find(([, re]) => re.test(String(name ?? '')))?.[0] ?? null;
+const callText = tc => `${tc.name} ${JSON.stringify(tc.args ?? {})}`;
 const LINE = opt.target === 'gemini' ? 150 : 200;
 
 function logPrompts(file) {
@@ -184,7 +197,7 @@ for(const cache of opt.caches) {
 
             const sig = tc.name + JSON.stringify(tc.args ?? {});
             const dup = sigs.has(sig) && !WRITE_TOOLS.has(tc.name);
-            if(dup) t.marks.push({ i, kind: 'duplicate', note: `${tc.name} repeated (first at #${sigs.get(sig)})` });
+            if(dup) t.marks.push({ i, kind: 'duplicate', note: `${tc.name} repeated (first at #${sigs.get(sig)})`, hay: callText(tc) });
             else sigs.set(sig, i);
 
             /* read_file slices of one file that overlap */
@@ -192,7 +205,7 @@ for(const cache of opt.caches) {
               const lo = +tc.args.start || 1;
               const hi = +tc.args.end || Infinity;
               const prev = ranges.get(tc.args.path) ?? [];
-              if(!dup && prev.some(([x, y]) => lo <= y && x <= hi)) t.marks.push({ i, kind: 'overlap', note: `${tc.args.path} ${lo}-${hi === Infinity ? 'end' : hi} overlaps an earlier read` });
+              if(!dup && prev.some(([x, y]) => lo <= y && x <= hi)) t.marks.push({ i, kind: 'overlap', note: `${tc.args.path} ${lo}-${hi === Infinity ? 'end' : hi} overlaps an earlier read`, hay: callText(tc) });
               prev.push([lo, hi]);
               ranges.set(tc.args.path, prev);
             }
@@ -207,11 +220,16 @@ for(const cache of opt.caches) {
             }
           }
         } else if(m.role === 'tool') {
-          for(const k of toolKinds(m)) t.marks.push({ i, kind: k });
+          /* the call this result answers, for --grep */
+          let call = null;
+          for(let j = i - 1; j > a && !call; j--) call = (ms[j].toolCalls ?? []).find(tc => (m.toolCallId ? tc.id === m.toolCallId : tc.name === m.name)) ?? null;
+          const hay = call ? callText(call) : undefined;
+
+          for(const k of toolKinds(m)) t.marks.push({ i, kind: k, hay });
           const len = text(m.content).length;
           if(len > BIG_OUTPUT) {
             t.spill += len;
-            t.marks.push({ i, kind: 'big-output', note: `${m.name ?? 'tool'} returned ${len} chars` });
+            t.marks.push({ i, kind: 'big-output', note: `${m.name ?? 'tool'} returned ${len} chars`, hay });
           }
         } else if(m.role === 'user' && text(m.content).startsWith(NUDGE_START)) t.marks.push({ i, kind: 'nudge' });
         else if(m.role === 'system' && /STOP GATE TRIGGERED/.test(text(m.content))) t.marks.push({ i, kind: 'stop-gate' });
@@ -241,6 +259,13 @@ for(const cache of opt.caches) {
       if(opt.since && (t.from ?? 0) < opt.since) return;
       if(opt.build && !(t.build ?? '').startsWith(opt.build)) return;
 
+      /* --grep: only the turnarounds with a matching call, and of those only the failures of a matching call */
+      if(opt.re) {
+        const hit = ms.slice(a + 1, b).some(m => (m.toolCalls ?? []).some(tc => opt.re.test(callText(tc))));
+        if(!hit) return;
+        t.marks = t.marks.filter(m => m.hay !== undefined && opt.re.test(m.hay));
+      }
+
       nTurnsAll++;
       turns.push(t);
     });
@@ -248,7 +273,7 @@ for(const cache of opt.caches) {
 }
 
 /* the scope: the two families, or the ones asked for, or everything */
-const wanted = opt.families.length ? opt.families : opt.all ? null : FAMILIES.map(([f]) => f);
+const wanted = opt.families.length ? opt.families : opt.all || opt.re ? null : FAMILIES.map(([f]) => f);
 const inScope = wanted ? turns.filter(t => wanted.includes(t.family)) : turns;
 
 /* an outlier: far more tokens than the other turns (95th percentile, at least 150k) */
@@ -256,12 +281,12 @@ const totals = inScope.map(t => t.tokens.prompt + t.tokens.completion).filter(x 
 const spikeAt = Math.max(150000, totals[Math.floor(totals.length * 0.95)] ?? Infinity);
 
 for(const t of inScope) {
-  if(t.tokens.prompt + t.tokens.completion >= spikeAt) t.marks.push({ i: t.b - 1, kind: 'token-spike', note: `${t.tokens.prompt + t.tokens.completion} tokens in ${t.tokens.n} requests` });
+  if(!opt.re && t.tokens.prompt + t.tokens.completion >= spikeAt) t.marks.push({ i: t.b - 1, kind: 'token-spike', note: `${t.tokens.prompt + t.tokens.completion} tokens in ${t.tokens.n} requests` });
   for(const m of t.marks) t.kinds.set(m.kind, (t.kinds.get(m.kind) ?? 0) + 1);
 
   /* one failed command or one missing file is part of work; two, or any worse kind, is a problem */
   const hard = [...t.kinds.keys()].filter(k => k !== 'cmd-fail' && k !== 'not-found' && k !== 'big-output');
-  t.bad = hard.length > 0 || (t.kinds.get('cmd-fail') ?? 0) >= 2 || (t.kinds.get('not-found') ?? 0) >= 2 || (t.kinds.get('big-output') ?? 0) >= 1;
+  t.bad = opt.re ? t.marks.length > 0 : hard.length > 0 || (t.kinds.get('cmd-fail') ?? 0) >= 2 || (t.kinds.get('not-found') ?? 0) >= 2 || (t.kinds.get('big-output') ?? 0) >= 1;
   t.score = t.marks.reduce((n, m) => n + (SEVERITY[m.kind] ?? 1), 0);
 }
 
@@ -381,7 +406,7 @@ const FRAME = {
 
 function build() {
   const caches = opt.caches.map(shortHome).join(', ');
-  const parts = [FRAME.open, FRAME.ask, '', FRAME.head('Scope'), `caches: ${caches}\n${nSessions} sessions, ${nTurnsAll} turnarounds read, ${inScope.length} in scope (${groups.join(', ') || 'none'}${opt.all ? ' + other' : ''}); failed = interrupt, nudge, stop gate, error, no-op edit, duplicate/overlapping call, >${READ_STREAK} read-only rounds, output >4KB`, ''];
+  const parts = [FRAME.open, FRAME.ask, '', FRAME.head('Scope'), `${opt.re ? `--grep ${opt.grep}${opt.ignoreCase ? ' (ignore case)' : ''}: turnarounds with a matching call, failures of matching calls only\n` : ''}caches: ${caches}\n${nSessions} sessions, ${nTurnsAll} turnarounds read, ${inScope.length} in scope (${groups.join(', ') || 'none'}${opt.all ? ' + other' : ''}); failed = interrupt, nudge, stop gate, error, no-op edit, duplicate/overlapping call, >${READ_STREAK} read-only rounds, output >4KB`, ''];
   const room = () => opt.maxChars - parts.join('\n').length - FRAME.close.length - 100;
 
   const byBuild = new Map();

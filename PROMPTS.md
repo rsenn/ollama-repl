@@ -291,3 +291,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 16:05 - roman
 
 > [two screenshots: the transcript wrapped at half width after /split off] after split pane is closed (/split off) redraw client area so it takes the full width again
+
+## 2026-12-09 16:50 - roman
+
+> ./tools/triage.js should have an option to accept a REGEX.. e.g. i want to scan for failed "shish" shell calls

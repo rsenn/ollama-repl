@@ -1,6 +1,6 @@
 /* brief-bench.js: times the /brief modes on project roots.
  *
- *   qjsm tools/brief-bench.js [--size N] ROOT...
+ *   qjsm tools/brief-bench.js [--size N] [--model M] [--skip-condense] ROOT...
  *
  * Modes: condense (buildBrief, refresh), explore, explore+pre3 (the harness
  * reads the 3 top docs first). Prints seconds, rounds, tokens, chars and
@@ -13,9 +13,13 @@ import { buildBrief, listFiles } from '../lib/project/project-brief.js';
 
 const args = scriptArgs.slice(1);
 let size = 6000;
+let model;
+let skipCondense = false;
 const roots = [];
 for(let i = 0; i < args.length; i++) {
   if(args[i] === '--size') size = +args[++i];
+  else if(args[i] === '--model') model = args[++i];
+  else if(args[i] === '--skip-condense') skipCondense = true;
   else roots.push(args[i]);
 }
 
@@ -30,9 +34,9 @@ const ground = async (root, text) => {
 for(const root of roots) {
   console.log('==', root);
   for(const [name, run] of [
-    ['condense', async () => { const r = await buildBrief(root, { size, refresh: true }); return r && { brief: r.brief, rounds: '-', tokens: '?' }; }],
-    ['explore', () => exploreProject(root, { size })],
-    ['explore+pre3', () => exploreProject(root, { size, preload: 3 })],
+    ...(skipCondense ? [] : [['condense', async () => { const r = await buildBrief(root, { size, model, refresh: true }); return r && { brief: r.brief, rounds: '-', tokens: '?' }; }]]),
+    ['explore', () => exploreProject(root, { size, model })],
+    ['explore+pre3', () => exploreProject(root, { size, model, preload: 3 })],
   ]) {
     const t = Date.now();
     const r = await run();

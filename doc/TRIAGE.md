@@ -18,6 +18,13 @@ Numbers are from 2026-12-09 and from this machine's `~/.cache/phalanx`; rerun th
   tool prints a clean-against-failed table, `grep -C N` slices around the worst incidents, and one clean baseline per model, as a
   report of bounded size for pasting to another model (`--target claude|gemini`, `--max-chars`).
 
+`--grep REGEX` (decided 2026-12-09, `-i` for case) narrows the report to failed calls of one kind, e.g. `--grep shish` for the
+failed shish shell calls. The regex is tested against each tool call (its name and its arguments as JSON, so a `run_command`
+line or a `shell_execute_harness` script). A turnaround is in scope when any of its calls matches; only the marks of the tool
+result of a matching call stay (error, `(exit N)`, timeout, not found, a repeated call, a big output); interrupts, nudges, stop gates and
+token spikes belong to no call and are dropped. With `--grep` one failed call is enough to make the turnaround failed (the usual
+"two failed commands" rule is off), and every model family is read unless `--family` says otherwise.
+
 The **benchmark** checks a change of prompt or tools on a few fixed jobs, with an isolated cache and a scratch copy, so the repository
 is not touched and old sessions do not mix in:
 

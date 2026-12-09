@@ -1,5 +1,12 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* tools/triage.js (--grep, -i): New.  Only the failed tool calls whose
+	name + arguments match a regex, e.g. the failed shish shell calls;
+	all families, one failure is enough.
+	* tools/brief-bench.js: New options --model and --skip-condense.
+	* tests/test-triage-grep.js: New.
+	* doc/TRIAGE.md (Method): The --grep rule.
+
 	* lib/tui/rewrap.js (rewrapRows, wrapLine, sgrAfter): New.  The
 	transcript rows wrapped again at another width: soft-wrapped rows are
 	joined to their line and cut at the new width; panel rows stay.
