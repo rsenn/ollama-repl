@@ -80,3 +80,18 @@ check('2 files at 16k', small.files.length === 2 && small.large.length === 6);
 check('a glob of 5 is broad at 16k but not at 128k', extractFileRefs('few*.js lit*.c', root, attachLimits(16384)).broad.length === 1 && extractFileRefs('few*.js', root, attachLimits(16384)).broad.length === 0 && extractFileRefs('lit*.c', root, big).broad.length === 0);
 
 console.log('test-file-refs: ok');
+
+{
+  /* a search order attaches nothing, the same file named in a plain request is attached */
+  const { isSearchPrompt, extractFileRefs: refs } = await import('../lib/project/file-refs.js');
+  const ok = (what, v) => { if(!v) throw new Error(`test-file-refs: ${what}`); };
+
+  ok('run_command is a search order', isSearchPrompt('Use `run_command` to find the first 20 markdown files.'));
+  ok('grep and list_directory too', isSearchPrompt('grep foo in lib/') && isSearchPrompt('call list_directory'));
+  ok('find ... files', isSearchPrompt('find all the markdown files') && isSearchPrompt('Find every test file here'));
+  ok('a plain request is not', !isSearchPrompt('fix the bug in lib/project/file-refs.js') && !isSearchPrompt('find the bug in README.md') && !isSearchPrompt(''));
+
+  const r = refs('use run_command to grep README.md', '.');
+  ok('nothing attached for a search order', !r.files.length && !r.large.length && !r.broad.length && !r.skipped.length);
+  ok('the file is attached without it', refs('summarize lib/paths.js', '.').files.length === 1);
+}

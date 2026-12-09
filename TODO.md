@@ -1,3 +1,19 @@
+## Open now (2026-12-09)
+
+0. IN PROGRESS: spinner catch-up (hyper-fast frames after the loop was blocked). `lib/tui/shared-spinner.js`: frame from `Date.now()`
+   not from tick counts, one timer (clear before start), render throttle (~15 fps) in tui.js/repl.js; check what the clock-driven
+   frames of ff0e95f already cover first. Items 1 (resize, postponed) and 2 (attach, done) stay below.
+
+1. IN PROGRESS: TUI resize artifacts (split pane open, resize duplicates panes / leaves old text). Plan: `Tui#resize` clears the
+   whole screen (`CSI 2J`, home) and redraws from history; remember the pane function so a pane hidden by a narrow window
+   (under 80 columns) returns when it is wide again; re-wrap the history to the new width: `#hist` holds rows wrapped at
+   write time, so add a parallel `#soft` (row ended by a wrap, not by `\n`) and `#carry` (SGR active at the row end), join soft
+   rows back to logical lines and wrap them again (`lib/tui/rewrap.js`, pure, tested); panels keep their owner ids. Then verify
+   in tmux with `resize-window` and `/split net`. Postponed behind item 2.
+2. DONE (committed): auto-attach bloat. A prompt that names run_command, grep, find or list_directory gets no auto-attached files
+   or project scan that turn; a referenced file over 50 KB is attached as a one-line header (use read_file with start/end).
+   `lib/project/file-refs.js`; test; check the sent bytes (net pane) after /clear.
+
 ## TUI: warnings drawn over the prompt row (2026-12-09, DONE; install pending)
 
 `console.warn`/`console.error` (e.g. `warning: file not found: ...` in lib/agent/tool-requests.js) reach the terminal raw while

@@ -1,5 +1,11 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/project/file-refs.js (isSearchPrompt, extractFileRefs),
+	tests/test-file-refs.js, doc/ARCHITECTURE.md: a prompt that names
+	run_command, list_directory or grep, or asks to find files, attaches
+	nothing that turn.  The size rule already was stricter than asked: a
+	file over 4-20 KB (by the model's window) is only named with its size.
+
 	* lib/tui/paste.js, lib/tui/chat-repl.js (pasteChar),
 	tests/test-tui-paste.js, doc/ARCHITECTURE.md: New.  A bracketed paste
 	of several /commands or !commands is run line by line (queued behind a

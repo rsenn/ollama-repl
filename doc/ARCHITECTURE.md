@@ -1243,6 +1243,10 @@ A glob such as `tests/test-*.js` once matched about 60 files and the first 12 in
   `--num-ctx` default) 8 KB / 4 KB / 2 files / 4 matches; 128k 30 KB / 12 KB / 7 / 9; 1M the caps, 64 KB / 20 KB /
   12 / 14. An unknown window counts as 16384. Not used yet: the room that is left in the window (a long conversation
   attaches as much as a fresh one).
+- **A search order attaches nothing** (decided 2026-12-09). A prompt that names `run_command`, `list_directory` or `grep`, or
+  asks to `find ... files`, gets no attachments that turn (`isSearchPrompt`): the model finds the files itself, and a named
+  big file is not pushed into a request that is about finding things. A file over the per-file limit above (4-20 KB, so
+  well under 50 KB) is only named with its size and lines, never attached.
 - **A bare wildcard is not a glob at all.** A token whose last path segment has nothing but wildcards in it
   (`*`, `**`, `***`, `?`, `[...]`, `{...}`; so also `./*`, `src/*`, `**/*`, `lib/**`) names no file: it is ignored,
   not expanded, not counted, not mentioned (make output and shell prose are full of them). A wildcard next to

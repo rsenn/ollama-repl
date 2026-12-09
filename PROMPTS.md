@@ -183,3 +183,15 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 09:00 - roman
 
 > Fix multi-line paste handling in the TUI: bracketed paste mode, split a pasted block of /commands and !commands into the prompt queue (last line stays in the input buffer), keep a plain-text paste one multi-line prompt; test; verify with the four-command block; commit.
+
+## 2026-12-09 09:40 - roman
+
+> Fix TUI resize rendering artifacts: with a split pane open (/split net, /split status) a resize duplicates panes, overlaps text, leaves artifacts. Catch resize, full clear and recalculate, panes use the new width (hide under ~60 columns), redraw the transcript; verify with smoke and by resizing; commit.
+
+## 2026-12-09 10:00 - roman
+
+> Prevent context bloat from auto-attached files: skip auto-attach for search prompts (run_command, grep, find, list_directory), and a referenced file over 50KB is not attached, only a header telling to use read_file with start/end; verify with /clear and the net pane; commit.
+
+## 2026-12-09 10:30 - roman
+
+> Fix the spinner "catch-up" speed bug: the TUI spinner runs hyper-fast after the event loop was blocked. Frame from absolute time (Date.now() / FRAME_MS), a single timer instance (clear before start), throttle redraws (max ~15 fps, drop requests while drawing); verify with smoke and a slow model; commit.
