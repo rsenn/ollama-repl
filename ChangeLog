@@ -1,5 +1,17 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* TODO.md: The shish gaps entry records the analysis of
+	shish-gaps.jsonl (sigpipe only) and the open harness fix.
+
+	* tools/triage.js: The regexes are the non-option arguments (several
+	match when any does, -- ends the options); the --grep option is
+	removed.  -i stays.
+	* tests/test-triage-grep.js, doc/TRIAGE.md: Follow.
+
+	* tools/triage.js (--max-chars): -1, 0 or any non-number (unlimited)
+	lifts the size limit of the report.
+	* tests/test-triage-grep.js: --max-chars cases.
+
 	* tools/triage.js (--grep, -i): New.  Only the failed tool calls whose
 	name + arguments match a regex, e.g. the failed shish shell calls;
 	all families, one failure is enough.

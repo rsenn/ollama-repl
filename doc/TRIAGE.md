@@ -16,14 +16,16 @@ Numbers are from 2026-12-09 and from this machine's `~/.cache/phalanx`; rerun th
   tool result over 4 KB (one failed command or one missing file alone does not count).
 - Turnarounds are grouped by model family (`agnes`, `nemotron-3-ultra`, by the model or, under the gateway, `routedVia`), and the
   tool prints a clean-against-failed table, `grep -C N` slices around the worst incidents, and one clean baseline per model, as a
-  report of bounded size for pasting to another model (`--target claude|gemini`, `--max-chars`).
+  report of bounded size for pasting to another model (`--target claude|gemini`, `--max-chars`; `-1`, `0` or a word such as `unlimited` lifts the limit).
 
-`--grep REGEX` (decided 2026-12-09, `-i` for case) narrows the report to failed calls of one kind, e.g. `--grep shish` for the
-failed shish shell calls. The regex is tested against each tool call (its name and its arguments as JSON, so a `run_command`
-line or a `shell_execute_harness` script). A turnaround is in scope when any of its calls matches; only the marks of the tool
-result of a matching call stay (error, `(exit N)`, timeout, not found, a repeated call, a big output); interrupts, nudges, stop gates and
-token spikes belong to no call and are dropped. With `--grep` one failed call is enough to make the turnaround failed (the usual
-"two failed commands" rule is off), and every model family is read unless `--family` says otherwise.
+`tools/triage.js [OPTIONS] [REGEX...]` (decided 2026-12-09; every non-option argument is a regex, `-i` for case, `--` ends the
+options) narrows the report to failed calls of one kind, e.g. `triage.js 'run_command.*shish'` for the failed shish shell calls.
+Several regexes match when any of them does. A regex is tested against each tool call (its name and its arguments as JSON, so a
+`run_command` line or a `shell_execute_harness` script). A turnaround is in scope when any of its calls matches; only the marks of
+the tool result of a matching call stay (error, `(exit N)`, timeout, not found, a repeated call, a big output); interrupts, nudges, stop
+gates and token spikes belong to no call and are dropped. With a regex one failed call is enough to make the turnaround failed (the
+usual "two failed commands" rule is off), and every model family is read unless `--family` says otherwise. (An earlier `--grep REGEX`
+option was dropped for this form.)
 
 The **benchmark** checks a change of prompt or tools on a few fixed jobs, with an isolated cache and a scratch copy, so the repository
 is not touched and old sessions do not mix in:

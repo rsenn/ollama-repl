@@ -221,12 +221,16 @@ Tier 8, lowest leverage:
 
 ## Uncommitted and open right now
 
-- **shish gaps (asked 2026-12-08; detection DONE, closing the gaps OPEN)**: the harness records what the model uses and shish
-  lacks (`lib/shish-gaps.js`, `~/.cache/phalanx/shish-gaps.jsonl`, `qjsm lib/shish-gaps.js` for the counts). Checked against the
-  installed shish on 2026-12-08: `grep -A` 5 and `grep --version` 4 and `sed -i` 1, STILL OPEN; `X: write error: Broken pipe` 15
-  times (ls/grep/echo before `| head`), not reproduced now; `unexpected token (` and `//: Is a directory` from multi-line
-  `node -e "..."` scripts (2026-11-25): not yet checked whether real sh parses them (the recorder now stores `shParses`). Next:
-  have the shish session implement the open ones, then read the file after a few days of use; a backfill of the old logs is not done.
+- **shish gaps (asked 2026-12-08; analysed 2026-12-09)**: the harness records what the model uses and shish lacks (`lib/shish-gaps.js`,
+  `~/.cache/phalanx/shish-gaps.jsonl`, `qjsm lib/shish-gaps.js`). Checked against the current shish build: `grep -A`, `grep --version`,
+  `sed -i` work now; the two `unexpected token` records were the model's own quoting errors (dash fails on them too); the 7 records left
+  are all `X: write error: Broken pipe` before `| head`. Cause: QuickJS ignores SIGPIPE and the child shell inherits it, so GNU tools and
+  bash print the same; plus shish's find/ls -R/grep -r keep walking after the first failed write (about 10 s against 0.05 s). The shish
+  half is written as task `pipe-1` in `~/Sources/shish/FIX.md` (for the shish session). OPEN on this side: run the shell as
+  `env --default-signal=PIPE SHELL -c CMD` in `lib/run-command.js` (checked by hand: no message, `find | head` back to 0.05 s; needs
+  GNU env 8.31+, so probe it once and fall back to the plain call), and correct the comment in `lib/shish-gaps.js` ("a real shell is
+  silent" is only true with the default SIGPIPE). Then read `shish-gaps.jsonl` after a few days of use.
+
 - **Extracted from qjs-lws (2026-12-08; open items)**: own repository `~/Sources/phalanx` (no remote yet: create the GitHub
   repo, then push); the qjs-lws side is commit 2ee1ad8 there (not pushed). `CMakeLists.txt` finds or clones+builds qjs-lws
   (`BUILD_QJS_LWS`): NOT run: the full compile of qjs-lws and libwebsockets from the clone, a cross build, a machine without

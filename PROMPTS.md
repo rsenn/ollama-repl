@@ -295,3 +295,15 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 16:50 - roman
 
 > ./tools/triage.js should have an option to accept a REGEX.. e.g. i want to scan for failed "shish" shell calls
+
+## 2026-12-09 17:20 - roman
+
+> ./tools/triage.js should support --max-chars -1 for unlimited or --max-chars unlimited (or just any non-numeric argument)
+
+## 2026-12-09 17:35 - roman
+
+> the regex shouldn't be the --grep argument... the first (and subsequent) non-option argument will be the regex
+
+## 2026-12-09 17:55 - roman
+
+> analzye shish gaps in ~/.cache/phalanx/shish-gaps.jsonl and append a handoff prompt to fix it   to ~/Sources/shish/FIX.md

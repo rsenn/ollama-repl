@@ -6,13 +6,14 @@
  *
  *   qjsm tools/triage.js [--cache DIR]... [--family agnes|nemotron-3-ultra|NAME]... [--all]
  *                               [--model SUBSTR] [--session SUBSTR] [-C N | --context N]
- *                               [--target claude|gemini] [--max-chars N] [--incidents N] [--grep REGEX [-i]]
+ *                               [--target claude|gemini] [--max-chars N] [--incidents N] [-i] [REGEX...]
  *
  *   --cache     a phalanx cache directory (default $XDG_CACHE_HOME/phalanx or ~/.cache/phalanx); repeatable
  *   --family    keep only that family (default: agnes and nemotron-3-ultra); --all adds every other model as "other"
  *   --context   lines before and after an incident, like grep -C (default 3)
- *   --max-chars size of the report (default 14000)
- *   --grep      only failed tool calls whose name + arguments match REGEX (-i: ignore case), e.g. --grep shish, --grep 'run_command.*shish'
+ *   --max-chars size of the report (default 14000); -1, 0 or a word such as unlimited: no limit
+ *   REGEX       every non-option argument: only failed tool calls whose name + arguments match one of them
+ *               (-i: ignore case), e.g. 'run_command.*shish'; -- ends the options
  *
  * A turnaround is one user request up to the next. It is problematic when it shows: an interrupt (Ctrl-C), a harness
  * nudge, a stop gate, a tool/command/file error, a no-op edit, identical or overlapping tool calls, more than 3
@@ -34,7 +35,7 @@ const SEVERITY = { interrupted: 5, 'stop-gate': 5, nudge: 4, 'noop-edit': 4, 're
 /* ---- arguments ---- */
 
 const args = scriptArgs.slice(1);
-const opt = { caches: [], families: [], all: false, grep: null, ignoreCase: false, model: '', session: '', context: 3, target: 'claude', maxChars: 14000, incidents: 3 };
+const opt = { caches: [], families: [], all: false, patterns: [], ignoreCase: false, model: '', session: '', context: 3, target: 'claude', maxChars: 14000, incidents: 3 };
 
 for(let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -49,13 +50,19 @@ for(let i = 0; i < args.length; i++) {
   else if(a === '--build') opt.build = val();
   else if(a === '-C' || a === '--context') opt.context = Math.max(0, +val() || 0);
   else if(a === '--target') opt.target = val();
-  else if(a === '--max-chars') opt.maxChars = +val() || 14000;
+  else if(a === '--max-chars') {
+    const n = Number(val());
+    opt.maxChars = n > 0 ? n : Infinity; // -1, 0 or any non-number: no limit
+  }
   else if(a === '--json') opt.json = true;
-  else if(a === '--grep') opt.grep = val();
   else if(a === '-i' || a === '--ignore-case') opt.ignoreCase = true;
   else if(a === '--incidents') opt.incidents = Math.max(1, +val() || 3);
   else if(a === '-h' || a === '--help') usage();
-  else usage(`unknown option ${a}`);
+  else if(a === '--') {
+    opt.patterns.push(...args.slice(i + 1));
+    break;
+  } else if(a.startsWith('-') && a !== '-') usage(`unknown option ${a}`);
+  else opt.patterns.push(a);
 }
 
 function usage(msg) {
@@ -74,10 +81,12 @@ Clean against problematic turnarounds of the phalanx session caches, per model f
   -C N, --context N   lines before and after an incident, like grep -C (default 3)
   --incidents N       incidents shown per model (default 3)
   --target T          claude (markdown) or gemini (plain text), default claude
-  --max-chars N       size of the report (default 14000)
-  --grep REGEX        only failed tool calls whose name + arguments match REGEX (all families, one failure is enough)
-                      the text tested is NAME {json args}: --grep 'run_command.*shish' is the failed shish shell calls (no spaces in a regex used from /triage)
-  -i, --ignore-case   with --grep: ignore case
+  --max-chars N       size of the report (default 14000); -1, 0 or any non-number (unlimited): no limit
+  REGEX...            only failed tool calls whose name + arguments match one of the regexes (all families, one failure is enough)
+                      the text tested is NAME {json args}: 'run_command.*shish' is the failed shish shell calls
+                      (from /triage the words split at spaces: use no spaces in a regex there)
+  -i, --ignore-case   ignore case in the regexes
+  --                  the rest are regexes, even if they start with a dash
   --json              the incidents and the table as JSON (for /triage handoff)
   -h, --help          this text
 
@@ -88,11 +97,15 @@ Method and findings: doc/TRIAGE.md
 
 if(!['claude', 'gemini'].includes(opt.target)) usage('--target is claude or gemini');
 
-try {
-  opt.re = opt.grep === null ? null : new RegExp(opt.grep, opt.ignoreCase ? 'i' : '');
-} catch(e) {
-  usage(`--grep: bad regular expression: ${e.message}`);
+for(const p of opt.patterns) {
+  try {
+    new RegExp(p);
+  } catch(e) {
+    usage(`bad regular expression ${p}: ${e.message}`);
+  }
 }
+
+opt.re = opt.patterns.length ? new RegExp(opt.patterns.map(p => `(?:${p})`).join('|'), opt.ignoreCase ? 'i' : '') : null;
 
 const home = std.getenv('HOME');
 if(!opt.caches.length) opt.caches.push(`${std.getenv('XDG_CACHE_HOME') || `${home}/.cache`}/phalanx`);
@@ -220,7 +233,7 @@ for(const cache of opt.caches) {
             }
           }
         } else if(m.role === 'tool') {
-          /* the call this result answers, for --grep */
+          /* the call this result answers, for the regexes */
           let call = null;
           for(let j = i - 1; j > a && !call; j--) call = (ms[j].toolCalls ?? []).find(tc => (m.toolCallId ? tc.id === m.toolCallId : tc.name === m.name)) ?? null;
           const hay = call ? callText(call) : undefined;
@@ -259,7 +272,7 @@ for(const cache of opt.caches) {
       if(opt.since && (t.from ?? 0) < opt.since) return;
       if(opt.build && !(t.build ?? '').startsWith(opt.build)) return;
 
-      /* --grep: only the turnarounds with a matching call, and of those only the failures of a matching call */
+      /* regexes: only the turnarounds with a matching call, and of those only the failures of a matching call */
       if(opt.re) {
         const hit = ms.slice(a + 1, b).some(m => (m.toolCalls ?? []).some(tc => opt.re.test(callText(tc))));
         if(!hit) return;
@@ -406,7 +419,7 @@ const FRAME = {
 
 function build() {
   const caches = opt.caches.map(shortHome).join(', ');
-  const parts = [FRAME.open, FRAME.ask, '', FRAME.head('Scope'), `${opt.re ? `--grep ${opt.grep}${opt.ignoreCase ? ' (ignore case)' : ''}: turnarounds with a matching call, failures of matching calls only\n` : ''}caches: ${caches}\n${nSessions} sessions, ${nTurnsAll} turnarounds read, ${inScope.length} in scope (${groups.join(', ') || 'none'}${opt.all ? ' + other' : ''}); failed = interrupt, nudge, stop gate, error, no-op edit, duplicate/overlapping call, >${READ_STREAK} read-only rounds, output >4KB`, ''];
+  const parts = [FRAME.open, FRAME.ask, '', FRAME.head('Scope'), `${opt.re ? `regex ${opt.patterns.join(' | ')}${opt.ignoreCase ? ' (ignore case)' : ''}: turnarounds with a matching call, failures of matching calls only\n` : ''}caches: ${caches}\n${nSessions} sessions, ${nTurnsAll} turnarounds read, ${inScope.length} in scope (${groups.join(', ') || 'none'}${opt.all ? ' + other' : ''}); failed = interrupt, nudge, stop gate, error, no-op edit, duplicate/overlapping call, >${READ_STREAK} read-only rounds, output >4KB`, ''];
   const room = () => opt.maxChars - parts.join('\n').length - FRAME.close.length - 100;
 
   const byBuild = new Map();

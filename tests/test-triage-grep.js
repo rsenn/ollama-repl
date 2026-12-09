@@ -1,4 +1,4 @@
-/* test-triage-grep.js: tools/triage.js --grep REGEX keeps the failed calls whose name + arguments match */
+/* test-triage-grep.js: tools/triage.js REGEX... keeps the failed calls whose name + arguments match */
 import * as std from 'std';
 import * as os from 'os';
 
@@ -41,15 +41,28 @@ const run = (...a) => {
   return JSON.parse(out);
 };
 
-const r = run("--grep 'run_command .*shish'");
+const r = run("'run_command .*shish'");
 check('one turnaround in scope', /1 in scope/.test(r.scope));
 check('one failed shish call, the failed ls and the clean shish call are not incidents', r.incidents.length === 1 && r.incidents[0].call.args.command.startsWith('shish') && r.incidents[0].worst.kind === 'cmd-fail');
 check('the other turnaround is out of scope', !r.incidents.some(i => i.request === 'unrelated'));
 
-check('no match, nothing in scope', /0 in scope/.test(run('--grep nomatchatall').scope));
-check('case: -i matches', /1 in scope/.test(run('--grep SHISH -i').scope) && /0 in scope/.test(run('--grep SHISH').scope));
+check('no match, nothing in scope', /0 in scope/.test(run('nomatchatall').scope));
+check('case: -i matches', /1 in scope/.test(run('SHISH -i').scope) && /0 in scope/.test(run('SHISH').scope));
 
-const bad = std.popen(`qjsm tools/triage.js --cache ${base} --grep '(' 2>&1`, 'r');
+const text = (...a) => {
+  const p = std.popen(`qjsm tools/triage.js --cache ${base} shish ${a.join(' ')} 2>&1`, 'r');
+  const out = p.readAsString();
+  p.close();
+  return out;
+};
+check('a small --max-chars cuts the report', /cut at --max-chars 300/.test(text('--max-chars 300')));
+for(const v of ['-1', '0', 'unlimited', 'abc']) check(`--max-chars ${v} is unlimited`, !/cut at --max-chars/.test(text('--max-chars', v)) && /<\/handoff>/.test(text('--max-chars', v)));
+
+check('several regexes match when any does', /2 in scope/.test(run("'run_command .*shish'", "'run_command.*ls'").scope));
+check('-- makes the rest regexes', /1 in scope/.test(run('--', "'run_command .*shish'").scope));
+check('--grep is gone', /unknown option --grep/.test(std.popen(`qjsm tools/triage.js --cache ${base} --grep shish 2>&1`, 'r').readAsString()));
+
+const bad = std.popen(`qjsm tools/triage.js --cache ${base} '(' 2>&1`, 'r');
 const msg = bad.readAsString();
 bad.close();
 check('a bad regex is reported', /bad regular expression/.test(msg));
