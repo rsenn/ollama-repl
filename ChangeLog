@@ -1,5 +1,91 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent/agent.js (Agent, resetFiles): rootsList, stats, ctxWindow,
+	log, store, stateSig, envSig and prevRoot join the fields; the file
+	bookkeeping is created by resetFiles() when main() has settled the
+	model and root.
+	* repl.js (main): the agent is created before its first field is
+	set; those locals are read as agent.NAME. Behaviour unchanged.
+
+	* lib/tui/chat-repl.js (setPrefill, ghost, getCompletions, #run): the
+	prompt a yield_control suggests is no longer put into the input
+	line; it is the dark grey ghost of the empty line, Tab takes it,
+	typing or a submit drops it.
+	* lib/tui/tui.js (drawEditor): the ghost is coloured over every row
+	it wraps to, not only when it fits the cursor's row.
+	* lib/tui/keys-help.js (KEY_SECTIONS), README.md: Tab on an empty
+	line.
+	* tests/test-suggestion.js: New.
+	* doc/ARCHITECTURE.md (yield_control): the rule.
+
+	* lib/agent/agent.js (Agent): New. The per-conversation state of
+	main(): messages, baseMessageCount, abortRef, allowedAlways,
+	selfAllowed, compacting, compactedAt, sentFiles, fileExchange.
+	* repl.js (main): those locals are fields of one `agent`; every
+	reader uses agent.NAME (rewritten with an AST codemod, so strings
+	and comments were not touched). Behaviour unchanged.
+
+	* lib/session/about-rows.js (aboutRows): New. The banner and /about
+	rows, moved out of main() with their inputs passed in.
+	* repl.js (main): aboutRows calls it; the second oneLine inside
+	main() (identical to the module-level one) is removed.
+	* tests/test-about-rows.js: New.
+	* doc/J1-STATE.md: New. Which state of repl.js is per conversation
+	and which is shared, and the order of the J1 steps.
+	* doc/PLAN.md (J4): the findings of the headless claude spike.
+
+	* web/server.js (scanSessions): the session info keeps root and cwd,
+	so the project lookup of the saved history can run.
+	* web/history.js (historyDir, hasChat): root '.' is resolved against
+	the session's cwd; a session.json holding only the system message
+	is skipped, so a fresh named session shows the project's history.
+	* tests/test-web-history.js: both cases.
+
+	* lib/agent/skills.js (skillNotes, loadSkillResult, SKILL_NOTES_HEAD):
+	New. The system prompt names up to 15 skills with a 60-character
+	description, and load_skill answers with the skill text (or the
+	list, for an unknown name), so a model loads a skill itself.
+	* lib/agent/tool-requests.js (TOOLS, runTool): New load_skill tool;
+	spawn_agent gets a background argument.
+	* lib/agent/modes.js (READ_TOOLS): load_skill is kept in plan mode.
+	* repl.js (systemNotes, isDefaultSystem, skillNotesOn): the skills
+	note follows the other notes and is cut off when the built-in
+	prompt is recognised.
+
+	* lib/agent/delegate-locks.js (DelegateLocks, lockPath, overlaps):
+	New. A write-capable sub-agent owns its files (a directory owns what
+	is below it, no files owns the project) while it runs.
+	* repl.js (spawnAgent, spawnAgentRun): spawnAgent claims the lock
+	before running and refuses a task whose files are held.
+	* lib/agent/delegates.js (DELEGATE_NOTES): the brief says goal, files
+	it may change and what is out of scope; two delegated edits get
+	different files; read one diff before the next dispatch.
+
+	* lib/agent/background-agents.js (BackgroundAgents): New. A sub-agent
+	started with background: true returns an id at once.
+	* repl.js (runToolLoop, deliverBackground, /agents): results reach
+	the parent as a user message at the next round; a parent that is
+	done talking waits for the running ones first. /agents lists them.
+
+	* lib/agent/peer.js (askPeer): takes a handle whose cancel() stops
+	the peer's request (the steering word) and ends the wait.
+	* repl.js (abortSubAgents): a stop also cancels tasks running on
+	another phalanx instance.
+	* lib/agent/delegate-check.js (missingPaths, checkNote): New. The
+	notes of a docs or summary sub-agent are checked: cited files that
+	do not exist are appended as a warning to the result.
+	* tests/test-skill-tool.js, tests/test-delegate-locks.js,
+	tests/test-background-agents.js, tests/test-delegate-check.js: New.
+
+	* lib/clients/openai-client.js (#streams, #stopped, #post, abort,
+	#readStream, #readEvents, #readWithTimeout): A stop now ends the
+	request itself, not just the local read of it. abort() cancels the
+	reader and closes the connection of every stream already being
+	read (those were no longer in #settled), so the server sees the
+	client go away and stops generating; the read loop checks the stop
+	flag before every chunk and wakes up at once on it, instead of
+	going on parsing, logging and handing out buffered data.
+
 	* lib/agent/loop-control.js (isBareContinue, continueStatus,
 	CONTINUE_ROUNDS, COMPACT_HINT_TOKENS): New.
 	* repl.js (runLine, runToolLoop): A bare `continue` after tool work

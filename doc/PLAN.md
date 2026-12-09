@@ -257,27 +257,26 @@ Harness side (H) unless marked G.
 - **J2. `phalanx-ctl` for agents (M).** `-a NAME` or `@name line` over the socket, events tagged with agent and
   session, and a `ctl multi` mode that holds several sessions open and prints one NDJSON stream (`ready`, `waiting`,
   `output`, per agent) for a controller such as Claude Code. Depends on J1.
-- **J3. Non-blocking `spawn_agent` (M).** Returns an id at once, runs in the background, the result comes back to the
-  parent as a notification message; a list of running and finished agents (up/down + Enter opens one). Today the
-  parent turn blocks until the sub-agent is done. Could precede J1 as a smaller step.
-- **J4. Claude Code as a provider (L, research first).** Best fit: a child `claude -p --input-format stream-json
-  --output-format stream-json --verbose` that reads JSON user messages on stdin and emits NDJSON; `--resume <id>` or
-  `--session-id <uuid>` picks the conversation. Verify first: `--resume` together with `--input-format stream-json`,
-  and whether the Agent SDK can attach to a session running in another process. Fallbacks: tmux `send-keys` and
-  `capture-pane` into the session's pane (named in `~/.claude/sessions/<pid>.json`), `claude -p --resume` for a
-  headless turn. Not worth targeting: the internal per-session socket protocol. The other direction already works.
-- **J5. Peers and delegation (M).** A worker's mode is taken from its info and not updated on `/mode`; no way to
-  cancel a running peer task; the primary is not told which delegate candidates exist; Gemini has no delegation; "ok"
-  means the sub-agent finished and said something (quality comes only from the user's votes: add an automatic check
-  for kinds that have one); N restarts leave N waiting `qjsm` processes (no `execve` in QuickJS; document or find a
-  way); a session started before the AF_UNIX fix holds the abstract socket name (restart it); a process started from
-  the fallback is not a source tree itself.
-- **J6. Skills (M).** The model cannot load a skill itself (no tool): add a `load_skill` tool; list skills in the
-  system prompt; plugin skills (`~/.claude/plugins`) and a skill's `allowed-tools` / `argument-hint` are ignored.
-- **J7. Delegation hygiene (S).** Lesson: two agents edited `chat-bridge.js` at once and the weaker worker left a
-  half-done edit. Give each delegated task its own file or a lock, review the diff before the next dispatch; add the
-  rule to the delegation prompt. Also: a local-model brief for other projects should say a goal, milestones and an
-  out-of-scope list instead of "find weaknesses" (`~/Sources/bass-doctor/TODO.md`, `lib/project/project-brief.js`).
+- **J3. Non-blocking `spawn_agent`. Built 2026-12-09** (`background: true`, `lib/agent/background-agents.js`, `/agents`). Left: a TUI list
+  (up/down + Enter opens one), per-agent phase line instead of the shared one.
+- **J4. Claude Code as a provider (L). Spike done 2026-12-09** (claude 2.1.318, haiku, scratch cwd, ~0.008 USD). Findings:
+  - One child `claude -p --input-format stream-json --output-format stream-json --verbose` keeps one conversation over several
+    JSON user lines on stdin (same `session_id`, turn 2 remembered turn 1); each turn ends with a `{"type":"result"}` line.
+  - `--session-id UUID` on the first process and `--resume UUID` on a new one with stream-json works (turn 2 recalled turn 1,
+    the cache was read: 1.5k then 9k tokens). So a restart of the child costs no history.
+  - `--tools ""` removes the built-in tools; `--strict-mcp-config --mcp-config '{"mcpServers":{}}'` removes the MCP ones (an
+    empty `{}` is refused). Without them `init` lists every MCP tool of the account: a pure-model child must pass both.
+  - Events seen: `system` (`hook_started`, `hook_response`, `init` with model and tools), `assistant` (content blocks),
+    `rate_limit_event`, `result` (`result`, `usage`, `total_cost_usd`). `--include-partial-messages` adds stream deltas (not tried).
+  - Not tried: attaching to a session running in another process (the Agent SDK question), `--system-prompt` for phalanx's own
+    prompt, phalanx's tool calls as text (`lib/clients/text-tool-calls.js` already parses written calls).
+  Next, if wanted: a `ClaudeCodeClient` (pure-model: tools off, phalanx's tools described in the prompt, one long-lived child per
+  session, `--session-id` stored in `session.json`). Decision open: pure model, or front-end over Claude's own loop.
+- **J5. Peers and delegation, rest.** Gemini has no delegation; N restarts leave N waiting `qjsm` processes (no `execve` in
+  QuickJS: documented in `doc/ARCHITECTURE.md`); a session started before the AF_UNIX fix holds the abstract socket name.
+  Built: cancel of a peer task, the notes check (`delegate-check.js`).
+- **J6. Skills, rest.** Plugin skills (`~/.claude/plugins`) and `allowed-tools` / `argument-hint` are ignored. Built: `load_skill`.
+- **J7. Delegation hygiene. Built 2026-12-09** (`delegate-locks.js`, the brief rule in `DELEGATE_NOTES`).
 
 ## K. Bridge (chat-bridge) parity
 

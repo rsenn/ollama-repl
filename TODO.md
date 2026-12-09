@@ -1,6 +1,11 @@
 ## All pending tasks (cleaned 2026-12-09; done and obsolete entries removed, details are in the sections named)
 
 Now, in order:
+A. **H3 -> J1 -> J2 -> J4 spike** (asked 2026-12-09; J3, J5, J6, J7 built). J4 spike DONE (findings in `doc/PLAN.md` J4; next there is a pure-model `ClaudeCodeClient`, undecided). Step 1 DONE (`doc/J1-STATE.md`, decision: pass an explicit `ctx`, not a current-agent pointer; confirm it). Step 2 (H3) started: `aboutRows` is out of `main()`, smoke.sh ok; more pure helpers as they are touched. Step 3 partly DONE (`Agent` with 17 fields, `main()` uses `agent.NAME`; tests + smoke ok; install and check in a real session). IN PROGRESS: step 3 rest (`client` needs a nested redeclaration renamed first, `opts`, module-level hooks, then `ctx` through `runToolLoop`/`chatRound`); steps 4-5 postponed. `main()` is
+   3400 lines with ~80 locals: J1 (an `Agent` class) is several sessions, so it goes in steps: (1) `doc/J1-STATE.md` sorts every local of
+   `main()` and every module-level global into per-agent or shared, (2) pure parts out of `main()` into `lib/` with tests (H3), (3) the
+   `Agent` class around the per-agent state, one agent only, tests green, (4) a second agent + the TUI list, (5) J2 `-a NAME`. Postponed:
+   steps 3-5; none is started before step 1 and 2 are checked in a real session.
 0. **Token waste**: items 1, 3, 4, 5, 7 are built; what is left is the install and the measurement: section "Token waste".
 1. **TUI resize artifacts** (IN PROGRESS, no code yet): `Tui#resize` clears the screen, remembers the pane function (a pane hidden when
    narrow returns when wide), history re-wrapped at the new width (`#soft`/`#carry` rows, `lib/tui/rewrap.js`, a pure tested function);
@@ -185,8 +190,6 @@ Tier 5, responsiveness:
 
 Tier 6, agents and peers:
 35. C7, C8, C9 live checks: Ollama and Gemini token counts, agents, the bridge provider
-36. J7, J3, J5 delegation hygiene, non-blocking `spawn_agent`, peer updates
-37. J6 a `load_skill` tool
 38. J4 Claude Code as a provider (research spike first)
 39. J1, J2 several conversations in one process; `phalanx-ctl -a NAME`
 
@@ -350,10 +353,8 @@ Do the terminal pass first, then the gateway passes. Every failure becomes a `BU
 
 ### 12. Agents, peers, providers
 
-- **J7** (H, S) delegation hygiene: one file or a lock per delegated task, review the diff before the next dispatch, the brief wording for other projects.
-- **J3** (H, M) non-blocking `spawn_agent` with a notification and a list of running agents; the first step toward J1.
-- **J5** (H, M) peers: update a worker's mode on `/mode`, cancel a peer task, tell the primary the candidate models, an automatic check of delegate output, N waiting `qjsm` processes after N restarts.
-- **J6** (H, M) a `load_skill` tool, skills in the system prompt, plugin skills and `allowed-tools`.
+- **J5 rest** (H, S) Gemini has no delegation; N waiting `qjsm` processes after N restarts are documented only (no `execve`); a session started before the AF_UNIX fix holds the abstract socket name. Done 2026-12-09: cancel of a running peer task, the automatic notes check, `/mode` reaches the worker's info already (`setMode`); decided: the primary is not told the candidates (token cost).
+- **J6 rest** (H, S) plugin skills (`~/.claude/plugins`) and a skill's `allowed-tools` / `argument-hint` are still ignored. Done 2026-12-09: `load_skill` and the skills list in the system prompt. Check live: does a small model load the right skill, and is the ~15-line list worth its tokens.
 - **J1** (H, L, after H3 and J3) several conversations in one process (an `Agent` class, per-agent state, an agent list in the TUI).
 - **J2** (H, M, after J1) `phalanx-ctl -a NAME` and a `multi` NDJSON mode.
 - **J4** (H, L, research first) Claude Code as a provider through headless `claude -p` stream-json; verify `--resume` with stream-json and Agent SDK attach first. Proposed 2026-12-03, not agreed or started: a throwaway spike that spawns `claude -p --input-format stream-json --output-format stream-json`, two turns with `--resume`, prints the events; then choose between a pure-model provider (Claude's tools off, phalanx's tool format) and a front-end over Claude's own loop. Never read the subscription's OAuth token out of `~/.claude/`.

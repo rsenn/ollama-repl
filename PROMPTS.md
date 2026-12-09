@@ -339,3 +339,27 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 20:05 - roman
 
 > do item 8
+
+## 2026-12-09 21:02 - roman
+
+> do all the J[0-9] taskks
+
+## 2026-12-09 21:09 - roman
+
+> in installed it... start H3, then J1 and J2, run the J4 spike
+
+## 2026-12-09 21:13 - roman
+
+> phalanx web UI currently doesn't show past messages... it doesn't fill the log with past stuff (screenshot: the web console shows only "— saved history above, live below", no history)
+
+## 2026-12-09 21:30 - roman
+
+> i installed a proxy pass in /etc/nginx/sites-available/ssl and /etc/nginx/sites-available/default .... and modified web/app.js for the WebSocket URL... please verify that everythinn is ok
+
+## 2026-12-09 21:15 - roman
+
+> yes, confirmed... start step 3
+
+## 2026-12-09 21:20 - roman
+
+> the automatically proposed prompt should be put onto the editing line only as proposal, like in Claude 'Try "fix lint errors"' ... its color should be darker than the normal white, and TAB key would make the command line expand to the suggested prompt

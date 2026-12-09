@@ -74,8 +74,7 @@ import { ChatREPL,PrintError } from './lib/tui/chat-repl.js';
 import { ControlSocket, controlDir, listSessions } from './lib/agent/control-socket.js';
 import { SessionLog } from './lib/session/session-log.js';
 import { SessionStore } from './lib/session/session-store.js';
-import { SentFiles } from './lib/project/sent-files.js';
-import { FileExchange } from './lib/project/file-exchange.js';
+import { Agent } from './lib/agent/agent.js';
 import { runCommand } from './lib/run-command.js';
 import { collectIngestFiles, ingestPrompt, foldNotes } from './lib/agent/ingest.js';
 import { isInterrupt, cooldownLeft } from './lib/failover/retry-gate.js';
@@ -121,7 +120,11 @@ import { netPaneLines, annotateRates } from './lib/tui/net-pane.js';
 import { SETTINGS, configDir, settingsPath, globalSettings, setSetting, unsetSetting, loadEnvFile, userSystemPrompt } from './lib/config.js';
 import { sessionKey, sessionFile, sessionDir, loadSessionState, saveSessionState, setLogName, readSession, addRoot, adoptLegacySession, listSavedSessions, pruneSessions, pickSettings, applySettings } from './lib/session/session-cache.js';
 import { findPeers, askPeer, peerAnswer } from './lib/agent/peer.js';
-import { listSkills, findSkill, skillMessage, skillMarker, skillDirs } from './lib/agent/skills.js';
+import { listSkills, findSkill, skillMessage, skillMarker, skillDirs, skillNotes, SKILL_NOTES_HEAD } from './lib/agent/skills.js';
+import { aboutRows as aboutRowsOf } from './lib/session/about-rows.js';
+import { DelegateLocks } from './lib/agent/delegate-locks.js';
+import { checkNote } from './lib/agent/delegate-check.js';
+import { BackgroundAgents } from './lib/agent/background-agents.js';
 import { Delegates, KINDS, DELEGATE_NOTES, discoverGateway, memoryLines, plainModel } from './lib/agent/delegates.js';
 import { gatewayReport, reportText } from './lib/gateway/gateway-report.js';
 import { releaseRecovered } from './lib/gateway/skips.js';
@@ -1745,13 +1748,16 @@ function routeTarget(arg) {
 /* the memory of which sub-agent models did well (lib/agent/delegates.js), and whether the primary is told it may delegate */
 const delegates = new Delegates();
 let delegateNotesOn = false;
+/** whether the system prompt names the skills (load_skill is offered): not in failsafe, no-system or no-tools runs */
+let skillNotesOn = false;
+const skillsApply = o => !o.failsafe && !o.noSystem && !o.noTools;
 /** whether this run tells the model it may delegate (and routes spawn_agent by kind): not in failsafe, no-system or no-tools runs */
 const delegationApplies = o => !o.noDelegate && !o.failsafe && !o.noSystem && !o.noTools && (o.provider === 'openai' || o.provider === 'ollama');
 let statsRef = null; /* main()'s stats, for the helpers outside it */
 let lastDelegate = null; /* { id, kind } of the newest delegated run, for /delegate good|bad */
 let delegateCache = { at: 0, ids: [] };
 
-const systemNotes = (root, model) => (isQuickJsProject(root) ? QJS_NOTES : '') + (editsHarness(root) ? SELF_NOTES() : '') + (delegateNotesOn && delegates.enabled ? DELEGATE_NOTES : '') + (profileFor(model)?.notes ?? '');
+const systemNotes = (root, model) => (isQuickJsProject(root) ? QJS_NOTES : '') + (editsHarness(root) ? SELF_NOTES() : '') + (delegateNotesOn && delegates.enabled ? DELEGATE_NOTES : '') + (profileFor(model)?.notes ?? '') + (skillNotesOn ? skillNotes() : '');
 
 /** Replace [INSERT_ROOT_HERE] placeholder with actual root in SYSTEM_PROMPT */
 const formatSystemPrompt = root => SYSTEM_PROMPT.replace('[INSERT_ROOT_HERE]', root);
@@ -1760,7 +1766,7 @@ const formatSystemPrompt = root => SYSTEM_PROMPT.replace('[INSERT_ROOT_HERE]', r
  * Whether a system message is exactly the built-in prompt for `root`, untouched by /system.
  * Only the built-in notes may follow it: a /system +text addition must survive.
  */
-const isDefaultSystem = (m, root) => m?.role === 'system' && m.content.startsWith(formatSystemPrompt(root)) && ![QJS_NOTES, SELF_NOTES(), DELEGATE_NOTES, ...PROFILE_NOTES].reduce((rest, n) => rest.replace(n, ''), m.content.slice(formatSystemPrompt(root).length)).trim();
+const isDefaultSystem = (m, root) => m?.role === 'system' && m.content.startsWith(formatSystemPrompt(root)) && ![QJS_NOTES, SELF_NOTES(), DELEGATE_NOTES, ...PROFILE_NOTES].reduce((rest, n) => rest.replace(n, ''), m.content.slice(formatSystemPrompt(root).length).split(SKILL_NOTES_HEAD)[0]).trim();
 
 /**
  * A custom /system text replaces the built-in prompt, and with it the note that a sub-agent may take a job (DELEGATE_NOTES):
@@ -1967,15 +1973,37 @@ async function ingestRun(client, task, paths, root, abortRef, base) {
 
 /** the clients of the running sub-agents: a stop (Ctrl-C, Esc x3, phalanx-ctl cancel) closes every one of their connections */
 const activeSubClients = new Set();
+/** the `cancel()` handles of tasks running on another phalanx instance (askPeer) */
+const activePeerHandles = new Set();
 
 /** aborts every running sub-agent request (the stream too: the local server stops generating); whether there was one */
 function abortSubAgents() {
   let any = false;
 
+  for(const h of activePeerHandles) {
+    h.cancel?.();
+    any = true;
+  }
+
+  activePeerHandles.clear();
+
   for(const c of activeSubClients) any = c.abort?.() || any;
 
   activeSubClients.clear();
   return any;
+}
+
+/** puts the results of finished background sub-agents into the conversation as one user message; true when it added one */
+function deliverBackground(messages, spawnable, opts) {
+  if(!spawnable) return false;
+
+  const done = bgAgents.takeDone();
+  if(!done.length) return false;
+
+  const text = done.map(r => `[harness] background sub-agent ${r.id} (${r.kind}, ${(r.ms / 1000).toFixed(0)}s) ${r.ok ? 'finished' : 'did not finish'} the task "${r.task.slice(0, 80)}":\n\n${r.text}`).join('\n\n');
+  messages.push({ role: 'user', content: text });
+  if(!opts.quiet) console.log(note(`${done.length} background sub-agent result${done.length === 1 ? '' : 's'} delivered`));
+  return true;
 }
 
 /** the most lines a sub-agent sees of one tool result */
@@ -1984,7 +2012,30 @@ const SUB_LINE_CAPS = { list_directory: 100, run_command: 50 };
 /* what a docs sub-agent is told on top of the task: find the files, batch them, return a summary, never the text */
 const DOCS_BRIEF = `Documentation job. Find the files yourself: list_directory lists the Markdown files and README* of a directory recursively (run_command with find . -name '*.md' also works). Use targeted paths (one directory, grep -m, head): never list or grep the whole repository, results are cut and commands time out. Your task is to read the specified documentation files and return a concise summary of the project's architecture, purpose, and key modules. DO NOT return the raw contents of the files. Maximize information density. With more than 5 files, summarize them with one for_each call (one item per file, the task asks for 3 lines on that file), then merge the lines into the answer. Keep the final answer under 300 words.`;
 
+/** the automatic check for the kinds that return notes: cited files must exist */
+const notesCheck = (kind, text, root) => (kind === 'docs' || kind === 'summary' ? checkNote(text, root) : '');
+
+const delegateLocks = new DelegateLocks();
+/** sub-agents started with `background: true`; their results reach the parent as a message (runToolLoop) */
+const bgAgents = new BackgroundAgents();
+let agentSeq = 0;
+
+/** a write-capable sub-agent owns its `files` (or the whole project) while it runs; another one that would touch them is refused */
 async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, askUser, abortRef, forEach, args) {
+  if(args.read_only === true) return spawnAgentRun(parentClient, parentMessages, opts, log, confirmRun, askUser, abortRef, forEach, args);
+
+  const id = `agent-${++agentSeq}`;
+  const hit = delegateLocks.claim(id, Array.isArray(args.files) ? args.files.filter(p => typeof p === 'string') : []);
+  if(hit) return `Sub-agent not run: ${hit.id} is still changing ${hit.path} - wait for it, give this task other files, or do it yourself.`;
+
+  try {
+    return await spawnAgentRun(parentClient, parentMessages, opts, log, confirmRun, askUser, abortRef, forEach, args);
+  } finally {
+    delegateLocks.release(id);
+  }
+}
+
+async function spawnAgentRun(parentClient, parentMessages, opts, log, confirmRun, askUser, abortRef, forEach, args) {
   const { task, max_turns = 10, read_only = false } = args;
   const kind = KINDS.includes(args.kind) ? args.kind : 'other';
   /* "standby" names the warm standby model, when there is one */
@@ -2034,7 +2085,9 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
     try {
       const pre = [...(peer.worker ? ['/reset'] : []), ...(read_only && peer.mode !== 'plan' ? ['/mode plan'] : [])];
       const line = `[task delegated by phalanx ${opts.name ?? 'primary'}: do it yourself, never delegate it further, finish with a short summary of what you did and changed] ${read_only ? '(read-only: change nothing) ' : ''}${task}`;
-      const r = await askPeer(peer, pre, line, { timeoutMs: (max_turns * 90 + 120) * 1000 });
+      const handle = {};
+      activePeerHandles.add(handle);
+      const r = await askPeer(peer, pre, line, { timeoutMs: (max_turns * 90 + 120) * 1000, handle }).finally(() => activePeerHandles.delete(handle));
       if(read_only && peer.mode !== 'plan') await askPeer(peer, [], `/mode ${peer.mode}`, { timeoutMs: 20000 });
 
       /* the peer waiting for its user, or busy: not the model's fault, nothing is remembered */
@@ -2045,7 +2098,7 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
       delegates.record(id, kind, { ok, ms: Date.now() - t0 });
       lastDelegate = { id, kind };
       if(!ok) return `Sub-agent failed (${peer.name}): ${r.error ?? 'empty answer'}`;
-      return `Sub-agent (${peer.name}: ${peer.provider}/${peer.model}, ${kind}, ${((Date.now() - t0) / 1000).toFixed(0)}s) completed task "${task}":\n\n${answer}\n\n(Another instance did this, possibly a weaker model: check it before relying on it.)`;
+      return `Sub-agent (${peer.name}: ${peer.provider}/${peer.model}, ${kind}, ${((Date.now() - t0) / 1000).toFixed(0)}s) completed task "${task}":\n\n${answer}\n\n(Another instance did this, possibly a weaker model: check it before relying on it.)${notesCheck(kind, answer, opts.root)}`;
     } finally {
       if(tui?.active) setPhase('idle');
     }
@@ -2083,7 +2136,7 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
     /* a small model drowns in a long result: list_directory is cut at 100 lines, run_command at 50 */
     lineCaps: SUB_LINE_CAPS,
     /* a sub-agent never spawns agents or restarts the harness itself */
-    omitTools: ['spawn_agent', 'restart_harness', 'yield_control', ...(read_only ? ['edit_file', 'write_file', 'insert_above', 'run_command', ...(kind === 'docs' ? [] : ['for_each']), 'ask_user'] : [])]
+    omitTools: ['spawn_agent', 'restart_harness', 'yield_control', 'load_skill', ...(read_only ? ['edit_file', 'write_file', 'insert_above', 'run_command', ...(kind === 'docs' ? [] : ['for_each']), 'ask_user'] : [])]
   };
 
   // Update status to show sub-agent activity
@@ -2101,7 +2154,7 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
         lastDelegate = { id: chosen, kind };
       }
       if(!got.read) return `Sub-agent ingest (${subModel ?? opts.model}): no readable file in ${JSON.stringify(args.files)}${got.skipped.length ? `: ${got.skipped.join(', ')}` : ''}`;
-      return `Sub-agent (${subModel ?? opts.model} @ ${where}, ${kind}, ${((Date.now() - t0) / 1000).toFixed(0)}s) read ${got.read} files for "${task}" - ${got.found} had findings${got.more ? `, ${got.more} more files were left out (limit)` : ''}${got.skipped.length ? `, skipped: ${got.skipped.slice(0, 5).join(', ')}` : ''}:\n\n${got.text || '(nothing found)'}\n\n(A small model read the files without tools. Do not redo the search or the reading yourself; read at most one cited file to spot-check.)`;
+      return `Sub-agent (${subModel ?? opts.model} @ ${where}, ${kind}, ${((Date.now() - t0) / 1000).toFixed(0)}s) read ${got.read} files for "${task}" - ${got.found} had findings${got.more ? `, ${got.more} more files were left out (limit)` : ''}${got.skipped.length ? `, skipped: ${got.skipped.slice(0, 5).join(', ')}` : ''}:\n\n${got.text || '(nothing found)'}\n\n(A small model read the files without tools. Do not redo the search or the reading yourself; read at most one cited file to spot-check.)${notesCheck(kind, got.text, opts.root)}`;
     }
 
     const reply = await runToolLoop(subClient, subMessages, subOpts, log, confirmRun, askUser, abortRef, forEach);
@@ -2110,7 +2163,7 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
       delegates.record(chosen, kind, { ok: String(reply ?? '').trim().length > 0, ms: Date.now() - t0 });
       lastDelegate = { id: chosen, kind };
     }
-    return `Sub-agent (${subModel ?? opts.model}, ${kind}, ${((Date.now() - t0) / 1000).toFixed(0)}s) completed task "${task}":\n\n${reply}${chosen ? '\n\n(A weaker model did this: check it before relying on it.)' : ''}`;
+    return `Sub-agent (${subModel ?? opts.model}, ${kind}, ${((Date.now() - t0) / 1000).toFixed(0)}s) completed task "${task}":\n\n${reply}${chosen ? '\n\n(A weaker model did this: check it before relying on it.)' : ''}${notesCheck(kind, reply, opts.root)}`;
   } catch(e) {
     if(chosen) {
       delegates.record(chosen, kind, { ok: false, ms: Date.now() - t0 });
@@ -2191,9 +2244,11 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
   let usedForEach = false;
   let forEachNudged = false;
   let yielded = null; // { summary, next } once the model calls yield_control
+  const spawnable = tools.some(t => t.name === 'spawn_agent');
 
   for(let round = 0; ; round++) {
     checkStop();
+    deliverBackground(messages, spawnable, opts);
     /* a takeover candidate is being assessed (considerTakeover): the running model pauses at this step */
     await takeoverHook?.hold(messages);
     const stalled = progress.stalled(opts.maxStale ?? profileNow()?.maxStale ?? DEFAULT_MAX_STALE);
@@ -2231,6 +2286,14 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
 
     messages.push({ role: 'assistant', content: result.content, ...(result.toolCalls ? { toolCalls: result.toolCalls } : {}) });
     log.reply(result.content, client.model);
+
+    if(!result.toolCalls?.length && spawnable && (bgAgents.running() > 0 || bgAgents.list().some(r => r.state === 'done' && !r.taken))) {
+      /* the parent is done talking, a background sub-agent is not: wait for it and hand its result over */
+      if(!opts.quiet) console.log(note(`waiting for ${bgAgents.running()} background sub-agent${bgAgents.running() === 1 ? '' : 's'}`));
+      await bgAgents.waitAny();
+      checkStop();
+      if(deliverBackground(messages, spawnable, opts)) continue;
+    }
 
     if(!result.toolCalls?.length) {
       /* A change was asked for, but the model answered in prose (typically by
@@ -2329,6 +2392,17 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
 
       if(tc.name === 'spawn_agent') {
         setPhase('tool', { tool: tc.name });
+        if(tc.args.background === true) {
+          const args = { ...tc.args, background: false };
+          const id = bgAgents.start(String(args.task ?? ''), KINDS.includes(args.kind) ? args.kind : 'other', () => spawnAgent(client, messages, opts, log, confirmRun, askUser, abortRef, forEach, args));
+          output = `${id} started in the background; its result arrives as a message when it is done. Keep working on something else, do not poll for it. Your answer waits until it has finished.`;
+          finishTool(output);
+          progress.result(output);
+          messages.push({ role: 'tool', name: tc.name, toolCallId: tc.id, content: output });
+          setPhase('idle');
+          continue;
+        }
+
         const stop = tui?.active && !opts.quiet ? startSpinner(`spawning agent for: ${tc.args.task.slice(0, 60)}`) : () => {};
         try {
           output = await spawnAgent(client, messages, opts, log, confirmRun, askUser, abortRef, forEach, tc.args);
@@ -2607,6 +2681,7 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /standby [on|off|probe|switch|MODEL|auto] - the warm standby model: what the gateway would use next, probed with a tool call (--standby starts it on); switch takes it over, MODEL pins one, spawn_agent with model "standby" runs a sub-agent on it
 /config [set KEY VALUE|unset KEY] - the global settings in ~/.config/phalanx/settings.json: defaults for options (provider, model, mode, compactAt, standby, ...), a command-line option wins; without arguments shows saved and current values
 /skill [NAME [request]|off [NAME]|loaded] - load a skill (SKILL.md from ~/.config/phalanx/skills/ or ~/.claude/skills/) into the conversation, then answer the request if one follows; without arguments lists the skills; off unloads one (or all)
+/agents - list the sub-agents started with spawn_agent background: true, running or finished
 /delegate [on|off|add MODEL [KIND..]|remove MODEL|pin KIND [MODEL]|ban MODEL|unban MODEL|good|bad|forget] - sub-agent delegation: the model is told it may hand docs, build wiring, summaries and repetitive jobs to weaker models; the harness discovers candidates (gateway or Ollama), picks per kind by what worked before and remembers it; good/bad rates the last delegated run
 /restart        - restart the harness with current session state (serializes to temp file and re-execs)
 /events [KIND|WORD] [N] - the recent background events: exploration results, what the gateway inspection saw change (limited, back, quota thresholds, unreachable), skips and switches, standby, takeover, failing models, proxy; in verbose mode (Ctrl+O) they also appear as one line each as they happen
@@ -2636,12 +2711,12 @@ Anything else is sent to the model as a prompt.`;
 const HELP_SECTIONS = [
   ['conversation', ['/reset', '/clear', '/undo', '/each', '/system', '/context', '/log', '/files']],
   ['project', ['/cd', '/run', '/diff']],
-  ['model and gateway', ['/model', '/events', '/route', '/provider', '/fallback', '/compact', '/handoff', '/handoff-model', '/brief', '/standby', '/delegate', '/config', '/skill', '/restart', '/stream', '/tools', '/usage', '/triage', '/budget', '/quota', '/last', '/requests', '/gateway', '/proxy', '/status', '/model health']],
+  ['model and gateway', ['/model', '/events', '/route', '/provider', '/fallback', '/compact', '/handoff', '/handoff-model', '/brief', '/standby', '/delegate', '/agents', '/config', '/skill', '/restart', '/stream', '/tools', '/usage', '/triage', '/budget', '/quota', '/last', '/requests', '/gateway', '/proxy', '/status', '/model health']],
   ['session', ['/mode', '/verbose', '/view', '/split', '/mouse', '/remote-control', '/queue', '/stop', '/rename', '/sessions', '/theme', '/env', '/about', '/js', '/help', '/keys', '/exit', '/export']],
 ];
 
 /** commands whose output the TUI shows as a panel (/js writes past std.out, /each talks to the model) */
-const REPORT_COMMANDS = new Set(['/queue', '/mouse', '/proxy', '/reset', '/clear', '/undo', '/diff', '/cd', '/status', '/mode', '/verbose', '/remote-control', '/listen', '/model', '/provider', '/fallback', '/compact', '/handoff-model', '/route', '/standby', '/delegate', '/config', '/restart', '/sessions', '/theme', '/env', '/usage', '/quota', '/last', '/requests', '/gateway', '/tools', '/system', '/stream', '/files', '/context', '/log', '/run', '/model health']);
+const REPORT_COMMANDS = new Set(['/queue', '/mouse', '/proxy', '/reset', '/clear', '/undo', '/diff', '/cd', '/status', '/mode', '/verbose', '/remote-control', '/listen', '/model', '/provider', '/fallback', '/compact', '/handoff-model', '/route', '/standby', '/delegate', '/agents', '/config', '/restart', '/sessions', '/theme', '/env', '/usage', '/quota', '/last', '/requests', '/gateway', '/tools', '/system', '/stream', '/files', '/context', '/log', '/run', '/model health']);
 
 const TIPS = ['Ask questions, edit files, or run commands. Name files or globs (src/*.js) to attach them.', 'Shift-Tab cycles the modes plan, auto, manual, edits. Ctrl-O shows everything the model gets and says.', '/help lists the commands, /keys the keyboard shortcuts, /about shows this panel again.'];
 
@@ -3456,10 +3531,12 @@ async function main() {
   const launchDir = realRoot(opts.root);
 
   const startRoot = savedState.startRoot ?? launchDir;
-  let rootsList = savedState.roots ?? (savedState.root ? addRoot([], savedState.root, 'start', savedState.updatedAt) : []);
+  /* the state of this conversation (lib/agent/agent.js, doc/J1-STATE.md) */
+  const agent = new Agent();
+  agent.rootsList = savedState.roots ?? (savedState.root ? addRoot([], savedState.root, 'start', savedState.updatedAt) : []);
   const nowRoot = realRoot(opts.root);
-  if(!rootsList.length) rootsList = addRoot(rootsList, nowRoot, 'start');
-  else rootsList = addRoot(rootsList, nowRoot, opts.given.has('root') ? '--root' : 'start');
+  if(!agent.rootsList.length) agent.rootsList = addRoot(agent.rootsList, nowRoot, 'start');
+  else agent.rootsList = addRoot(agent.rootsList, nowRoot, opts.given.has('root') ? '--root' : 'start');
 
   if(savedState.settings?.verbose !== undefined && !opts.given.has('verbose') && savedState.settings.verbose !== ui.verbose) {
     ui.verbose = savedState.settings.verbose;
@@ -3503,9 +3580,8 @@ async function main() {
   }
 
   /* every request's route and tokens, for /usage, /last and the status line */
-  const stats = (statsRef = new UsageStats());
+  agent.stats = statsRef = new UsageStats();
   /* context window of the model that answered last, for the status line */
-  let ctxWindow;
 
   if('onPhase' in client) client.onPhase = (name, meta) => setPhase(name, { meta });
   watchNet(client, 'main');
@@ -3520,8 +3596,8 @@ async function main() {
       /* a platform whose every key ran out for one model: its models that no other platform serves go too, not one by one */
       const dry = spentPlatforms(meta.trail, meta.routedVia, p => availability?.keyCounts?.get(p) ?? 0);
       if(dry.length) for(const [m, e] of availability?.byModel ?? []) if(e.platforms?.length && e.platforms.every(p => dry.includes(p))) skipModel(m, `every key of ${dry.join(', ')} ran out`, TRAIL_SKIP_MS);
-      stats.add(meta);
-      logUsage(client, cacheKey, stats.last());
+      agent.stats.add(meta);
+      logUsage(client, cacheKey, agent.stats.last());
       /* a failure that no route answered (no routedVia: the gateway had nothing to try, so auto or the pinned name would take the blame
          of the whole pool) and an exception of our own code say nothing about a model: they are not rated */
       if(ratings && gatewayRef?.enabled && !(meta.error && (!meta.routedVia || isHarnessError(meta.error)))) {
@@ -3534,7 +3610,7 @@ async function main() {
 
       /* the gateway's quota counters moved, and the model that answered may have another window */
       gateway?.refresh().then(async () => {
-        if(!meta.error) ctxWindowNow = ctxWindow = (await gateway.effectiveContext(meta, opts.model)) ?? ctxWindow;
+        if(!meta.error) ctxWindowNow = agent.ctxWindow = (await gateway.effectiveContext(meta, opts.model)) ?? agent.ctxWindow;
         tui?.drawStatus();
       });
     };
@@ -3577,7 +3653,7 @@ async function main() {
     return watchNet(c, 'standby');
   };
 
-  const currentIds = () => [opts.model, stats.last()?.routedVia, stats.last()?.model].filter(Boolean);
+  const currentIds = () => [opts.model, agent.stats.last()?.routedVia, agent.stats.last()?.model].filter(Boolean);
 
   async function refreshStandby(force = false) {
     if(!standby.on || !gateway?.enabled || standby.busy) return;
@@ -3602,7 +3678,7 @@ async function main() {
         const exclude = [...currentIds(), ...standby.bad.keys()];
 
         /* nothing routed yet on auto: the gateway's first choice is what the first request will use, the standby is the one after it */
-        if(!standby.pinned && !stats.last()?.routedVia && /^auto(:|$)/.test(opts.model)) {
+        if(!standby.pinned && !agent.stats.last()?.routedVia && /^auto(:|$)/.test(opts.model)) {
           const first = await pickNext(gateway, av, { exclude, allowed: inKeyScope, rate: rateOf });
           if(first) exclude.push(first.id);
         }
@@ -3660,7 +3736,6 @@ async function main() {
     for(const L of exploreLanes) L?.pane?.close();
     exploreLanes = [];
   }
-  const oneLine = (s, n = 90) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
   function exploreEvent(n, id, ev) {
     if(ev.type === 'start') emit('explore', `worker ${n + 1} asks ${id} (${ev.queued} more queued)`);
@@ -3729,7 +3804,7 @@ async function main() {
     const reachable = m ? (await runCommand(`timeout 2 bash -c 'exec 3<>/dev/tcp/${m[1]}/${port}'`, { timeoutMs: 4000 }).catch(() => ({ status: 1 }))).status === 0 : undefined;
 
     const served = new Map();
-    for(const r of stats.records) if(!r.error && r.at) for(const n of [r.model, r.routedVia?.slice((r.platform?.length ?? -1) + 1)]) if(n) served.set(n, { at: r.at, ms: r.ms });
+    for(const r of agent.stats.records) if(!r.error && r.at) for(const n of [r.model, r.routedVia?.slice((r.platform?.length ?? -1) + 1)]) if(n) served.set(n, { at: r.at, ms: r.ms });
 
     const now = Date.now();
     const live = {};
@@ -4290,12 +4365,12 @@ async function main() {
   }
 
   const takeover = { busy: false, gate: null, declined: new Map() };
-  takeoverHook = { hold: msgs => (msgs === messages ? takeover.gate : null) };
+  takeoverHook = { hold: msgs => (msgs === agent.messages ? takeover.gate : null) };
 
   async function considerTakeover(id, r) {
     if(opts.noTakeover || takeover.busy || !r.ok || !r.toolOk || !repl || !inKeyScope(id)) return;
 
-    const last = stats.last();
+    const last = agent.stats.last();
     const current = last && !last.error ? (last.routedVia ?? last.model ?? opts.model) : opts.model;
     if(!current || id === current || id === opts.model || (takeover.declined.get(id) ?? 0) > Date.now()) return;
 
@@ -4313,8 +4388,8 @@ async function main() {
     try {
       console.log(card('🚀', `takeover: ${bold(id)} looks better than ${current}`, [`${dim('why')}  ${fgHex(WARN, why)}`, `${fgHex(strengthColor(tierOf(current)), current)} pauses at its next step`, `${fgHex(strengthColor(tierOf(id)), id)} gets a handoff of the task and does its next step`], ACCENT));
 
-      const h = await buildHandoff(messages.slice(), baseMessageCount, { keepTurns: opts.handoffTurns ?? 3, model: opts.handoffModel ?? HANDOFF_MODEL, host: opts.host, port: opts.port, reason: 'handoff' }).catch(() => null);
-      const ctx = h?.messages ?? messages.slice();
+      const h = await buildHandoff(agent.messages.slice(), agent.baseMessageCount, { keepTurns: opts.handoffTurns ?? 3, model: opts.handoffModel ?? HANDOFF_MODEL, host: opts.host, port: opts.port, reason: 'handoff' }).catch(() => null);
+      const ctx = h?.messages ?? agent.messages.slice();
 
       let step = null;
       let failure = 'it did not answer';
@@ -4379,7 +4454,7 @@ async function main() {
 
       const c = watchNet(new OllamaClient({ ...opts, model }), 'local fallback');
       /* the status line and /usage follow the route that answers: the local client reports like the main one (not logged as gateway traffic) */
-      c.onMeta = meta => (stats.add(meta), tui?.drawStatus());
+      c.onMeta = meta => (agent.stats.add(meta), tui?.drawStatus());
       local = { key: `${endpointOf(c)}/${model}`, label: `ollama/${model}`, client: c };
       return local;
     };
@@ -4490,15 +4565,12 @@ async function main() {
   /* no --name: the funny one made at the start (lib/session/session-name.js); the cache key is the project (or --name), see lib/session/session-cache.js */
   usageSession = cacheKey;
   usageProvider = opts.label ?? opts.provider;
-  const log = new SessionLog(sessionFile(cacheKey, 'session.log'));
-  let sentFiles = new SentFiles(opts.model, opts.root);
-  let fileExchange = new FileExchange(opts.model, opts.root, `${sessionDir(cacheKey)}/diffs`);
-  const store = new SessionStore(sessionFile(cacheKey, 'session.json'));
+  agent.log = new SessionLog(sessionFile(cacheKey, 'session.log'));
+  agent.resetFiles(opts.model, opts.root, `${sessionDir(cacheKey)}/diffs`);
+  agent.store = new SessionStore(sessionFile(cacheKey, 'session.json'));
 
   /* Handle --resume: load serialized state from temp file */
-  let saved = store.load();
-  let messages;
-  let baseMessageCount = 0;
+  let saved = agent.store.load();
 
   if(opts.resume) {
     const stateText = loadFile(opts.resume);
@@ -4508,10 +4580,10 @@ async function main() {
     }
     try {
       const state = JSON.parse(stateText);
-      messages = state.messages;
-      baseMessageCount = state.baseMessageCount ?? 0;
+      agent.messages = state.messages;
+      agent.baseMessageCount = state.baseMessageCount ?? 0;
       /* from here on this is the saved session: the store of the working directory must not stand in for it */
-      saved = { messages, baseMessageCount };
+      saved = { messages: agent.messages, baseMessageCount: agent.baseMessageCount };
       
       /* Restore opts from state, but keep CLI args */
       opts.provider = state.provider ?? opts.provider;
@@ -4542,9 +4614,10 @@ async function main() {
       /* a restart comes through here, not through the branch below: the delegation switch is set here too (it was left off, so a
          restarted session was never told it may delegate and spawn_agent ran on the primary) */
       delegateNotesOn = delegationApplies(opts);
-      if(messages[0]?.role === 'system' && !isDefaultSystem(messages[0], opts.root)) messages[0].content = withDelegateNote(messages[0].content);
+      skillNotesOn = skillsApply(opts);
+      if(agent.messages[0]?.role === 'system' && !isDefaultSystem(agent.messages[0], opts.root)) agent.messages[0].content = withDelegateNote(agent.messages[0].content);
 
-      console.log(note(`resumed session from ${opts.resume}: ${messages.length} messages`, 'resume'));
+      console.log(note(`resumed session from ${opts.resume}: ${agent.messages.length} messages`, 'resume'));
       
       // Clean up temp file
       removeFile(opts.resume);
@@ -4553,52 +4626,51 @@ async function main() {
       exit(1);
     }
   } else {
-    saved = store.load();
-    if(store.corrupt) console.log(red(`error: ${store.path} could not be read: it was kept as ${store.corrupt} and this session starts cold`));
+    saved = agent.store.load();
+    if(agent.store.corrupt) console.log(red(`error: ${agent.store.path} could not be read: it was kept as ${agent.store.corrupt} and this session starts cold`));
     delegateNotesOn = delegationApplies(opts);
-    messages = saved ? saved.messages : opts.failsafe || opts.noSystem ? [] : [{ role: 'system', content: opts.noTools ? NOTOOLS_PROMPT : opts.label === 'bridge' ? BRIDGE_PROMPT : formatSystemPrompt(opts.root) }];
-    baseMessageCount = saved ? saved.baseMessageCount : messages.length;
+    skillNotesOn = skillsApply(opts);
+    agent.messages = saved ? saved.messages : opts.failsafe || opts.noSystem ? [] : [{ role: 'system', content: opts.noTools ? NOTOOLS_PROMPT : opts.label === 'bridge' ? BRIDGE_PROMPT : formatSystemPrompt(opts.root) }];
+    agent.baseMessageCount = saved ? saved.baseMessageCount : agent.messages.length;
     /* a resumed session carries the system prompt of the run that saved it; a custom one gets the delegation note too */
-    if(saved && messages[0]?.role === 'system' && !isDefaultSystem(messages[0], opts.root)) messages[0].content = withDelegateNote(messages[0].content);
-    if(opts.noSystem && messages[0]?.role === 'system') {
-      messages.shift();
+    if(saved && agent.messages[0]?.role === 'system' && !isDefaultSystem(agent.messages[0], opts.root)) agent.messages[0].content = withDelegateNote(agent.messages[0].content);
+    if(opts.noSystem && agent.messages[0]?.role === 'system') {
+      agent.messages.shift();
       if(saved) saved.baseMessageCount = Math.max(0, saved.baseMessageCount - 1);
     }
   }
 
   /* the session's metadata and settings (state.json): written whenever one of them changed, after every turn and every command */
-  let stateSig = '';
-  let envSig = '';
   const persistState = () => {
     const now = Date.now();
     const skipped = [];
     for(const [name, info] of skippedModels) if(info.until > now) skipped.push({ name, until: info.until, reason: info.reason });
 
-    const first = messages.find(m => m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('(automatic project scan'));
-    const patch = { name: opts.name, provider: opts.label ?? opts.provider, model: opts.model, root: realRoot(opts.root), startRoot, roots: rootsList, messages: messages.length, settings: pickSettings(opts, { verbose: ui.verbose }), skippedModels: skipped };
+    const first = agent.messages.find(m => m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('(automatic project scan'));
+    const patch = { name: opts.name, provider: opts.label ?? opts.provider, model: opts.model, root: realRoot(opts.root), startRoot, roots: agent.rootsList, messages: agent.messages.length, settings: pickSettings(opts, { verbose: ui.verbose }), skippedModels: skipped };
     if(first) patch.title = first.content.replace(/\s+/g, ' ').trim().slice(0, 60);
 
     /* the environment the run uses: the values go to env.json (0600), state.json only has the names */
     const vars = captureEnv(envNames);
     patch.env = Object.keys(vars);
     const envNow = JSON.stringify(vars);
-    if(envNow !== envSig) {
-      envSig = envNow;
+    if(envNow !== agent.envSig) {
+      agent.envSig = envNow;
       if(patch.env.length) writeEnvRecord(cacheKey, vars);
     }
 
     const sig = JSON.stringify(patch);
-    if(sig === stateSig) return;
-    stateSig = sig;
+    if(sig === agent.stateSig) return;
+    agent.stateSig = sig;
     saveSessionState(cacheKey, patch);
   };
 
-  const saveSession = () => (store.save(messages, baseMessageCount), persistState());
+  const saveSession = () => (agent.store.save(agent.messages, agent.baseMessageCount), persistState());
 
   /* context window of the model, for the status line */
   /* the model a /model command picked outlives the process: the next start of this session goes on with it unless --model is given */
   const rememberModel = () => saveSessionState(cacheKey, { model: opts.model });
-  const updateCtxWindow = async () => (ctxWindowNow = ctxWindow = gateway?.enabled ? await gateway.contextWindow(opts.model) : opts.provider === 'ollama' || opts.direct ? opts.numCtx : undefined); /* a direct provider: --num-ctx is the size the history is kept under */
+  const updateCtxWindow = async () => (ctxWindowNow = agent.ctxWindow = gateway?.enabled ? await gateway.contextWindow(opts.model) : opts.provider === 'ollama' || opts.direct ? opts.numCtx : undefined); /* a direct provider: --num-ctx is the size the history is kept under */
   await updateCtxWindow();
 
   /* the facts of /about and the startup panel */
@@ -4608,17 +4680,7 @@ async function main() {
     pipe?.close();
     return out || null;
   })();
-  const aboutRows = () => [
-    ['version', commit ? `qjs-lws ${commit}` : null],
-    ['model', `${opts.label ?? opts.provider}/${opts.model}`],
-    ['endpoint', endpoint],
-    ['gateway', gateway?.enabled ? `${gateway.isBridge ? 'chat-bridge' : 'freellmapi'}${gateway.tokenSource ? `, dashboard via ${gateway.tokenSource}` : ''}` : null],
-    ['mode', `${opts.mode} - ${MODE_INFO[opts.mode]}`],
-    ['root', file(shortPath(realpath(opts.root)[0] ?? opts.root))],
-    ['session', `${opts.name ?? opts.model}${control ? ' (remote control on)' : ''}`],
-    ['log', file(shortPath(log.path))],
-    ['failsafe', opts.failsafe ? 'no system prompt, project scan or tools' : null],
-  ];
+  const aboutRows = () => aboutRowsOf({ opts, commit, endpoint, gateway, remote: !!control, root: shortPath(realpath(opts.root)[0] ?? opts.root), logPath: shortPath(agent.log.path), modeInfo: MODE_INFO, file });
 
   /* the control socket (--listen, /remote-control), see startControl() */
   let startControl;
@@ -4635,7 +4697,7 @@ async function main() {
     tui = new Tui({
       sync: !!caps?.syncOutput,
       restore: caps ? enableCapabilities(stdout, caps, { paste: true, graphemes: true }) : null,
-      status: () => statusLines(opts, stats, messages, ctxWindow, repl?.busy, gateway, control && opts.name, tui.cols, repl?.queue.length),
+      status: () => statusLines(opts, agent.stats, agent.messages, agent.ctxWindow, repl?.busy, gateway, control && opts.name, tui.cols, repl?.queue.length),
       statusRows: 3,
       paintRule: (cols, label) => gradientRule(cols, label),
       onResize: cols => repl && ((repl.columns = cols), repl.render()),
@@ -4651,15 +4713,15 @@ async function main() {
     console.log(`phalanx: ${opts.provider}/${opts.model} @ ${endpoint}  (root: ${opts.root})${opts.failsafe ? '  [failsafe: no system prompt/project scan/tools]' : ''}`);
     if(gateway?.enabled) console.log(dim(gateway.isBridge ? '(chat-bridge: /gateway usage|providers|forecast|limits|limited, /model list shows the sites with their limits)' : '(freellmapi gateway: each reply names the model that served it, /usage /last /requests /gateway for the rest)'));
     console.log(`/help for commands.`);
-    console.log(`Logging this session to ${log.path}`);
+    console.log(`Logging this session to ${agent.log.path}`);
     console.log(`History persists (^R to search, up/down to recall).`);
   }
 
   if(saved) {
-    if(!opts.resume) console.log(note(`resumed session from ${store.path}: ${messages.length} messages`, 'resume'));
+    if(!opts.resume) console.log(note(`resumed session from ${agent.store.path}: ${agent.messages.length} messages`, 'resume'));
 
     /* the scrollback of the earlier run is gone: draw the saved messages again (not sent to the model) */
-    if(tui?.active && !opts.quiet && !opts.failsafe) for(const { kind, text } of replayEntries(messages, { width: tui.width })) inKind(kind, () => console.log(text));
+    if(tui?.active && !opts.quiet && !opts.failsafe) for(const { kind, text } of replayEntries(agent.messages, { width: tui.width })) inKind(kind, () => console.log(text));
   } else if(!opts.failsafe && (opts.label !== 'bridge' || opts.scan)) {
     console.log(note(`scanning project layout...`, 'wait'));
 
@@ -4667,11 +4729,11 @@ async function main() {
 
     //console.log('projectContext', console.config({ maxStringLength: 32, maxArrayLength: 32 }), projectContext.length, projectContext.replaceAll(/\n/g, '\\n').slice(0, 50));
 
-    messages.push(
+    agent.messages.push(
       { role: 'user', content: `(automatic project scan at session start)\n\n${projectContext}` },
       { role: 'assistant', content: "Got it - I have the project's layout and README/CMakeLists.txt contents above." },
     );
-    log.toolResults(projectContext);
+    agent.log.toolResults(projectContext);
   }
 
   console.log(piped ? 'ready!' : `\x1b[1;32m✔ ready\x1b[0m`);
@@ -4687,17 +4749,10 @@ async function main() {
   }
 
   // /reset clears conversation history, not the auto-loaded project scan.
-  baseMessageCount = saved ? saved.baseMessageCount : messages.length;
+  agent.baseMessageCount = saved ? saved.baseMessageCount : agent.messages.length;
   saveSession();
   const startedAt = Date.now();
 
-  /* Set to the active client's abort() (see chatRound() above) for the
-     duration of whatever chat()/chatStream() call is currently in flight,
-     null otherwise - the ChatREPL constructed below calls it on Ctrl-C
-     instead of quitting, when there's actually something to cancel. */
-  const abortRef = { current: null };
-
-  let prevRoot = null;
 
   const setMode = mode => {
     opts.mode = mode;
@@ -4707,11 +4762,10 @@ async function main() {
 
   /* asked per call, so a mode change (Shift-Tab) applies to the next one */
   /* tools the user allowed for the rest of the session ("Yes, always") */
-  const allowedAlways = new Set();
 
   /* what is about to happen (a panel in the TUI), then a choice: once, always, no */
   const approve = async (name, title, detail, question, options) => {
-    if(allowedAlways.has(name)) return true;
+    if(agent.allowedAlways.has(name)) return true;
 
     if(tui?.active) showPanel(title, detail, { type: 'warn' });
     else console.log(`${title}\n  ${stripAnsi(detail).split('\n').join('\n  ')}`);
@@ -4720,7 +4774,7 @@ async function main() {
     setPhase('you');
     const k = await repl.choose(question, options, { message: title, detail: stripAnsi(detail), ...(tui?.active ? { view: () => repl.openPager(title, detail) } : {}) });
     Object.assign(phase, before, { since: Date.now() });
-    if(k === 1) allowedAlways.add(name);
+    if(k === 1) agent.allowedAlways.add(name);
     return k < 2;
   };
 
@@ -4731,9 +4785,8 @@ async function main() {
 
     return approve(name, `✎ ${head}`, detail || head, 'Apply this change?', ['Yes, allow once', `Yes, allow ${name} for the rest of this session`, 'No']);
   };
-  let selfAllowed = false;
   approveSelf = async (text, name, args) => {
-    if(selfAllowed) return true;
+    if(agent.selfAllowed) return true;
 
     const [head, ...body] = text.split('\n');
     const detail = tui?.active ? numberedDiff(name, args, loadFile(underRoot(opts.root, args.path)), false) : body.join('\n');
@@ -4746,7 +4799,7 @@ async function main() {
     setPhase('you');
     const k = await repl.choose('Change the harness itself?', ['Yes, this edit', 'Yes, whole session', 'No'], { message: title, detail: stripAnsi(detail || head), ...(tui?.active ? { view: () => repl.openPager(title, detail) } : {}) });
     Object.assign(phase, before, { since: Date.now() });
-    if(k === 1) selfAllowed = true;
+    if(k === 1) agent.selfAllowed = true;
     return k < 2;
   };
   /* the filter's stop is never remembered ("always"): every interception asks */
@@ -4798,14 +4851,14 @@ async function main() {
       try {
         let writes = writeCount;
         const itemOpts = { ...sub, item, commentOnly: isCommentOnly(task) };
-        let reply = await runToolLoop(client, subMessages, itemOpts, log, confirmRun, askUser, abortRef);
+        let reply = await runToolLoop(client, subMessages, itemOpts, agent.log, confirmRun, askUser, agent.abortRef);
 
         /* nothing was written after a tool error: a fresh conversation gets a second try, without an error the
            answer would only be repeated (lib/agent/loop-control.js shouldRetryItem) */
         if(shouldRetryItem({ stopped: stopRequested, wrote: writeCount !== writes, messages: subMessages }) && !itemMissed({ wrote: false, messages: subMessages })) {
           console.log(dim('  (no change made after a tool error - retrying once)'));
           subMessages.length = 2;
-          reply = await runToolLoop(client, subMessages, itemOpts, log, confirmRun, askUser, abortRef);
+          reply = await runToolLoop(client, subMessages, itemOpts, agent.log, confirmRun, askUser, agent.abortRef);
         }
 
         if(!stopRequested && writeCount === writes && asksForChange(subMessages)) console.log(dim('  (no change made)'));
@@ -4907,7 +4960,7 @@ async function main() {
       if(status !== 0 || !items.length) return void console.log(`(no items: exit ${status})\n${output}`);
 
       const summary = await forEach(items, task);
-      messages.push({ role: 'user', content: `(ran /each over ${items.length} items: ${task})` }, { role: 'assistant', content: summary });
+      agent.messages.push({ role: 'user', content: `(ran /each over ${items.length} items: ${task})` }, { role: 'assistant', content: summary });
       saveSession();
       return;
     }
@@ -4932,7 +4985,7 @@ async function main() {
     }
 
     if(prompt === '/reset') {
-      messages.length = baseMessageCount;
+      agent.messages.length = agent.baseMessageCount;
       saveSession();
       console.log(note('conversation reset', 'ok'));
       return;
@@ -4940,10 +4993,10 @@ async function main() {
 
     if(prompt === '/clear') {
       // Keep the system prompt (first message if it has role 'system')
-      const systemPrompt = messages[0]?.role === 'system' ? messages[0] : null;
-      messages.length = 0;
-      if(systemPrompt) messages.push(systemPrompt);
-      baseMessageCount = systemPrompt ? 1 : 0;
+      const systemPrompt = agent.messages[0]?.role === 'system' ? agent.messages[0] : null;
+      agent.messages.length = 0;
+      if(systemPrompt) agent.messages.push(systemPrompt);
+      agent.baseMessageCount = systemPrompt ? 1 : 0;
       saveSession();
       console.log(note('context cleared', 'ok'));
       return;
@@ -5037,7 +5090,7 @@ async function main() {
         }
 
         tui?.drawStatus();
-        return void console.log(`${waveNote(`gateway proxy ${arg === 'on' ? 'on' : 'off'}`)}\n${proxyText(stats)}`);
+        return void console.log(`${waveNote(`gateway proxy ${arg === 'on' ? 'on' : 'off'}`)}\n${proxyText(agent.stats)}`);
       }
 
       if((arg === 'probe' || arg === 'exit') && !url) return void console.log(red('error: the gateway has no proxy set'));
@@ -5072,7 +5125,7 @@ async function main() {
         tui?.drawStatus();
       } else if(arg) return void console.log('usage: /proxy [on|off|auto [on|off]|probe|exit|keyless [apply|clear|fix]]');
 
-      return void console.log(proxyText(stats));
+      return void console.log(proxyText(agent.stats));
     }
 
     if(prompt === '/view' || prompt.startsWith('/view ')) {
@@ -5087,32 +5140,32 @@ async function main() {
     if(prompt === '/cd' || prompt.startsWith('/cd ')) {
       const arg = prompt.slice('/cd'.length).trim();
       if(!arg) return void console.log(note(`root: ${opts.root}`));
-      if(arg === '-' && !prevRoot) return void console.log(note('no previous directory', 'warn'));
+      if(arg === '-' && !agent.prevRoot) return void console.log(note('no previous directory', 'warn'));
 
-      const dir = arg === '-' ? prevRoot : resolveDir(opts.root, arg);
+      const dir = arg === '-' ? agent.prevRoot : resolveDir(opts.root, arg);
       if(fileMode(dir) !== S_IFDIR) return void console.log(red(`error: ${dir}: not a directory`));
 
-      prevRoot = opts.root;
+      agent.prevRoot = opts.root;
       opts.root = dir;
-      rootsList = addRoot(rootsList, realRoot(dir), 'cd');
-      log.cd(realRoot(prevRoot), realRoot(dir));
+      agent.rootsList = addRoot(agent.rootsList, realRoot(dir), 'cd');
+      agent.log.cd(realRoot(agent.prevRoot), realRoot(dir));
       retargetHarness(dir);
-      sentFiles.setRoot(opts.root);
-      fileExchange.setRoot(opts.root);
+      agent.sentFiles.setRoot(opts.root);
+      agent.fileExchange.setRoot(opts.root);
       control?.update({ root: opts.root });
 
       /* the system prompt's QuickJS notes and the project scan describe the old root */
-      if(isDefaultSystem(messages[0], prevRoot)) messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root, opts.model);
-      else if(messages[0]?.role === 'system' && prevRoot.length > 1 && messages[0].content.includes(prevRoot)) console.log(note('System prompt context is now stale (it names the old root). Run /system default or /system <text> to set the new context.', 'warn'));
+      if(isDefaultSystem(agent.messages[0], agent.prevRoot)) agent.messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root, opts.model);
+      else if(agent.messages[0]?.role === 'system' && agent.prevRoot.length > 1 && agent.messages[0].content.includes(agent.prevRoot)) console.log(note('System prompt context is now stale (it names the old root). Run /system default or /system <text> to set the new context.', 'warn'));
 
       /* the scan (layout, README, CMakeLists) of the new root replaces the old one, or is added to a resumed session that has none */
-      const scan = messages.findIndex(m => m.role === 'user' && m.content.startsWith('(automatic project scan'));
+      const scan = agent.messages.findIndex(m => m.role === 'user' && m.content.startsWith('(automatic project scan'));
       if(scan >= 0 || (!opts.failsafe && opts.label !== 'bridge')) {
         const projectContext = await gatherProjectContext(opts.root);
         const content = `(automatic project scan at session start)\n\n${projectContext}`;
-        if(scan >= 0) messages[scan].content = content;
-        else messages.splice(messages[0]?.role === 'system' ? 1 : 0, 0, { role: 'user', content }, { role: 'assistant', content: "Got it - I have the project's layout and README/CMakeLists.txt contents above." });
-        log.toolResults(projectContext);
+        if(scan >= 0) agent.messages[scan].content = content;
+        else agent.messages.splice(agent.messages[0]?.role === 'system' ? 1 : 0, 0, { role: 'user', content }, { role: 'assistant', content: "Got it - I have the project's layout and README/CMakeLists.txt contents above." });
+        agent.log.toolResults(projectContext);
       }
 
       saveSession();
@@ -5122,16 +5175,16 @@ async function main() {
 
     if(prompt === '/status') {
       const uptimeS = Math.round((Date.now() - startedAt) / 1000);
-      const t = stats.totals();
-      const last = stats.last();
+      const t = agent.stats.totals();
+      const last = agent.stats.last();
       console.log(
         [
           `model:    ${opts.provider}/${opts.model} @ ${endpoint}${opts.stream ? ' (streaming)' : ''}${gateway?.enabled ? ' (freellmapi gateway)' : ''}`,
           ...(last ? [`last:     ${routeLine(last)}`] : []),
           `usage:    ${t.requests} requests, ${fmtNum(t.total)} tokens (${fmtNum(t.prompt)} prompt, ${fmtNum(t.completion)} completion) - /usage for details`,
           `root:     ${opts.root}`,
-          `messages: ${messages.length - baseMessageCount} (${messages.length} incl. system prompt + project scan)`,
-          `log:      ${log.path}`,
+          `messages: ${agent.messages.length - agent.baseMessageCount} (${agent.messages.length} incl. system prompt + project scan)`,
+          `log:      ${agent.log.path}`,
           `uptime:   ${uptimeS}s`,
         ].join('\n'),
       );
@@ -5302,7 +5355,7 @@ async function main() {
       return void console.log(r.output.trimEnd());
     }
 
-    if(prompt === '/usage') return void console.log(stats.summary());
+    if(prompt === '/usage') return void console.log(agent.stats.summary());
 
     /* /events [KIND|WORD] [N]: the recent background events (exploration, gateway inspection, failover) */
     if(prompt === '/events' || prompt.startsWith('/events ')) {
@@ -5331,16 +5384,16 @@ async function main() {
     }
 
     if(prompt === '/quota') {
-      const data = quotaData(stats.records);
-      return void console.log(data && tui?.active && !piped ? quotaPanel(data, tui.width) : quotaText(stats.records));
+      const data = quotaData(agent.stats.records);
+      return void console.log(data && tui?.active && !piped ? quotaPanel(data, tui.width) : quotaText(agent.stats.records));
     }
 
     if(prompt === '/last' || prompt.startsWith('/last ')) {
       const n = +prompt.slice(5).trim() || 0;
-      return void console.log(formatMeta(stats.get(n)));
+      return void console.log(formatMeta(agent.stats.get(n)));
     }
 
-    if(prompt === '/requests' || prompt.startsWith('/requests ')) return void console.log(stats.recent(+prompt.slice(9).trim() || 10));
+    if(prompt === '/requests' || prompt.startsWith('/requests ')) return void console.log(agent.stats.recent(+prompt.slice(9).trim() || 10));
 
     if(prompt === '/gateway' || prompt.startsWith('/gateway ')) {
       if(!gateway?.enabled) return void console.log(note('no freellmapi gateway: the endpoint does not answer /v1/usage'));
@@ -5568,24 +5621,24 @@ async function main() {
       if(arg === 'skip' || arg.startsWith('skip ') || arg === 'unskip' || arg.startsWith('unskip ')) {
         const [verb, pattern] = arg.split(/\s+/);
         const wasAuto = /^auto(:|$)/.test(opts.model);
-        let target = pattern || (opts.model !== 'auto' ? opts.model : (stats.last()?.routedVia ?? stats.last()?.model ?? 'auto'));
+        let target = pattern || (opts.model !== 'auto' ? opts.model : (agent.stats.last()?.routedVia ?? agent.stats.last()?.model ?? 'auto'));
 
         /* a route like kilo/nvidia/nemotron-3-ultra-550b-a55b:free names the provider row: the catalog id it belongs to */
         if(!pattern && known && !known.includes(target)) target = known.find(n => target.includes(`/${n}`)) ?? known.find(n => target.split('/').pop().startsWith(n)) ?? target;
 
         /* the gateway ran out of models ("All models rate-limited ... Attempt trail: kilo/x key1: rate_limit; ..."):
            a bare /model skip then drops every model of the providers that failed, not just the last one */
-        let spent = verb === 'skip' && !pattern ? exhaustedPlatforms(skipError ?? stats.last()?.error) : [];
+        let spent = verb === 'skip' && !pattern ? exhaustedPlatforms(skipError ?? agent.stats.last()?.error) : [];
 
         /* "All models exhausted: 1 route checked" names no trail: the providers behind the pinned (or last routed) model are the spent ones */
-        if(verb === 'skip' && !pattern && !spent.length && isExhaustedError(skipError ?? stats.last()?.error)) spent = availability?.byModel.get(target)?.platforms ?? [];
+        if(verb === 'skip' && !pattern && !spent.length && isExhaustedError(skipError ?? agent.stats.last()?.error)) spent = availability?.byModel.get(target)?.platforms ?? [];
         let byProvider = 0;
         let hop = null; /* an automatic skip is one line, printed with the next model (hopLine) */
         if(spent.length) {
           const names = (known ?? []).filter(m => { const ps = availability?.byModel.get(m)?.platforms ?? []; return ps.length && ps.every(p => spent.includes(p)) && availability?.byModel.get(m)?.blocked !== false; });
           for(const m of names) (skipModel(m, 'provider exhausted', skipRetryMs ?? SKIP_COOLDOWN_MS), byProvider++); /* the names come from `known`: no lookup per model */
           if(byProvider) {
-            const err = skipError ?? stats.last()?.error ?? '';
+            const err = skipError ?? agent.stats.last()?.error ?? '';
             const why = isUpstreamFailure(err) ? 'every route failed upstream' : /quota|exhausted/i.test(err) && !/rate.?limit/i.test(err) ? 'quota used up' : 'rate limited';
             const ends = names.map(m => availability?.byModel.get(m)?.until).filter(Boolean);
             const resets = ends.length ? `, back ${untilText(Math.min(...ends))}` : '';
@@ -5770,7 +5823,7 @@ async function main() {
 
     if(prompt === '/skill' || prompt.startsWith('/skill ')) {
       const [first = '', ...more] = prompt.slice('/skill'.length).trim().split(/\s+/).filter(Boolean);
-      const loadedNames = () => messages.filter(m => m.role === 'user' && typeof m.content === 'string' && m.content.startsWith('(skill "')).map(m => /^\(skill "([^"]+)"/.exec(m.content)[1]);
+      const loadedNames = () => agent.messages.filter(m => m.role === 'user' && typeof m.content === 'string' && m.content.startsWith('(skill "')).map(m => /^\(skill "([^"]+)"/.exec(m.content)[1]);
 
       if(!first) {
         const all = listSkills();
@@ -5787,11 +5840,11 @@ async function main() {
 
       if(first === 'off' || first === 'unload') {
         const marker = more[0] ? skillMarker(more[0]) : '(skill "';
-        const before = messages.length;
-        for(let i = messages.length - 1; i >= 0; i--) if(messages[i].role === 'user' && typeof messages[i].content === 'string' && messages[i].content.startsWith(marker)) messages.splice(i, 1);
-        if(messages.length === before) return void console.log(dim(more[0] ? `(skill "${more[0]}" is not loaded)` : '(no skill loaded)'));
+        const before = agent.messages.length;
+        for(let i = agent.messages.length - 1; i >= 0; i--) if(agent.messages[i].role === 'user' && typeof agent.messages[i].content === 'string' && agent.messages[i].content.startsWith(marker)) agent.messages.splice(i, 1);
+        if(agent.messages.length === before) return void console.log(dim(more[0] ? `(skill "${more[0]}" is not loaded)` : '(no skill loaded)'));
         saveSession();
-        return void console.log(waveNote(`unloaded ${before - messages.length} skill${before - messages.length > 1 ? 's' : ''}`));
+        return void console.log(waveNote(`unloaded ${before - agent.messages.length} skill${before - agent.messages.length > 1 ? 's' : ''}`));
       }
 
       const sk = findSkill(first);
@@ -5799,8 +5852,8 @@ async function main() {
       if(sk.ambiguous) return void console.log(red(`error: "${first}" matches ${sk.ambiguous.join(', ')}`));
 
       /* the newest copy replaces an older one, so reloading does not pile up */
-      for(let i = messages.length - 1; i >= 0; i--) if(messages[i].role === 'user' && typeof messages[i].content === 'string' && messages[i].content.startsWith(skillMarker(sk.name))) messages.splice(i, 1);
-      messages.push({ role: 'user', content: skillMessage(sk) });
+      for(let i = agent.messages.length - 1; i >= 0; i--) if(agent.messages[i].role === 'user' && typeof agent.messages[i].content === 'string' && agent.messages[i].content.startsWith(skillMarker(sk.name))) agent.messages.splice(i, 1);
+      agent.messages.push({ role: 'user', content: skillMessage(sk) });
       saveSession();
       console.log(waveNote(`skill ${sk.name} loaded (${fmtNum(sk.body.length)} chars${sk.cut ? ', cut' : ''}) from ${sk.path}`));
 
@@ -5826,14 +5879,21 @@ async function main() {
       return void console.log(`${waveNote(`config  ${configDir()}`)}\n${formatTable([['setting', 'saved', 'now'], ...rows])}\n${dim('settings.json holds defaults for the options, delegates.json what the sub-agent models did')}`);
     }
 
+    if(prompt === '/agents') {
+      const rows = bgAgents.list();
+      if(!rows.length) return void console.log(note('no background sub-agents (spawn_agent with background: true starts one)'));
+
+      return void console.log(formatTable([['id', 'kind', 'state', 's', 'task'], ...rows.map(r => [r.id, r.kind, r.state === 'running' ? 'running' : r.ok ? 'done' : 'failed', String((r.ms / 1000).toFixed(0)), r.task.slice(0, 60)])]));
+    }
+
     if(prompt === '/delegate' || prompt.startsWith('/delegate ')) {
       const [verb = '', ...rest] = prompt.slice('/delegate'.length).trim().split(/\s+/).filter(Boolean);
       /* `ollama/MODEL` is a model of the local Ollama server whatever the primary's provider is: keyed `ollama:MODEL` */
       const key = id => (/^ollama\//.test(id) ? `ollama:${plainModel(id)}` : (id = plainModel(id)).includes(':') && /^(openai|freellm|ollama|bridge|gemini):/.test(id) ? id : delegateKey(opts, id));
       const plain = id => id.replace(/^[a-z]+:/, '');
       const refreshPrompt = () => {
-        if(isDefaultSystem(messages[0], opts.root)) messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root, opts.model);
-        else if(messages[0]?.role === 'system') messages[0].content = withDelegateNote(messages[0].content);
+        if(isDefaultSystem(agent.messages[0], opts.root)) agent.messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root, opts.model);
+        else if(agent.messages[0]?.role === 'system') agent.messages[0].content = withDelegateNote(agent.messages[0].content);
       };
 
       if(verb === 'on' || verb === 'off') {
@@ -5907,7 +5967,7 @@ async function main() {
       if(!gateway?.enabled) return void console.log(note('/route needs a gateway that routes: --provider freellm, or a chat-bridge'));
       if(keyScope.models && arg && arg !== 'list' && arg !== 'new') return void console.log(red(`error: the model selection is restricted to the keys ${keyScope.ids.join(', ')}, the gateway's own routing would leave it (/model key:off lifts it)`));
 
-      const last = stats.last();
+      const last = agent.stats.last();
       const sticky = opts.sessionId ? `x-session-id ${opts.sessionId}` : '-';
 
       if(!arg) {
@@ -5953,7 +6013,7 @@ async function main() {
 
     if(prompt === '/compact' || prompt.startsWith('/compact ')) {
       const keep = prompt.slice('/compact'.length).trim();
-      await compactHook(messages, { force: true, keepTurns: keep ? +keep : undefined });
+      await compactHook(agent.messages, { force: true, keepTurns: keep ? +keep : undefined });
       return;
     }
 
@@ -6008,7 +6068,7 @@ async function main() {
       console.log(waveNote(`brief: ${chars} chars for ${opts.model}${/^\d+$/.test(sizeArg) ? '' : ` (a ${fmtNum(ctxWindowNow ?? opts.numCtx)}-token window)`}, ${explore ? 'explored' : 'condensed'} by ${model} ...`));
 
       let cancelled = false;
-      abortRef.current = () => {
+      agent.abortRef.current = () => {
         cancelled = true;
         stopBrief?.();
         return true;
@@ -6027,20 +6087,20 @@ async function main() {
         }
         if(!cancelled) r ??= await buildBrief(opts.root, { size: chars, model, host: opts.host, port: opts.port, refresh: arg === 'refresh', onProgress: line => console.log(dim(line)), register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') });
       } finally {
-        abortRef.current = null;
+        agent.abortRef.current = null;
       }
 
       if(cancelled) return void console.log(waveNote('brief cancelled'));
       if(!r) return void console.log(red(`error: ${model} could not be reached or failed (ollama running? the model installed?)`));
 
       /* it replaces the automatic scan, else it becomes the base messages */
-      const at = messages.findIndex((m, i) => i < baseMessageCount && m.role === 'user' && /^\((automatic project scan|project brief)/.test(m.content ?? ''));
+      const at = agent.messages.findIndex((m, i) => i < agent.baseMessageCount && m.role === 'user' && /^\((automatic project scan|project brief)/.test(m.content ?? ''));
       const content = `(project brief, compiled on request)\n\n${r.brief}`;
 
-      if(at >= 0) messages[at] = { ...messages[at], content };
+      if(at >= 0) agent.messages[at] = { ...agent.messages[at], content };
       else {
-        messages.splice(baseMessageCount, 0, { role: 'user', content }, { role: 'assistant', content: 'Got it - I have the project brief above.' });
-        baseMessageCount += 2;
+        agent.messages.splice(agent.baseMessageCount, 0, { role: 'user', content }, { role: 'assistant', content: 'Got it - I have the project brief above.' });
+        agent.baseMessageCount += 2;
       }
 
       saveSession();
@@ -6049,7 +6109,7 @@ async function main() {
     }
 
     if(prompt === '/handoff' || prompt.startsWith('/handoff ')) {
-      await handoffHook(messages, prompt.slice('/handoff'.length).trim());
+      await handoffHook(agent.messages, prompt.slice('/handoff'.length).trim());
       return;
     }
 
@@ -6060,10 +6120,10 @@ async function main() {
 
     if(prompt === '/system' || prompt.startsWith('/system ')) {
       const arg = prompt.slice('/system'.length).trim();
-      const has = messages[0]?.role === 'system';
+      const has = agent.messages[0]?.role === 'system';
       const defaultPrompt = formatSystemPrompt(opts.root) + systemNotes(opts.root, opts.model);
 
-      if(!arg) return void console.log(has ? messages[0].content : '(no system prompt)');
+      if(!arg) return void console.log(has ? agent.messages[0].content : '(no system prompt)');
 
       let text;
       let m;
@@ -6075,19 +6135,19 @@ async function main() {
       } else if(arg.startsWith('file ')) {
         text = loadFile(arg.slice(5).trim());
         if(text === null) return void console.log(red(`error: cannot read ${arg.slice(5).trim()}`));
-      } else if(arg.startsWith('+')) text = (has ? messages[0].content + '\n' : '') + arg.slice(1).trim();
+      } else if(arg.startsWith('+')) text = (has ? agent.messages[0].content + '\n' : '') + arg.slice(1).trim();
       else text = arg;
 
       if(text !== null && !/^default\b/.test(arg)) text = withDelegateNote(text);
 
       if(has) {
         if(text === null) {
-          messages.shift();
-          baseMessageCount = Math.max(0, baseMessageCount - 1);
-        } else messages[0].content = text;
+          agent.messages.shift();
+          agent.baseMessageCount = Math.max(0, agent.baseMessageCount - 1);
+        } else agent.messages[0].content = text;
       } else if(text !== null) {
-        messages.unshift({ role: 'system', content: text });
-        baseMessageCount++;
+        agent.messages.unshift({ role: 'system', content: text });
+        agent.baseMessageCount++;
       }
 
       saveSession();
@@ -6102,15 +6162,15 @@ async function main() {
     }
 
     if(prompt === '/files') {
-      console.log(fileExchange.dump());
+      console.log(agent.fileExchange.dump());
       return;
     }
 
     /* /context usage: where the model's window goes, as a grid and a table per category */
     if(prompt === '/context' || prompt === '/context usage') {
       const used = contextUsage({
-        messages,
-        baseMessageCount,
+        messages: agent.messages,
+        baseMessageCount: agent.baseMessageCount,
         tools: TOOLS.filter(x => toolAllowed(opts.mode, x.name)),
         window: ctxWindowNow ?? 0,
         compactAt: opts.compactAt,
@@ -6121,13 +6181,13 @@ async function main() {
     }
 
     if(prompt === '/context tools') {
-      if(opts.debug) console.log(messages.filter(isToolMessage));
-      else console.log(summarizeToolCalls(messages) || '(no tool calls yet)');
+      if(opts.debug) console.log(agent.messages.filter(isToolMessage));
+      else console.log(summarizeToolCalls(agent.messages) || '(no tool calls yet)');
       return;
     }
 
     if(prompt === '/log tools') {
-      const turns = messages.slice(baseMessageCount);
+      const turns = agent.messages.slice(agent.baseMessageCount);
       if(opts.debug) console.log(turns.filter(isToolMessage));
       else console.log(summarizeToolCalls(turns) || '(no tool calls yet)');
       return;
@@ -6142,12 +6202,12 @@ async function main() {
         return;
       }
 
-      const picked = sel === null ? null : messageSelection(sel, messages.length);
+      const picked = sel === null ? null : messageSelection(sel, agent.messages.length);
 
-      if(!picked) return void console.log(note(`no such message: ${sel ?? args.join(' ')} (the context has ${messages.length}, numbered 0-${messages.length - 1}; /context all lists them)`, 'warn'));
+      if(!picked) return void console.log(note(`no such message: ${sel ?? args.join(' ')} (the context has ${agent.messages.length}, numbered 0-${agent.messages.length - 1}; /context all lists them)`, 'warn'));
 
-      const text = picked.map(i => messageText(messages[i], i)).join('\n\n');
-      const title = `context ${picked.length === messages.length ? 'all' : picked.map(i => `[${i}]`).join(' ')} · ${text.length} chars`;
+      const text = picked.map(i => messageText(agent.messages[i], i)).join('\n\n');
+      const title = `context ${picked.length === agent.messages.length ? 'all' : picked.map(i => `[${i}]`).join(' ')} · ${text.length} chars`;
 
       if(verb === 'show') {
         if(tui?.active) repl.openPager(title, text);
@@ -6169,20 +6229,20 @@ async function main() {
     }
 
     if(prompt === '/context all') {
-      if(opts.debug) console.log(messages);
-      else console.log(`context: ${messages.length} messages, ${totalChars(messages)} chars\n${summarizeMessages(messages)}`);
+      if(opts.debug) console.log(agent.messages);
+      else console.log(`context: ${agent.messages.length} messages, ${totalChars(agent.messages)} chars\n${summarizeMessages(agent.messages)}`);
       return;
     }
 
     if(prompt === '/log') {
-      const turns = messages.slice(baseMessageCount);
+      const turns = agent.messages.slice(agent.baseMessageCount);
       if(opts.debug) console.log(turns);
       else console.log(turns.length ? summarizeMessages(turns) : '(no conversation yet)');
       return;
     }
 
     if(prompt === '/export') {
-      const transcript = renderExport(messages.slice(baseMessageCount)) || '(empty conversation)';
+      const transcript = renderExport(agent.messages.slice(agent.baseMessageCount)) || '(empty conversation)';
 
       const k = await repl.choose('Select export method', ['Copy to clipboard', 'Save to file']);
 
@@ -6226,19 +6286,19 @@ async function main() {
          which command was run and that its output (stdout+stderr, merged)
          now follows, so it can react to it. */
       const turnMsg = { role: 'user', content: prompt };
-      messages.push(turnMsg);
-      messages.push({ role: 'tool', name: 'run_command', toolCallId: '!-user', content: `The user ran the shell command: ${cmd}\nIts output (stdout and stderr merged) follows:\n\n${output || '(no output)'}` });
-      log.toolResults(`$ ${cmd}\n${output || '(no output)'}`);
+      agent.messages.push(turnMsg);
+      agent.messages.push({ role: 'tool', name: 'run_command', toolCallId: '!-user', content: `The user ran the shell command: ${cmd}\nIts output (stdout and stderr merged) follows:\n\n${output || '(no output)'}` });
+      agent.log.toolResults(`$ ${cmd}\n${output || '(no output)'}`);
 
       /* The command output is now in the conversation as a tool result, so
          run a model round right away and let it react to it. */
       let reply;
       try {
-        reply = await runToolLoop(client, messages, opts, log, confirmRun, askUser, abortRef, forEach);
+        reply = await runToolLoop(client, agent.messages, opts, agent.log, confirmRun, askUser, agent.abortRef, forEach);
       } catch(e) {
         PrintError(e);
         /* the command ran and its output was shown: it stays in the conversation, only the failed reaction goes */
-        repairTurn(messages, turnMsg, { sideEffects: true, reason: e.message });
+        repairTurn(agent.messages, turnMsg, { sideEffects: true, reason: e.message });
         saveSession();
         return;
       }
@@ -6257,30 +6317,30 @@ async function main() {
     }
 
     if(opts.failsafe) {
-      log.prompt(prompt, []);
+      agent.log.prompt(prompt, []);
 
       const turnMsg = { role: 'user', content: prompt };
-      messages.push(turnMsg);
+      agent.messages.push(turnMsg);
 
       let reply;
       try {
-        ({ content: reply } = await chatRound(client, messages, opts, abortRef));
+        ({ content: reply } = await chatRound(client, agent.messages, opts, agent.abortRef));
       } catch(e) {
         PrintError(e);
-        rollbackTurn(messages, turnMsg); // don't leave a dangling/partial turn behind
+        rollbackTurn(agent.messages, turnMsg); // don't leave a dangling/partial turn behind
         return;
       }
 
-      messages.push({ role: 'assistant', content: reply });
-      log.reply(reply, client.model);
+      agent.messages.push({ role: 'assistant', content: reply });
+      agent.log.reply(reply, client.model);
       saveSession();
       return;
     }
 
     const effectivePrompt = prompt;
 
-    const { text: withFiles, attached } = attachFiles(effectivePrompt, opts.root, fileExchange, ctxWindowNow ?? opts.numCtx);
-    log.prompt(effectivePrompt, attached);
+    const { text: withFiles, attached } = attachFiles(effectivePrompt, opts.root, agent.fileExchange, ctxWindowNow ?? opts.numCtx);
+    agent.log.prompt(effectivePrompt, attached);
 
     let finalText = withFiles;
     if(looksLikeBindingPrompt(effectivePrompt)) {
@@ -6300,33 +6360,33 @@ async function main() {
     if(repeatsJob) finalText += '\n\n(This job repeats over many things: list ALL of the items the request names (e.g. every function declared in the header - not only the files attached above) and call for_each once - do not do them yourself one by one, and do not just describe a plan.)';
 
     /* a bare `continue` after earlier tool work: a status line and a short round budget, not the whole loop again */
-    const status = isBareContinue(effectivePrompt) ? continueStatus(messages, WRITE_TOOLS) : '';
+    const status = isBareContinue(effectivePrompt) ? continueStatus(agent.messages, WRITE_TOOLS) : '';
     if(status) {
       finalText += `\n\n${status}`;
       console.log(note(`continue: at most ${CONTINUE_ROUNDS} rounds, status of the earlier work added`));
     }
 
     const turnMsg = { role: 'user', content: finalText, request: effectivePrompt };
-    elideOldTurns(messages);   // the results of turns before the last one are stubs from here on
-    messages.push(turnMsg);
+    elideOldTurns(agent.messages);   // the results of turns before the last one are stubs from here on
+    agent.messages.push(turnMsg);
 
     let reply;
     const writesBefore = writeCount;
     try {
       const direct = directEdit(effectivePrompt, opts, TOOLS.map(t => t.name));
       if(direct && !opts.quiet) console.log(note(`direct edit task: ${direct.tools.length} tools, at most ${direct.opts.maxRounds} rounds`));
-      reply = await runToolLoop(client, messages, direct?.opts ?? (status ? { ...opts, maxRounds: Math.min(opts.maxRounds, CONTINUE_ROUNDS) } : opts), log, confirmRun, askUser, abortRef, forEach);
+      reply = await runToolLoop(client, agent.messages, direct?.opts ?? (status ? { ...opts, maxRounds: Math.min(opts.maxRounds, CONTINUE_ROUNDS) } : opts), agent.log, confirmRun, askUser, agent.abortRef, forEach);
     } catch(e) {
       if(e.stopped || stopRequested) console.log(note('stopped (Esc ×3 or Ctrl-C ×2): the loop was interrupted', 'warn'));
       else PrintError(e);
       /* a turn that changed files or ran commands keeps its finished rounds (the model must know), anything else goes whole */
-      const ran = messages.slice(Math.max(0, messages.indexOf(turnMsg))).some(m => m.role === 'tool' && m.name === 'run_command');
-      if(repairTurn(messages, turnMsg, { sideEffects: writeCount > writesBefore || ran, reason: e.message }) === 'kept') console.log(dim('the finished tool rounds of this turn stay in the conversation'));
+      const ran = agent.messages.slice(Math.max(0, agent.messages.indexOf(turnMsg))).some(m => m.role === 'tool' && m.name === 'run_command');
+      if(repairTurn(agent.messages, turnMsg, { sideEffects: writeCount > writesBefore || ran, reason: e.message }) === 'kept') console.log(dim('the finished tool rounds of this turn stay in the conversation'));
       return;
     }
 
-    const written = await applyFileBlocks(reply, opts.root, sentFiles, fileExchange);
-    log.modified(written);
+    const written = await applyFileBlocks(reply, opts.root, agent.sentFiles, agent.fileExchange);
+    agent.log.modified(written);
     saveSession();
     if(split.mode === 'git') await refreshGit();
   };
@@ -6370,7 +6430,7 @@ async function main() {
   };
 
   prefillHook = text => repl.setPrefill(text);
-  repl = new ChatREPL(opts.model, reportLine, opts.root, () => (abortRef.current?.() ?? false) || abortSubAgents(), sessionFile(cacheKey, 'history'));
+  repl = new ChatREPL(opts.model, reportLine, opts.root, () => (agent.abortRef.current?.() ?? false) || abortSubAgents(), sessionFile(cacheKey, 'history'));
 
   /* the model of the last /model command of this session, unless --model names one now (an uninstalled ollama model is dropped) */
   const lastModel = loadSessionState(cacheKey).model;
@@ -6453,21 +6513,19 @@ async function main() {
      fires once the window is known and `compactAt` percent of it is in use, and not again
      until the conversation has grown noticeably, so a conversation that stays large
      (one huge recent turn) is not re-summarized every round. */
-  const compactedAt = new WeakMap();
-  let compacting = false;
 
   compactHook = async (msgs, { force = false, keepTurns } = {}) => {
-    if(compacting) return;
+    if(agent.compacting) return;
 
     const used = estimateTokens(msgs);
     if(!force) {
       if(!ctxWindowNow || !opts.compactAt || used < (ctxWindowNow * opts.compactAt) / 100) return;
-      if(compactedAt.has(msgs) && totalChars(msgs) < compactedAt.get(msgs) + 20000) return;
+      if(agent.compactedAt.has(msgs) && totalChars(msgs) < agent.compactedAt.get(msgs) + 20000) return;
     }
 
-    compacting = true;
+    agent.compacting = true;
     try {
-      const base = msgs === messages ? baseMessageCount : msgs[0]?.role === 'system' ? 1 : 0;
+      const base = msgs === agent.messages ? agent.baseMessageCount : msgs[0]?.role === 'system' ? 1 : 0;
       const before = totalChars(msgs);
       const model = opts.handoffModel ?? HANDOFF_MODEL;
       if(!opts.quiet) console.log(waveNote(`compacting: ~${fmtNum(used)} tokens${ctxWindowNow ? ` of ${fmtNum(ctxWindowNow)}` : ''}, summarizing older turns with ${model} ...`));
@@ -6487,11 +6545,11 @@ async function main() {
 
       const count = msgs.length;
       msgs.splice(0, msgs.length, ...h.messages);
-      compactedAt.set(msgs, totalChars(msgs));
-      if(msgs === messages) saveSession();
+      agent.compactedAt.set(msgs, totalChars(msgs));
+      if(msgs === agent.messages) saveSession();
       console.log(waveNote(`compacted: ${fmtNum(before)} -> ${fmtNum(totalChars(msgs))} chars, ${count} -> ${msgs.length} messages, ${h.cut} older ones summarized by ${h.by}, the last turns kept`));
     } finally {
-      compacting = false;
+      agent.compacting = false;
     }
   };
 
@@ -6524,7 +6582,7 @@ async function main() {
      has the local summarizer model take notes from the results already read instead (no tool rounds, no gateway use).
      The conversation stays as it is unless --replace swaps it for the document. */
   handoffHook = async (msgs, argText) => {
-    if(compacting) return void console.log(waveNote('compacting is running, try again in a moment'));
+    if(agent.compacting) return void console.log(waveNote('compacting is running, try again in a moment'));
 
     let text = argText;
     let size = 24000;
@@ -6539,11 +6597,11 @@ async function main() {
       text = text.slice(m[0].length);
     }
 
-    compacting = true;
+    agent.compacting = true;
     let doc = '';
 
     try {
-      const base = msgs === messages ? baseMessageCount : msgs[0]?.role === 'system' ? 1 : 0;
+      const base = msgs === agent.messages ? agent.baseMessageCount : msgs[0]?.role === 'system' ? 1 : 0;
       const before = totalChars(msgs);
 
       /* the model in use, unless the conversation does not fit its window */
@@ -6564,7 +6622,7 @@ async function main() {
         });
 
         try {
-          doc = String(await runToolLoop(client, msgs, opts, log, confirmRun, askUser, abortRef, forEach)).trim();
+          doc = String(await runToolLoop(client, msgs, opts, agent.log, confirmRun, askUser, agent.abortRef, forEach)).trim();
         } catch(e) {
           if(/interrupted/i.test(e.message)) return void console.log(waveNote('handoff cancelled'));
           console.log(waveNote(`handoff: ${opts.model} failed (${String(e.message).split('\n')[0].slice(0, 100)}), the local model takes the notes`));
@@ -6585,7 +6643,7 @@ async function main() {
 
         let cancelled = false;
         let stop = null;
-        abortRef.current = () => {
+        agent.abortRef.current = () => {
           cancelled = true;
           stop?.();
           return true;
@@ -6595,7 +6653,7 @@ async function main() {
         try {
           r = await buildKnowledge(msgs, base, { focus: text || undefined, instructions: text || undefined, size, model, host: opts.host, port: opts.port, onProgress: line => console.log(dim(line)), register: fn => (stop = fn) });
         } finally {
-          abortRef.current = null;
+          agent.abortRef.current = null;
         }
 
         if(cancelled || r?.cancelled) return void console.log(waveNote('handoff cancelled'));
@@ -6608,8 +6666,8 @@ async function main() {
       if(replace) {
         const count = msgs.length;
         msgs.splice(base, msgs.length, { role: 'user', content: doc }, { role: 'assistant', content: 'Understood - I will continue from that handoff.' });
-        compactedAt.set(msgs, totalChars(msgs));
-        if(msgs === messages) saveSession();
+        agent.compactedAt.set(msgs, totalChars(msgs));
+        if(msgs === agent.messages) saveSession();
         console.log(waveNote(`conversation replaced: ${count} -> ${msgs.length} messages`));
       }
 
@@ -6620,7 +6678,7 @@ async function main() {
         if(k === 1 || k === 2) saveText(doc, 'handoff', 'Handoff');
       }
     } finally {
-      compacting = false;
+      agent.compacting = false;
     }
   };
 
@@ -6631,7 +6689,7 @@ async function main() {
      processes, not eleven */
   restartHook = async overrides => {
     flushState(); /* the exec below drops the quota snapshot and cooldowns that wait for their timers */
-    const r = overrides?.session ? prepareSwitch(opts, overrides.session, overrides.saved) : await prepareRestart(opts, messages, baseMessageCount, overrides);
+    const r = overrides?.session ? prepareSwitch(opts, overrides.session, overrides.saved) : await prepareRestart(opts, agent.messages, agent.baseMessageCount, overrides);
     if(typeof r === 'string') return r;
 
     if(r.moved) console.log(waveNote(`restarting from the source tree ${r.moved} (this session runs the installed copy, which does not see its edits)`));
@@ -6739,8 +6797,8 @@ async function main() {
           split.sockets = socks;
 
           const next = inspectPayload({
-            messages,
-            baseMessageCount,
+            messages: agent.messages,
+            baseMessageCount: agent.baseMessageCount,
             tools: TOOLS.filter(x => toolAllowed(opts.mode, x.name)),
             window: ctxWindowNow ?? 0,
             compactAt: opts.compactAt,
@@ -6776,7 +6834,7 @@ async function main() {
     failoverHook = {
       failover,
       handoff: async (msgs, callOpts) => {
-        const base = msgs === messages ? baseMessageCount : msgs[0]?.role === 'system' ? 1 : 0;
+        const base = msgs === agent.messages ? agent.baseMessageCount : msgs[0]?.role === 'system' ? 1 : 0;
         if(!callOpts.quiet) console.log(note(`handoff: summarizing older turns with ${opts.handoffModel ?? HANDOFF_MODEL} ...`));
 
         const h = await buildHandoff(msgs, base, { keepTurns: opts.handoffTurns ?? 3, model: opts.handoffModel ?? HANDOFF_MODEL, host: opts.host, port: opts.port });
@@ -6784,7 +6842,7 @@ async function main() {
 
         const before = msgs.length;
         msgs.splice(0, msgs.length, ...h.messages);
-        if(msgs === messages) saveSession();
+        if(msgs === agent.messages) saveSession();
         if(!callOpts.quiet) console.log(note(`handoff: ${before} -> ${msgs.length} messages, ${h.cut} older ones summarized by ${h.by}, the last turns kept`));
       },
       onSwitch: name => {
@@ -6799,7 +6857,7 @@ async function main() {
 
   repl.addCleanupHandler(() => {
     saveSession();
-    log.close();
+    agent.log.close();
     client.destroy();
     bridgeProc?.stop();
   });

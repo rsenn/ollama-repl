@@ -784,6 +784,11 @@ last 1.4k+66 · session 2 req 3.0k tok · req/min ██·· 3/10 · gateway █
   lucky run does not win (a prior), an untried model gets tried now and then,
   and a model that fails three times in a row for a kind is left out of it
   for a day. `/delegate` shows the ranking per kind and the memory.
+  `background: true` starts the sub-agent without waiting: its result comes
+  back as a message (`/agents` lists them), two write jobs never get the
+  same files, and the notes of a docs or summary run are checked for cited
+  files that do not exist. The system prompt also names the skills; the
+  model loads one with `load_skill` (the same text as `/skill NAME`).
 - Delegation to another instance: `phalanx --worker --provider gemini
   --root .` starts a worker (it listens like `--listen`, is named
   `worker-PROVIDER`, never delegates itself). A session on the same project

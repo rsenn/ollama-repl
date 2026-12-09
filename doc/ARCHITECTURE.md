@@ -267,7 +267,12 @@ restart snapshot of an installed copy keeps that shape: `snap/bin/phalanx`, `sna
 | `lib/session/persist.js` | `appendUsage`, `readUsage`, `saveQuota`, `loadQuota`, `flushPersist`, `trimLogs`. |
 | `lib/project/file-refs.js`, `lib/project/file-blocks.js`, `lib/project/file-exchange.js`, `lib/project/sent-files.js` | File names/globs in a prompt are attached; `File: path` blocks in a reply are written; diffs of what was exchanged. |
 | `lib/project/project-brief.js`, `lib/project/explore.js` (`/brief explore`), `lib/project/reference-files.js`, `lib/project/binding-context.js`, `lib/project/imports.js` | Project scan, reference docs for QuickJS projects. |
-| `lib/agent/skills.js` | `/skill`: instruction files loaded into the conversation. |
+| `lib/agent/skills.js` | `/skill`: instruction files loaded into the conversation; `skillNotes` (system-prompt list) and `loadSkillResult` (the `load_skill` tool). |
+| `lib/agent/agent.js` | `Agent`: the per-conversation state moved out of `main()` so far (J1 step 3, `doc/J1-STATE.md`); `main()` holds one `agent`. |
+| `lib/session/about-rows.js` | `aboutRows`: the rows of the banner and `/about`. |
+| `lib/agent/delegate-locks.js` | `DelegateLocks`: the files a running write-capable sub-agent owns; a second claim on them is refused. |
+| `lib/agent/background-agents.js` | `BackgroundAgents`: `spawn_agent` with `background: true`; `runToolLoop` hands the results over as a user message (`deliverBackground`), `/agents` lists them. |
+| `lib/agent/delegate-check.js` | `checkNote`: cited files of a docs/summary sub-agent that do not exist are appended as a warning. |
 | `lib/match.js`, `lib/paths.js` | Glob matching, `~` expansion. |
 | `lib/run-command.js` | `runCommand`. |
 | `lib/agent/control-socket.js`, `lib/agent/peer.js` | §17. |
@@ -1947,3 +1952,12 @@ with `LIVE=1`. Open: whether explore becomes the default of `/brief` (decide aft
 The brief cache (`brief-<hash>.json` in the config dir) is keyed by the resolved absolute root (`realpath`), never by the
 string the user gave: the default root is `.`, which is a different project in every working directory, so a relative key
 made all of them share one file (`/brief show` printed another project's brief).
+
+## Delegation gotchas
+
+- Background sub-agents share module state with the parent (`subAgentInfo`, the phase line, `writeCount`): the status line
+  may name the wrong one for a moment, and a sub-agent's write counts as the parent's. Cosmetic; give them different files.
+- `restart_harness` cannot `execve` under QuickJS: it starts a new `qjsm` and waits for the old one, so N restarts leave
+  N waiting `qjsm` processes until the session ends. Harmless, but `ps` shows them.
+- The primary is not told the candidate models in its system prompt (it would cost tokens on every request and change the
+  prompt whenever the ranking does); the result of `spawn_agent` names the model that ran.
