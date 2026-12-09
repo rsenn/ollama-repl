@@ -53,7 +53,7 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 #viewtabs button.on { color:#2a1800; border-color:#ffd24a; background:radial-gradient(ellipse at 50% 35%, #fff3b0 0%, #ffd24a 45%, #e29a12 100%); box-shadow:0 0 6px 1px rgba(255,200,60,.65), 0 0 16px 3px rgba(255,170,30,.35), inset 0 0 6px rgba(255,255,255,.55); text-shadow:0 0 2px rgba(255,255,255,.6); }
 #viewtabs button:active { filter:brightness(1.25); box-shadow:0 0 10px 2px rgba(255,210,80,.8), inset 0 2px 6px rgba(0,0,0,.45); }
 #viewtabs #verbose.on { color:#021a10; border-color:#7dffb4; background:radial-gradient(ellipse at 50% 35%, #e4fff0 0%, #6dfba8 45%, #1fbf6a 100%); box-shadow:0 0 6px 1px rgba(90,255,160,.6), 0 0 16px 3px rgba(40,220,120,.3), inset 0 0 6px rgba(255,255,255,.5); text-shadow:0 0 2px rgba(255,255,255,.6); }
-#middle[data-view=raw] #monitor, #middle[data-view=monitor] #term { display:none; }
+#middle[data-view=raw] #transcript, #middle[data-view=monitor] #term { display:none; }
 #monitor > [hidden], #term > [hidden] { display:none; }
 #sessions li { cursor:pointer; }
 #sessions li.busy .dot { background:var(--amber); }
@@ -136,20 +136,93 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 .ask.done { border-color:var(--line); background:none; }
 .ask.done .label { color:var(--mute); }
 
-/* three-pane workspace: reasoning, tools, execution as floating panels */
-.workspace-grid { display:flex; flex-direction:column; gap:10px; }
-.workspace-grid .pane { background:var(--pane-bg); border:1px solid var(--pane-line); border-radius:6px; box-shadow:0 4px 12px rgba(0,0,0,0.5); display:flex; flex-direction:column; min-width:0; }
-.workspace-grid h3 { margin:0; padding:6px 10px; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--mute); border-bottom:1px solid var(--pane-line); }
-.workspace-grid .content { padding:6px 10px; flex:1; min-height:0; max-height:28vh; overflow-y:auto; overscroll-behavior:contain; }
-.workspace-grid .pane { min-height:80px; flex:none; }
-/* long lines wrap inside the pane (code and comments stay crisp), they do not widen it */
-.workspace-grid .content, .workspace-grid .content pre, #pane-reasoning .box { overflow-x:auto; white-space:pre-wrap; word-break:break-all; max-width:100%; }
-#pane-reasoning { border-top:2px solid var(--reasoning-color); }
-#pane-reasoning h3 { color:var(--reasoning-color); }
-#pane-tools { border-top:2px solid var(--tool-color); }
-#pane-tools h3 { color:var(--tool-color); }
-#pane-execution { border-top:2px solid var(--error-color); }
-#pane-execution h3 { color:var(--error-color); }
+/* unified chronological transcript */
+.transcript-flow { display:flex; flex-direction:column; gap:8px; padding:8px 12px; overflow-y:auto; min-height:0; flex:1; }
+.transcript-entry { animation:fadeIn 0.15s ease-out; }
+@keyframes fadeIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
+
+/* entry types rendered as inline cards with pane-like styling */
+.transcript-entry { border-radius:6px; padding:8px 12px; box-shadow:0 2px 8px rgba(0,0,0,0.3); position:relative; }
+.transcript-entry::before { content:attr(data-label); position:absolute; top:-9px; left:12px; background:var(--bg); padding:0 6px; font-size:11px; text-transform:uppercase; letter-spacing:.08em; font-weight:600; }
+.transcript-entry .content { font-family:monospace; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+.transcript-entry .code { color:#58a6ff; }
+.transcript-entry .num { color:#e3b341; }
+
+/* reasoning entries - pink/magenta accent */
+.transcript-entry.reasoning { border:1px solid var(--reasoning-color); background:rgba(194,55,157,0.08); }
+.transcript-entry.reasoning::before { color:var(--reasoning-color); content:"reasoning"; }
+.transcript-entry.reasoning .content { color:#d0d0d0; }
+.transcript-entry.reasoning .answer::before { content:"≈*"; color:var(--reasoning-color); margin-right:8px; }
+
+/* tool entries - purple accent */
+.transcript-entry.tool { border:1px solid var(--tool-color); background:rgba(192,132,252,0.08); }
+.transcript-entry.tool::before { color:var(--tool-color); content:"tool"; }
+.transcript-entry.tool .tname { color:#e3b341; }
+.transcript-entry.tool .targs { color:var(--mute); }
+
+/* card entries (write tools) - green accent */
+.transcript-entry.card { border:1px solid var(--green); background:rgba(63,185,80,0.04); }
+.transcript-entry.card::before { color:var(--green); content:"tool"; }
+.transcript-entry.card.err { border-color:var(--red); background:rgba(248,81,73,0.04); }
+.transcript-entry.card.err::before { color:var(--red); }
+.transcript-entry.card .add { background:rgba(63,185,80,0.1); }
+.transcript-entry.card .del { background:rgba(248,81,73,0.1); }
+.transcript-entry.card .ctx { color:var(--mute); }
+
+/* result entries - muted */
+.transcript-entry.result { border:1px solid var(--line); background:var(--pane-bg); color:var(--mute); }
+.transcript-entry.result::before { color:var(--mute); content:"result"; }
+.transcript-entry.result .num { color:var(--reasoning-color); }
+
+/* answer entries (model final response) - pink accent */
+.transcript-entry.answer { border:1px solid var(--reasoning-color); background:rgba(194,55,157,0.06); color:#d0d0d0; }
+.transcript-entry.answer::before { color:var(--reasoning-color); content:"answer"; }
+.transcript-entry.answer .code { color:#f0883e; }
+
+/* ask entries (user prompts) - amber accent */
+.transcript-entry.ask { border:1px solid var(--amber); background:rgba(210,153,34,0.05); }
+.transcript-entry.ask::before { color:var(--amber); content:"ask"; }
+.transcript-entry.ask .msg { color:var(--mute); }
+.transcript-entry.ask .q { font-weight:600; margin:2px 0 6px; }
+.transcript-entry.ask .detail { max-height:30vh; overflow:auto; margin-bottom:8px; }
+.transcript-entry.ask .detail .add { background:rgba(63,185,80,0.1); color:var(--green); }
+.transcript-entry.ask .detail .del { background:rgba(248,81,73,0.1); color:var(--red); }
+.transcript-entry.ask .detail .ctx { color:var(--mute); }
+.transcript-entry.ask .opts { display:flex; flex-wrap:wrap; gap:6px; }
+.transcript-entry.ask .opts button.yes { border-color:var(--green); color:var(--green); }
+.transcript-entry.ask .opts button.no { border-color:var(--red); color:var(--red); }
+.transcript-entry.ask .opts input { flex:1; min-width:120px; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:5px 8px; font:inherit; }
+.transcript-entry.ask .res { color:var(--mute); margin-top:6px; min-height:1em; }
+.transcript-entry.ask.done { border-color:var(--line); background:none; }
+.transcript-entry.ask.done::before { color:var(--mute); }
+
+/* waiting entries - amber accent */
+.transcript-entry.waiting { border:1px solid var(--amber); background:rgba(210,153,34,0.08); color:var(--amber); }
+.transcript-entry.waiting::before { color:var(--amber); content:"waiting"; }
+
+/* idle/timing entries - muted */
+.transcript-entry.idle, .transcript-entry.timing { border:1px solid var(--line); background:var(--pane-bg); color:var(--mute); }
+.transcript-entry.idle::before { color:var(--mute); content:"idle"; }
+.transcript-entry.timing::before { color:var(--mute); content:"timing"; }
+.transcript-entry.timing .t { color:#f0883e; }
+.transcript-entry.timing .model { color:#58a6ff; }
+.transcript-entry.timing .tok { color:#39c5cf; }
+
+/* ev-request entries (user messages) - muted */
+.transcript-entry.ev-request { border:1px solid var(--line); background:var(--pane-bg); color:var(--mute); }
+.transcript-entry.ev-request::before { color:var(--mute); content:"request"; }
+.transcript-entry.ev-request .model { color:#58a6ff; }
+.transcript-entry.ev-request .tok { color:#e3b341; }
+
+/* fence blocks inside entries */
+.transcript-entry .fence { border:1px solid var(--tool-color); border-radius:6px; padding:6px 8px; margin:10px 0 4px; position:relative; background:#0f292e; }
+.transcript-entry .fence .label { position:absolute; top:-9px; left:8px; background:var(--bg); padding:0 4px; color:var(--tool-color); font-size:11px; }
+.transcript-entry .fence pre { color:#d0d0d0; overflow-x:auto; white-space:pre-wrap; }
+.transcript-entry .fence .str { color:#86efac; }
+.transcript-entry .fence .cmt { color:var(--mute); }
+
+/* long lines wrap */
+.transcript-entry, .transcript-entry pre, .transcript-entry .box { overflow-x:auto; white-space:pre-wrap; word-break:break-all; max-width:100%; }
 
 /* fenced code in model text, like the TUI's bordered block */
 .fence { border:1px solid var(--tool-color); border-radius:6px; padding:6px 8px; margin:10px 0 4px; position:relative; background:#0f292e; }

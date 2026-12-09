@@ -26,11 +26,7 @@
 
   <main id="middle" class="pane active" data-view="raw">
     <h2><span id="viewtabs"><select id="sessionpick" title="session shown"></select><button id="verbose" title="same as Ctrl-O in the TUI">Verbose</button><button data-view="monitor">Monitor</button><button data-view="raw">Raw</button></span></h2>
-    <div id="monitor" class="workspace-grid">
-      <div class="pane" id="pane-reasoning"><h3>Reasoning</h3><div class="content"></div></div>
-      <div class="pane" id="pane-tools"><h3>Tools / AST</h3><div class="content"></div></div>
-      <div class="pane" id="pane-execution"><h3>Execution</h3><div class="content"></div></div>
-    </div>
+    <div id="transcript" class="transcript-flow"></div>
     <pre id="term"></pre>
     <section id="modal" hidden>
       <div class="banner">AST INTERCEPT &mdash; execution paused</div>

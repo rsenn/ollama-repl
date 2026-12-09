@@ -70,8 +70,7 @@ function formatAnsi(text) {
 let ws = null;
 let sessions = [];          // last sessions_list
 let shown = null;           // id of the displayed session
-const PANES = ['reasoning', 'tools', 'execution'];
-const views = new Map();    // id -> { mon, raw, cur, pending, verbose, block, busy }
+const views = new Map();    // id -> { transcript, raw, cur, pending, verbose, block, busy, attn, insp, net, quota }
 
 /* ---- per-session view state ---- */
 
@@ -80,15 +79,12 @@ function view(id) {
 
   if(!v) {
     const raw = document.createElement('div');
-    const mon = {};
+    const transcript = document.createElement('div');
     raw.hidden = true;
-    for(const k of PANES) {
-      mon[k] = document.createElement('div');
-      mon[k].hidden = true;
-      $('pane-' + k).querySelector('.content').appendChild(mon[k]);
-    }
+    transcript.hidden = true;
     $('term').appendChild(raw);
-    v = { id, mon, raw, cur: null, pending: '', verbose: null, block: null, busy: false, attn: false, insp: {}, net: null, quota: null };
+    $('transcript').appendChild(transcript);
+    v = { id, transcript, raw, cur: null, pending: '', verbose: null, block: null, busy: false, attn: false, insp: {}, net: null, quota: null };
     views.set(id, v);
   }
 
@@ -97,28 +93,21 @@ function view(id) {
 
 const isShown = v => v.id == shown;
 
-/* block class -> pane: model text, tool calls and asks, everything else */
-const PANE_OF = { box: 'reasoning', answer: 'reasoning', tool: 'tools', card: 'tools', ask: 'tools' };
-
 /* the page follows new output only while the reader is at the bottom (data-away on #middle) */
 $('middle').addEventListener('scroll', e => {
   const m = e.currentTarget;
   if(m.scrollHeight - m.scrollTop - m.clientHeight > 24) m.dataset.away = '1'; else delete m.dataset.away;
 });
 
-/* each pane scrolls by itself and follows its newest line, like a panel of the TUI; scrolling up holds it */
-for(const k of PANES) {
-  const c = $('pane-' + k).querySelector('.content');
-  c.addEventListener('scroll', () => {
-    if(c.scrollHeight - c.scrollTop - c.clientHeight > 24) c.dataset.away = '1'; else delete c.dataset.away;
-  });
-}
+/* transcript scrolls and follows its newest line; scrolling up holds it */
+$('transcript').addEventListener('scroll', () => {
+  const c = $('transcript');
+  if(c.scrollHeight - c.scrollTop - c.clientHeight > 24) c.dataset.away = '1'; else delete c.dataset.away;
+});
 
 function scroll() {
-  for(const k of PANES) {
-    const c = $('pane-' + k).querySelector('.content');
-    if(!c.dataset.away) c.scrollTop = c.scrollHeight;
-  }
+  const c = $('transcript');
+  if(!c.dataset.away) c.scrollTop = c.scrollHeight;
 
   const m = $('middle');
   if(!m.dataset.away) m.scrollTop = m.scrollHeight;
@@ -211,9 +200,10 @@ function hl(text) {
 function mon(v, cls, html) {
   v.out = null;   // a new block ends the growing stream block
   const d = document.createElement('div');
-  d.className = cls;
+  d.className = 'transcript-entry ' + cls;
+  d.setAttribute('data-label', cls.split(' ')[0]);
   d.innerHTML = html;
-  v.mon[PANE_OF[cls.split(' ')[0]] ?? 'execution'].appendChild(d);
+  v.transcript.appendChild(d);
   if(isShown(v)) scroll();
   return d;
 }
@@ -529,9 +519,10 @@ function select(id) {
   shown = id;
   v.attn = false;
 
-  for(const x of views.values())
+  for(const x of views.values()) {
     x.raw.hidden = x !== v;
-  for(const x of views.values()) for(const k of PANES) x.mon[k].hidden = x !== v;
+    x.transcript.hidden = x !== v;
+  }
 
   if(!v.attached && id != 'demo') {
     v.attached = true;
