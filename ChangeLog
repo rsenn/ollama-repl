@@ -1,5 +1,9 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* doc/phalanx/WASI.md: New.  What the shish and quickjs sessions decided
+	about one browser WASI host (wasi-host.js), where they differ, and a
+	proposal: one wasi_tty import module, termios layout, host API, owner.
+
 	* doc/phalanx/JS-API.md: New.  Draft of the JS host API of shish
 	(openShell, parse/format/check/run, session, fs, errors, backends
 	oneshot/process/util/reactor) and the gaps in shutil.wasm.
