@@ -1802,8 +1802,10 @@ A checkpoint tool: the model calls it when a logical step is done, the harness e
 - Schema in `lib/agent/tool-requests.js` (`summary`, `suggested_next_prompt`); allowed in plan mode; never offered to
   sub-agents or `for_each` items (they have no user to yield to).
 - `runToolLoop` (repl.js) does not run it as a tool: it prints the summary and `Next: ...`, answers the call, skips
-  the other calls of that round, and returns. The suggestion goes to `ChatREPL.setPrefill()`: when the turn ends in
-  the TUI and the input is empty, the line holds the suggestion, so Enter runs it and keys edit it. Typed-ahead text wins.
+  the other calls of that round, and returns. The suggestion goes to `ChatREPL.setPrefill()`. Decided 2026-12-09: it is
+  only a proposal, never text of the line. While the input is empty it is drawn dark grey after the prompt (the
+  ghost of `ChatREPL.ghost()`, wrapped over rows by `drawEditor`), Tab turns it into real text to edit or send, Enter
+  on the empty line sends nothing, any typed key hides it, and the next submitted line drops it.
 - Piped (no TUI): the summary and `Next:` are printed, nothing is pre-filled.
 - The built-in system prompt tells the model to call it after each step of a multi-step task.
 

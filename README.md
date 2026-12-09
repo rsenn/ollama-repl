@@ -877,7 +877,7 @@ contains the word. The table is generated from `lib/tui/keys-help.js`, so it can
 | `Home, Ctrl-A / End, Ctrl-E` | start / end of the line |
 | `↑`, `↓`, `Ctrl-P`, `Ctrl-N` | earlier / later line of the history |
 | `Ctrl-R / Ctrl-S` | search the history backward / forward |
-| `Tab` | complete a command or a file name |
+| `Tab` | complete a command or a file name; on an empty line, take the dark grey suggested prompt |
 | `Backspace, Ctrl-H / Delete` | delete the character before / after the cursor |
 | `Ctrl-K / Alt-K` | delete to the end / to the start of the line |
 | `Alt-D` | delete the next word |
