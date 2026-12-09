@@ -259,3 +259,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 19:40 - roman
 
 > do 1,3 & 4 (triage items: exploration probes flooding on the tool-calling 422; a build id on every usage row and --since/--build in the triage; whole-file reads and long listings capped for small models)
+
+## 2026-12-09 20:30 - roman
+
+> record every pending task

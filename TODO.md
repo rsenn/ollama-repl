@@ -1,3 +1,37 @@
+## All pending tasks (recorded 2026-12-09 20:30; the details are in the sections named)
+
+Now, in order:
+1. **TUI resize artifacts** (IN PROGRESS, no code yet): `Tui#resize` clears the screen, remembers the pane function (a pane hidden when
+   narrow returns when wide), history re-wrapped at the new width (`#soft`/`#carry` rows, `lib/tui/rewrap.js`, a pure tested function);
+   verify in tmux. Section "Open now" item 1.
+2. **Triage items still open** (section "Triage of the session cache"): 2 `phalanx-ctl` timeout, `kill` verb, busy/idle in `list`;
+   5 not-found names the closest entries; 6 `run_command` `timeout_seconds` and background form, `grep -r` rewrite; 7 read-only streak
+   line at the 3rd round; 8 `continue` starts with a status line and `maxRounds` 12, `/compact` offer at 90k prompt tokens;
+   9 pasted chat logs read as a tail; 10 wait the gateway's stated time instead of the fixed ladder; 11 triage `--since` ranking and
+   handoff repro attached first; 12 `label: sub-agent` and the delegate kind in usage rows. (1, 3, 4 are DONE, 0609b41.)
+3. **After the install: `/restart` the live sessions** (new code since b9baa82: hard cancel, force quit, caps, build id, soft reads);
+   then check one real row has `build` and that Ctrl-C x3 works in a real terminal.
+
+Checks and loose ends from today:
+- `dsp-scan-delegated` runs old code and does not answer `phalanx-ctl` (even `/delegate`): the user closes or restarts it by hand;
+  afterwards re-check the `docs` delegate record for qwen3 after a few real runs.
+- Ctrl-D while a request runs exits with status 0 and without the "force quit" line (the test showed `EXITED-0`): find which path
+  takes it (the base REPL's Ctrl-D probably bypasses `handleCmd(null)`), make it `#forceQuit`.
+- Agentic delegation (3ffe669): the physical-modelling summary run was never judged by quality (4B model ran 9 tool rounds, ~2.5k
+  tokens each); read one real final answer.
+- Uncommitted web edits that are not from this session: `web/app.js`, `web/console.html`, `web/style.css`; untracked
+  `x86_64-linux-gnu.log`. Ask the user, then commit or drop.
+- Tidy stale tags in this file: "installs pending" on three 2026-12-09 sections (TUI warnings, web inspector, why agnes does not
+  delegate), "IN PROGRESS" on resize item 1 until work starts, item "C. Still open from before" duplicates item 1.
+- Runit `phalanxd`: `--help` and README do not mention the service; the process is still `qjsm server.js`.
+- Push: nothing pending (0609b41 is on the remote).
+
+Everything else is already listed below and stays open: "Open now, second list", "Open from the hiccup investigation" (unexplained
+2.27 s stalls, slow `writeQuota`), the priority list 1-52 (tiers 1-8: B1 full-day baseline, L1/L2 live runs, D5 live check, failover
+B2-B6, gateway D4-D8, J-series agents, theme editor, bridge), "Uncommitted and open right now" (shish gaps, web console items,
+extraction from qjs-lws incl. GitHub repo, shish.wasm/AST live turn, theme editor panel-style tests, pager multi-select, loop control,
+sessions prune), "The order" sections 3-15, and the user's open decisions (last-resort local fallback, load-share term, A5 wording).
+
 ## Triage of the session cache (2026-12-09; `qjsm tools/triage.js --all`, `usage.jsonl` of today, the sessions touched today)
 
 Numbers: 39 sessions, 98 turnarounds; agnes 5 failed / 0 clean, nemotron-3-ultra 27 failed / 2 clean (16 read-only streaks, big outputs),

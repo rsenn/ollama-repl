@@ -1,5 +1,7 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* TODO.md: section "All pending tasks" (order, loose ends, pointers).
+
 	* lib/gateway/exploration.js (Exploration#run, NO_TOOLS_ERROR): New.
 	The gateway's 422 "needs tool calling, but none of your available
 	models support tools" stops the tool probes for 5 minutes: the model
