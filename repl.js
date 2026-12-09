@@ -73,6 +73,7 @@ import { SessionStore } from './lib/session/session-store.js';
 import { SentFiles } from './lib/project/sent-files.js';
 import { FileExchange } from './lib/project/file-exchange.js';
 import { runCommand } from './lib/run-command.js';
+import { collectIngestFiles, ingestPrompt, foldNotes } from './lib/agent/ingest.js';
 import { isInterrupt, cooldownLeft } from './lib/failover/retry-gate.js';
 import { readingPrompt, parseReading, buildTriageHandoff } from './lib/triage-handoff.js';
 import { extractTextToolCalls } from './lib/clients/text-tool-calls.js';
@@ -1942,6 +1943,34 @@ let restarting = false;
  * Spawns a sub-agent with isolated conversation history.
  * Returns the sub-agent's final summary.
  */
+/**
+ * Ingest: the sub-agent's model reads the files one request each, without tools (doc/ARCHITECTURE.md, "Ingest"); the answers
+ * come back as `path: notes` lines. Progress goes into subAgentInfo for the status text.
+ */
+async function ingestRun(client, task, paths, root, abortRef, base) {
+  const { files, skipped, more } = collectIngestFiles(paths, root);
+  const notes = [];
+
+  for(const [i, file] of files.entries()) {
+    checkStop();
+    subAgentInfo = `${base} · ingest ${i + 1}/${files.length}`;
+    abortRef.current = () => client.abort();
+
+    let answer = '';
+    try {
+      answer = (await client.chat([{ role: 'user', content: ingestPrompt(task, file) }], { max_tokens: 300 }))?.content ?? '';
+    } catch(e) {
+      if(/interrupted/i.test(e.message)) throw e;
+      answer = ''; /* one file the model cannot answer is a file with nothing */
+    }
+
+    notes.push({ path: file.path, answer });
+  }
+
+  abortRef.current = null;
+  return { ...foldNotes(notes), skipped, more };
+}
+
 /* what a docs sub-agent is told on top of the task: find the files, batch them, return a summary, never the text */
 const DOCS_BRIEF = `Documentation job. Find the files yourself: list_directory lists the Markdown files and README* of a directory recursively (run_command with find . -name '*.md' also works). Your task is to read the specified documentation files and return a concise summary of the project's architecture, purpose, and key modules. DO NOT return the raw contents of the files. Maximize information density. With more than 5 files, summarize them with one for_each call (one item per file, the task asks for 3 lines on that file), then merge the lines into the answer. Keep the final answer under 300 words.`;
 
@@ -2049,6 +2078,17 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
   if(tui?.active) setPhase('sub-agent', { tool: `${subAgentInfo} - ${task.slice(0, 40)}` });
 
   try {
+    /* `files`: the model reads the files: one plain request per file, the harness folds the answers */
+    if(Array.isArray(args.files) && args.files.length) {
+      const got = await ingestRun(subClient, task, args.files.filter(p => typeof p === 'string'), opts.root, abortRef, subAgentInfo);
+      if(chosen) {
+        delegates.record(chosen, kind, { ok: got.read > 0, ms: Date.now() - t0 });
+        lastDelegate = { id: chosen, kind };
+      }
+      if(!got.read) return `Sub-agent ingest (${subModel ?? opts.model}): no readable file in ${JSON.stringify(args.files)}${got.skipped.length ? `: ${got.skipped.join(', ')}` : ''}`;
+      return `Sub-agent (${subModel ?? opts.model} @ ${where}, ${kind}, ${((Date.now() - t0) / 1000).toFixed(0)}s) read ${got.read} files for "${task}" - ${got.found} had findings${got.more ? `, ${got.more} more files were left out (limit)` : ''}${got.skipped.length ? `, skipped: ${got.skipped.slice(0, 5).join(', ')}` : ''}:\n\n${got.text || '(nothing found)'}\n\n(A small model read the files without tools. Do not redo the search or the reading yourself; read at most one cited file to spot-check.)`;
+    }
+
     const reply = await runToolLoop(subClient, subMessages, subOpts, log, confirmRun, askUser, abortRef, forEach);
     /* a model that finished and said something did its job; whether the work was good is for the user's /delegate good|bad */
     if(chosen) {

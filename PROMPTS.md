@@ -223,3 +223,11 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 14:00 - roman
 
 > Fix spawn_agent routing for local Ollama models (bypass the gateway for ollama/ models or models not in the gateway catalog, OllamaClient at localhost:11434), and show the sub-agent model and its direct endpoint in the status bar ("sub-agent: qwen3:4b-instruct @ localhost:11434"); verify with smoke and top; commit.
+
+## 2026-12-09 15:00 - roman
+
+> but delegation still didn't work... [Image #42] the agnes model shouldn't be doing micro tasks of summarizing directories.... the local models must summarize them.... maybe they can't tool calls, so the must be an ingest mechanism
+
+## 2026-12-09 15:30 - roman
+
+> Pivot spawn_agent to stateless ingestion: no tools for the sub-agent; a `files` parameter (paths the harness reads and feeds to the local model); schema update with task, files, kind (docs|repetitive|summary), max_turns.

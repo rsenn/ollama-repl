@@ -1815,3 +1815,21 @@ until `MIN_RETRY_MS` (500 ms) have passed since the last failure (`cooldownLeft`
 connection) is not followed by a burst of requests; Esc and Ctrl-C end that wait. The status rows are redrawn at most every 66 ms
 (`Tui#drawStatus`, merged into one trailing draw) and the activity line likewise (`Tui#setActivity`), so a flood of network events
 does not repaint the terminal each time. The spinner frame comes from `Date.now()` (a lagging loop skips frames).
+
+### Ingest: a local model reads files without tools (decided 2026-12-09)
+
+A 4B local model calls tools badly (it greps the whole repo, runs into the 20 s limit, trips the stop gate), and the primary then
+redoes the job "to check" it. So reading many files is not a tool loop: `spawn_agent` takes `files` (paths, directories, globs under
+the project root) and the harness does the ingest (`lib/agent/ingest.js`, wired in `spawnAgent`, repl.js):
+
+1. `collectIngestFiles` resolves the paths (text files only, skipping .git/build/generated/binary; at most 40 files; a file longer
+   than 12 KB contributes its first 8 KB and last 4 KB).
+2. Each file is one plain request to the sub-agent's model, no tools: the task, the file text, "answer from this text only, at most
+   4 lines, NOTHING if it has nothing for the task". Sequential, the status shows `ingest 3/20`.
+3. The answers are folded into `path: notes` lines (files with NOTHING are counted, not listed; at most 6000 characters) and
+   returned as the result of spawn_agent, with the model, the endpoint and how many files were read.
+4. The result says: do not redo the search; read at most one cited file to spot-check. DELEGATE_NOTES says the same, and that
+   reading or summarizing many files is spawn_agent with `files`, not run_command or read_file by the primary.
+
+Without `files` spawn_agent is the tool loop as before (build wiring, edits). Open: a final merge call on the sub-model
+(left out: a 4B model merges badly, the primary reads the lines itself); sub-agent routing is unchanged (`/delegate`, kind).

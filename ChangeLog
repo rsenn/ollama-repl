@@ -1,5 +1,15 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent/ingest.js, tests/test-ingest.js, repl.js (spawnAgent,
+	ingestRun), lib/agent/tool-requests.js (spawn_agent: files),
+	lib/agent/delegates.js (DELEGATE_NOTES), doc/ARCHITECTURE.md: New.
+	spawn_agent takes `files` (paths, directories, globs): the harness reads
+	them and gives each to the sub-agent's model as one plain request, no
+	tools, and returns the notes per file.  Small local models fail at tool
+	calling (greps over the whole repo, 20 s timeouts, stop gate), and the
+	primary then redid the job to check it; the result and the delegation
+	note now say not to.
+
 	* repl.js (spawnAgent, phaseText, subAgentInfo): a sub-agent model
 	that the gateway does not list but the local Ollama server has is asked
 	of Ollama directly (with `ollama/MODEL`, which already was), never
