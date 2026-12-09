@@ -1,6 +1,7 @@
 ## All pending tasks (recorded 2026-12-09 20:30; the details are in the sections named)
 
 Now, in order:
+0. **Token waste** (1, 3, 4, 5, 7 DONE; 2 and 6 dropped; install + measure pending): section "Token waste" below.
 1. **TUI resize artifacts** (IN PROGRESS, no code yet): `Tui#resize` clears the screen, remembers the pane function (a pane hidden when
    narrow returns when wide), history re-wrapped at the new width (`#soft`/`#carry` rows, `lib/tui/rewrap.js`, a pure tested function);
    verify in tmux. Section "Open now" item 1.
@@ -11,6 +12,21 @@ Now, in order:
    handoff repro attached first; 12 `label: sub-agent` and the delegate kind in usage rows. (1, 3, 4 are DONE, 0609b41.)
 3. **After the install: `/restart` the live sessions** (new code since b9baa82: hard cancel, force quit, caps, build id, soft reads);
    then check one real row has `build` and that Ctrl-C x3 works in a real terminal.
+
+4. **Project exploration by tool calls** (DONE 2026-12-09 except the live checks listed; install pending): `qwen3:4b-instruct` explores a root well with tools, `/brief` does not
+   use them (it condenses pre-picked files, no test). Plan: `lib/project/explore.js` + `tests/test-explore.js`, `/brief explore`,
+   decision in `doc/ARCHITECTURE.md` "Project exploration"; live runs: phalanx 5 rounds/28k tokens/17 s, qjs-lws 6/31k/17 s, one-time-pad hit the cap (fixed: last round without tools). Still open: judge the answers' quality on more projects, check `/brief explore` in a real session after `/restart`.
+   Postponed: using the exploration result for sub-agent tasks (`spawn_agent` kind docs); a default switch from condense to explore.
+
+5. **Stop and Ctrl-C hints** (DONE 2026-12-09, install pending; check in a real terminal: Ctrl-C with a queue, `/stop` mid-request; open: the hint counts queued prompts and sub-agents only, not the turn's remaining tool rounds or delegated peer runs; `lib/tui/chat-repl.js:459-465`, `lib/tui/keys-help.js:51`):
+   a. the "Ctrl-C x2 / Esc x3: the whole loop is interrupted" hint is shown only when something is really left to interrupt
+      (running request, queued prompts, sub-agents, background tasks), and says how many and what ("1 request, 2 queued, 1 sub-agent");
+   b. new `/stop`: takes effect at once (INSTANT list in repl.js, like `/exit` should; same effect as the whole-loop stop: queue cleared,
+      sub-agents and loops ended), prints what it stopped; help, completion, README, keys-help.
+6. **Remote prompts in the TUI** (NEW 2026-12-09, not started): a "remote >" line (prompt of a peer, e.g. 400+ chars) longer than half
+   the screen is abbreviated (head ... tail, with the char count) unless verbose mode is on; open question: show remote commands in
+   their own pane, ruby-red border by default (theme key; needs the theme editor entry). Ask before building the pane.
+   In progress right now: the benchmark of /brief modes (item 4), then 5, then 6.
 
 Checks and loose ends from today:
 - `dsp-scan-delegated` runs old code and does not answer `phalanx-ctl` (even `/delegate`): the user closes or restarts it by hand;
@@ -31,6 +47,27 @@ Everything else is already listed below and stays open: "Open now, second list",
 B2-B6, gateway D4-D8, J-series agents, theme editor, bridge), "Uncommitted and open right now" (shish gaps, web console items,
 extraction from qjs-lws incl. GitHub repo, shish.wasm/AST live turn, theme editor panel-style tests, pager multi-select, loop control,
 sessions prune), "The order" sections 3-15, and the user's open decisions (last-resort local fallback, load-share term, A5 wording).
+
+## Token waste (2026-12-09, from session shish: 92 requests, 2.15M tokens for ~12 edits; 1, 3, 4, 5, 7 DONE, 2 and 6 dropped, install + measure pending)
+
+Facts (usage.jsonl + session.log): cost is the history re-sent every round (prompt:completion = 109:1), not the tool output
+(turn 4: 64k chars of tool results, 478k prompt tokens in 47 rounds, one call per round). Order = expected saving, estimates:
+1. **Stale context at a new task** (~1.0M of 2.15M): turn 0 sent 76-85k per round, 14 rounds; the history was the emscripten
+   work of 2 days before. Fix: at each new user prompt, tool results of earlier turns become stubs (assistant text stays);
+   plus an absolute budget (elide oldest when the history is over ~24k tokens whatever the window, the last 4 results kept).
+   `elideOldToolResults` (repl.js) measures against the gateway's huge window, so it never fires. Elide in batches, not one per
+   round: each rewrite breaks the provider's prefix cache from that point.
+2. DROPPED (measured: only `restart_harness` can go safely, 13k tokens a day; `spawn_agent` stays while delegation is off by design). Was: **Tool schemas 9.2k chars (~2.6k tokens) in every request** (~150k): spawn_agent alone 1.8k. Send the subset the task needs
+   (`omitToolsFor`): an edit task keeps read_file, grep, edit_file, insert_above, run_command, list_directory, write_file.
+3. **Overlapping reads resend the text** (9 of 21 reads, 23k of 64k chars, kept in every later round, ~100k): answer an
+   unchanged range with "already in context at message #N", no text; after an edit only the changed hunk.
+4. **One call per round**: batch independent calls (several `read_file` ranges / files in one call, `read_around` for grep
+   hits; ask the model for parallel calls) - rounds are the multiplier (~150k).
+5. **Verification reads after an edit** (6 of 47 rounds, ~70k): edit_file / insert_above return the changed lines +-3 with
+   numbers, so no read-back; `multi_edit` ({path, old, new}[] atomic) instead of nudging exact edits into `for_each`.
+6. DROPPED (events.jsonl: the switches were the failover skipping rate-limited routes for 1-10 min and taking the best rated; it works). Was: sticky model per turn, skip a route after 2 status-less failures (cache restarts at 0 on every switch; 8 of 92 requests died).
+7. Direct-edit mode: a prompt that starts "DIRECT EDIT TASK" runs with the subset of 2, a short system prompt, maxRounds 15.
+After the install, measure on the same kind of task: `usage.jsonl` prompt tokens per turn on the same kind of task (baseline: turn 4 = 478k, turn 0 = 1.12M).
 
 ## Triage of the session cache (2026-12-09; `qjsm tools/triage.js --all`, `usage.jsonl` of today, the sessions touched today)
 

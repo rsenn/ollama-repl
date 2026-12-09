@@ -28,3 +28,7 @@
     qjsm repl.js --listen --name t --provider ollama --model x < fifo   (then: phalanx-ctl -s t send /export)
 
 - lws-context-destroyed-on-retry (lib/clients/openai-client.js, qjs-lws lib/lws/protocols.js:270): after a gateway request dropped (13 bytes received) and "asking once more", the retry fails with "LWSContext internal lws_context has been destroyed" at clientConnect and the piped run does not end; seen in a nemotron-3-ultra-550b run, 2026-12-09.
+
+- read-file-line-count-includes-empty-last-line (lib/agent/tool-requests.js:readFile): the "(lines a-b of N)" header and the soft-read "N more" count split the text on \n, so a file that ends with a newline is reported with one line too many (60 lines: "of 61"); the slice itself is right.
+
+    printf 'a\nb\n' > /tmp/x.txt   # read_file path /tmp/x.txt start 1 end 2 reports "of 3"

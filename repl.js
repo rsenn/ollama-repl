@@ -56,13 +56,17 @@ import { OpenAIClient, PROVIDERS, resolveProvider } from './lib/clients/openai-c
 import { Failover, failoverNote, skipNote } from './lib/failover/failover.js';
 import { ProviderFallback, classify, isGone } from './lib/clients/provider-fallback.js';
 import { buildHandoff, buildKnowledge, HANDOFF_MODEL } from './lib/failover/handoff.js';
-import { buildBrief, briefSize, lastBrief } from './lib/project/project-brief.js';
+import { buildBrief, briefSize, lastBrief, storeBrief } from './lib/project/project-brief.js';
+import { exploreProject } from './lib/project/explore.js';
 import { startBridge, pickModel } from './lib/gateway/bridge-process.js';
 import { attachLimits, extractFileRefs, formatFileBlocks, formatFileRefs, SOURCE_EXT } from './lib/project/file-refs.js';
 import { saveAllBlocks } from './lib/project/file-blocks.js';
 import { ShellUi } from './lib/tui/shell-ui.js';
 import { startShellUi } from './lib/tui/shell-ui-server.js';
 import { astDetail, harnessAvailable } from './lib/agent/shell-ast.js';
+import { directEdit } from './lib/agent/direct-edit.js';
+import { elideOldTurns, elideToBudget } from './lib/agent/context-trim.js';
+import { replayEntries } from './lib/session/replay.js';
 import { TOOLS, capLines, executeTool, resetJournal, undoJournal, writeCount } from './lib/agent/tool-requests.js';
 import { looksLikeBindingPrompt, bindingContext } from './lib/project/binding-context.js';
 import { fileMode, SKIP_DIRS } from './lib/match.js';
@@ -411,7 +415,7 @@ Never use .. to escape the project root.
 
 *Implementation note:* Since \`opts.root\` can change via \`/cd\`, the root is injected dynamically when the prompt is built, but the above rules are always in effect.
 
-Tools: list_directory, read_file (optionally start/end lines), grep,
+Tools: list_directory, read_file (optionally start/end lines, or ranges), grep (context=N lines around a match),
 insert_above (add lines above an existing line), edit_file (replace exact
 existing text), write_file (new files),
 for_each (same task over a list of items), run_command (shell; the user
@@ -428,6 +432,11 @@ How to work:
 - Change files with insert_above (adding lines, e.g. a comment above a
   function) or edit_file (replacing text), in small steps, one change per
   call, with anchor/old_string copied exactly from what you just read.
+  The result of an edit already shows the changed lines: do not read the
+  file again to check it.
+- Several independent calls may go in one message (read two files, grep
+  and read_file, several edits); they run in order. Do that instead of
+  one call per round.
 
 - A job that repeats over many things is ALWAYS a for_each call, never
   something you do yourself one by one: you only list the items and
@@ -1611,25 +1620,6 @@ async function chatRoundOnce(client, messages, opts, abortRef, chatOptions = {})
   }
 }
 
-/* Keeps the conversation inside the context window: old tool results (file
-   reads, grep output) are what grows it, and the model has already acted on
-   them - once the history outgrows ~2.5 chars/token of `numCtx` minus room
-   for the tool schemas and the reply, the oldest results are replaced by a
-   one-line stub, oldest first, until it fits again. */
-function elideOldToolResults(messages, numCtx) {
-  const budget = numCtx * 2.5 - 8000;
-  let total = totalChars(messages);
-
-  for(const m of messages) {
-    if(total <= budget) return;
-    if(m.role !== 'tool' || m.content.length < 200) continue;
-
-    const stub = `(output elided to save context: ${m.content.length} chars - run the tool again if needed)`;
-    total -= m.content.length - stub.length;
-    m.content = stub;
-  }
-}
-
 /* the running harness (script as a realpath, directory, whether that is the source tree: smoke.sh sits next to it,
    the installed copy in bin/ has none), and its `target`: the source tree edits and restarts are about. That is
    the running one when it is a source tree, else the examples/phalanx found at or above the project root
@@ -1670,15 +1660,17 @@ function retargetHarness(root) {
 function snapshotHarness() {
   purgeSnapshots();
 
+  /* installed: bin/phalanx imports ../lib/phalanx, so the copy keeps that shape (snap/bin/phalanx, snap/lib/phalanx) */
   const snap = harness.source ? `${harness.dir.replace(/\/[^/]*$/, '') || '.'}/.phalanx-snap-${getpid()}` : `${controlDir()}/snap-${getpid()}`;
-  const files = harness.source ? `'${harness.dir}/repl.js' '${harness.dir}/ctl.js' '${harness.dir}/lib'` : `'${harness.script}' '${harness.dir}/lib'`;
-  const pipe = popen(`mkdir -p '${snap}' && cp -r ${files} '${snap}/' 2>&1`, 'r');
+  const libDir = `${harness.dir}/../lib/phalanx`;
+  const copy = harness.source ? `cp -r '${harness.dir}/repl.js' '${harness.dir}/ctl.js' '${harness.dir}/lib' '${snap}/'` : `mkdir -p '${snap}/bin' '${snap}/lib' && cp '${harness.script}' '${snap}/bin/' && cp -r '${libDir}' '${snap}/lib/'`;
+  const pipe = popen(`mkdir -p '${snap}' && ${copy} 2>&1`, 'r');
   if(!pipe) return;
   pipe.readAsString();
 
   if(pipe.close() === 0) {
     harness.snapDir = snap;
-    harness.snap = `${snap}/${harness.source ? 'repl.js' : harness.script.replace(/^.*\//, '')}`;
+    harness.snap = harness.source ? `${snap}/repl.js` : `${snap}/bin/${harness.script.replace(/^.*\//, '')}`;
   }
 }
 
@@ -2217,7 +2209,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
     }
 
     await compactHook?.(messages);
-    elideOldToolResults(messages, ctxWindowNow ?? opts.numCtx);
+    elideToBudget(messages, ctxWindowNow ?? opts.numCtx);
     const result = await chatRound(client, messages, opts, abortRef, final ? { toolChoice: 'none' } : { tools });
     shellLeft = result.reasoning || result.content || '';
 
@@ -2362,7 +2354,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
         try {
           if(tc.name === 'for_each') usedForEach = true;
           if(tc.name === 'shell_execute_harness') shellRun = shellUi?.begin(String(tc.args?.script ?? ''), shellLeft) ?? 0;
-          output = await executeTool(tc.name, tc.args, opts.root, confirmRun, askUser, forEach, confirmAst, toolLimits(profileNow()));
+          output = await executeTool(tc.name, tc.args, opts.root, confirmRun, askUser, forEach, confirmAst, { ...toolLimits(profileNow()), scope: messages });
           if(opts.lineCaps) output = capLines(tc.name, output, opts.lineCaps);
           if(tc.name === 'shell_execute_harness' && shellRun) shellUi.finish(shellRun, output);
           // cache the result for duplicate detection
@@ -2563,6 +2555,7 @@ function totalChars(msgs) {
 const HELP_TEXT = `/reset          - clear conversation history (keeps the initial project scan)
 /clear          - wipe conversation history completely, including the initial project scan
 /cd DIR         - change the project directory (~, ~user, - for the previous one) the model works in (file refs, writes, run_command all follow it)
+/stop           - stop the running request, the queue and every sub-agent at once (never queued)
 /exit, /quit    - quit
 /help           - this text
 /keys, /shortcuts [WORD] - the keyboard shortcuts; a word shows only the sections whose title contains it (split, theme, input ...)
@@ -2592,7 +2585,7 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /fallback [NAME|off] - show or set fallback model for auto-failover
 /route [list|smart|fast|cheap|reliable|balanced|auto|profile NAME|MODEL|new] - freellmapi routing: show what the gateway does with this session, pick a sort axis, a named chain or one pinned model; new restarts sticky routing
 /handoff-model [NAME|default] - show or set the local ollama model that writes the summaries of /handoff, /compact, /brief and the failover handoff (Tab completes the installed models)
-/brief [CHARS|refresh|show|save [FILE]] - read CLAUDE.md, README, TODO, BUGS, doc/ and the tree, have the local model condense them to a size fit for this model's window (or CHARS) and make that the project context
+/brief [CHARS|refresh|show|save [FILE]|explore [CHARS]] - read CLAUDE.md, README, TODO, BUGS, doc/ and the tree, have the local model condense them to a size fit for this model's window (or CHARS) and make that the project context (explore: the local model explores the root with read_file, grep and list_directory instead of reading a fixed file list)
 /handoff [--local] [--size N] [--replace] [TEXT] - the model in use writes a document for another assistant (a web chat, another model) from this conversation, reading more files first when the knowledge is not in it yet; TEXT says what to keep and is given to the reader as its instructions. Then copy it to the clipboard / save it. --local has the local summarizer take notes from the results already read instead. The conversation stays unless --replace swaps it for the document. Esc cancels
 /compact [N]    - summarize the older turns now with a local model and keep the last N (default 3) verbatim; also done automatically at --compact-at percent of the context window
 /standby [on|off|probe|switch|MODEL|auto] - the warm standby model: what the gateway would use next, probed with a tool call (--standby starts it on); switch takes it over, MODEL pins one, spawn_agent with model "standby" runs a sub-agent on it
@@ -2628,7 +2621,7 @@ const HELP_SECTIONS = [
   ['conversation', ['/reset', '/clear', '/undo', '/each', '/system', '/context', '/log', '/files']],
   ['project', ['/cd', '/run', '/diff']],
   ['model and gateway', ['/model', '/events', '/route', '/provider', '/fallback', '/compact', '/handoff', '/handoff-model', '/brief', '/standby', '/delegate', '/config', '/skill', '/restart', '/stream', '/tools', '/usage', '/triage', '/budget', '/quota', '/last', '/requests', '/gateway', '/proxy', '/status', '/model health']],
-  ['session', ['/mode', '/verbose', '/view', '/split', '/mouse', '/remote-control', '/queue', '/rename', '/sessions', '/theme', '/env', '/about', '/js', '/help', '/keys', '/exit', '/export']],
+  ['session', ['/mode', '/verbose', '/view', '/split', '/mouse', '/remote-control', '/queue', '/stop', '/rename', '/sessions', '/theme', '/env', '/about', '/js', '/help', '/keys', '/exit', '/export']],
 ];
 
 /** commands whose output the TUI shows as a panel (/js writes past std.out, /each talks to the model) */
@@ -3190,7 +3183,7 @@ function completeArgs(cmd, args, word) {
     case '/help':
       return n === 0 ? HELP_TEXT.match(/^\/[a-z-]+/gm).map(c => c.slice(1)) : [];
     case '/brief':
-      return n === 0 ? ['refresh', 'show', 'save'] : [];
+      return n === 0 ? ['refresh', 'show', 'save', 'explore'] : [];
     case '/handoff-model':
       return n === 0 ? ['default', ...localOllamaModels()] : [];
     case '/handoff':
@@ -3219,6 +3212,7 @@ function completeArgs(cmd, args, word) {
     case '/about':
     case '/reset':
     case '/clear':
+    case '/stop':
     case '/exit':
     case '/quit':
     case '/files':
@@ -4647,6 +4641,9 @@ async function main() {
 
   if(saved) {
     if(!opts.resume) console.log(note(`resumed session from ${store.path}: ${messages.length} messages`, 'resume'));
+
+    /* the scrollback of the earlier run is gone: draw the saved messages again (not sent to the model) */
+    if(tui?.active && !opts.quiet && !opts.failsafe) for(const { kind, text } of replayEntries(messages, { width: tui.width })) inKind(kind, () => console.log(text));
   } else if(!opts.failsafe && (opts.label !== 'bridge' || opts.scan)) {
     console.log(note(`scanning project layout...`, 'wait'));
 
@@ -5979,9 +5976,11 @@ async function main() {
         return void console.log(`\x1b[32m✓ Brief saved to:\x1b[0m ${path} ${dim(`(${last.brief.length} chars)`)}`);
       }
 
-      const chars = /^\d+$/.test(arg) ? +arg : briefSize(ctxWindowNow ?? opts.numCtx);
+      const explore = /^explore(\s|$)/.test(arg);
+      const sizeArg = explore ? arg.slice('explore'.length).trim() : arg;
+      const chars = /^\d+$/.test(sizeArg) ? +sizeArg : briefSize(ctxWindowNow ?? opts.numCtx);
       const model = opts.handoffModel ?? HANDOFF_MODEL;
-      console.log(waveNote(`brief: ${chars} chars for ${opts.model}${/^\d+$/.test(arg) ? '' : ` (a ${fmtNum(ctxWindowNow ?? opts.numCtx)}-token window)`}, condensed by ${model} ...`));
+      console.log(waveNote(`brief: ${chars} chars for ${opts.model}${/^\d+$/.test(sizeArg) ? '' : ` (a ${fmtNum(ctxWindowNow ?? opts.numCtx)}-token window)`}, ${explore ? 'explored' : 'condensed'} by ${model} ...`));
 
       let cancelled = false;
       abortRef.current = () => {
@@ -5993,7 +5992,15 @@ async function main() {
 
       let r;
       try {
-        r = await buildBrief(opts.root, { size: chars, model, host: opts.host, port: opts.port, refresh: arg === 'refresh', onProgress: line => console.log(dim(line)), register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') });
+        const watch = { onProgress: l => console.log(dim(l)), register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') };
+        if(explore) {
+          const x = await exploreProject(opts.root, { size: chars, model, host: opts.host, port: opts.port, ...watch });
+          if(x) {
+            storeBrief(opts.root, x.brief, model);
+            r = { brief: x.brief, files: x.reads, by: model, explored: x };
+          } else if(!cancelled) console.log(note('explore failed, condensing the documents instead'));
+        }
+        if(!cancelled) r ??= await buildBrief(opts.root, { size: chars, model, host: opts.host, port: opts.port, refresh: arg === 'refresh', onProgress: line => console.log(dim(line)), register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') });
       } finally {
         abortRef.current = null;
       }
@@ -6012,7 +6019,7 @@ async function main() {
       }
 
       saveSession();
-      console.log(waveNote(`brief in place: ${r.brief.length} chars from ${r.files} documents${r.cached ? ' (cached)' : ''}; /brief show prints it, /brief refresh rebuilds, /brief CHARS sets the size`));
+      console.log(waveNote(`brief in place: ${r.brief.length} chars from ${r.files} ${r.explored ? `files read in ${r.explored.rounds} rounds, ~${fmtNum(r.explored.tokens)} tokens` : 'documents'}${r.cached ? ' (cached)' : ''}; /brief show prints it, /brief refresh rebuilds, /brief CHARS sets the size`));
       return;
     }
 
@@ -6268,12 +6275,15 @@ async function main() {
     if(repeatsJob) finalText += '\n\n(This job repeats over many things: list ALL of the items the request names (e.g. every function declared in the header - not only the files attached above) and call for_each once - do not do them yourself one by one, and do not just describe a plan.)';
 
     const turnMsg = { role: 'user', content: finalText, request: effectivePrompt };
+    elideOldTurns(messages);   // the results of turns before the last one are stubs from here on
     messages.push(turnMsg);
 
     let reply;
     const writesBefore = writeCount;
     try {
-      reply = await runToolLoop(client, messages, opts, log, confirmRun, askUser, abortRef, forEach);
+      const direct = directEdit(effectivePrompt, opts, TOOLS.map(t => t.name));
+      if(direct && !opts.quiet) console.log(note(`direct edit task: ${direct.tools.length} tools, at most ${direct.opts.maxRounds} rounds`));
+      reply = await runToolLoop(client, messages, direct?.opts ?? opts, log, confirmRun, askUser, abortRef, forEach);
     } catch(e) {
       if(e.stopped || stopRequested) console.log(note('stopped (Esc ×3 or Ctrl-C ×2): the loop was interrupted', 'warn'));
       else PrintError(e);
@@ -6401,6 +6411,7 @@ async function main() {
   };
   repl.onPrompt = (kind, text) => control?.event({ type: 'waiting', kind, text });
   repl.onPromptEvent = ev => control?.event(ev);   // ask_open / ask_resolved
+  repl.onExit = flushState;   // every way out (/exit bypass, Ctrl-D) saves the state first
   repl.addCleanupHandler(() => repl.prompts.cancelAll('exit'));   // nothing waits on a session that ends
   repl.addCleanupHandler(() => control?.close());
   repl.addCleanupHandler(() => restarting || removeSnapshot());
@@ -6764,6 +6775,7 @@ async function main() {
   repl.onStop = () => {
     stopRequested = true;
   };
+  repl.pendingSubAgents = () => activeSubClients.size;
 
   /* a kill (SIGTERM, a closed terminal) must not lose the 20 s quota snapshot, the 5 s cooldowns and the ratings */
   for(const sig of [15, 1]) signal(sig, () => (flushState(), repl.exit(128 + sig)));

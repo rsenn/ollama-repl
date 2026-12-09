@@ -1,6 +1,6 @@
-# phalanx: installs the harness (repl.js, ctl.js, lib/) and bootstraps its dependency qjs-lws.
+# phalanx: installs the harness (bin/phalanx, bin/phalanx-ctl, lib/phalanx/) and bootstraps its dependency qjs-lws.
 #
-#   cmake -S . -B build && cmake --install build       # bin/phalanx, bin/lib/ (prefix /usr/local)
+#   cmake -S . -B build && cmake --install build       # bin/phalanx, lib/phalanx/ (prefix /usr/local)
 #
 # qjs-lws (lws.so, the JS wrappers lws/*.js, fetch, serve, ...) is found, else cloned and built:
 #   1. QJS_LWS_ROOT (cache, or the environment), then ../quickjs/qjs-lws, ../qjs-lws, third_party/qjs-lws
@@ -11,8 +11,9 @@
 # quickjs-native-bindings layer); BUILD_QUICKJS, QUICKJS_ENGINE and QUICKJS_GIT_URL are passed through.
 #
 # lib/ imports qjs-lws by a source-tree path (../../../quickjs/qjs-lws/lib/...); installed, those modules sit in
-# the qjsm module dir ('lws/context.js', 'logger.js'), so the copies in bin/lib/ get that prefix stripped.
-# Rewritten at configure time: re-run cmake after an edit under lib/.
+# the qjsm module dir ('lws/context.js', 'logger.js'), so the copies in lib/phalanx/ get that prefix stripped.
+# The installed scripts import './lib/x.js' as '../lib/phalanx/x.js' (relative to bin/).
+# Rewritten at configure time: re-run cmake after an edit under lib/, repl.js or ctl.js.
 cmake_minimum_required(VERSION 3.16)
 project(phalanx NONE)
 
@@ -113,13 +114,26 @@ endif()
 
 # ---- the harness -------------------------------------------------------------------------------------------
 
-install(PROGRAMS repl.js DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME phalanx)
-install(PROGRAMS ctl.js DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME phalanx-ctl)
+# the library goes to <prefix>/lib/phalanx, the scripts in bin/ import it from there
+set(PHALANX_LIBDIR "lib/phalanx" CACHE STRING "where the library (lib/) is installed, relative to the prefix")
+file(RELATIVE_PATH BIN_TO_LIB "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}" "${CMAKE_INSTALL_PREFIX}/${PHALANX_LIBDIR}")
 
 set(LIB_BUILD_DIR "${CMAKE_CURRENT_BINARY_DIR}/lib")
+set(BIN_BUILD_DIR "${CMAKE_CURRENT_BINARY_DIR}/bin")
 # wiped each configure: a renamed or removed source file must not leave a stale copy behind
-file(REMOVE_RECURSE "${LIB_BUILD_DIR}")
-file(MAKE_DIRECTORY "${LIB_BUILD_DIR}")
+file(REMOVE_RECURSE "${LIB_BUILD_DIR}" "${BIN_BUILD_DIR}")
+file(MAKE_DIRECTORY "${LIB_BUILD_DIR}" "${BIN_BUILD_DIR}")
+
+foreach(SCRIPT repl.js:phalanx ctl.js:phalanx-ctl)
+  string(REPLACE ":" ";" SCRIPT "${SCRIPT}")
+  list(GET SCRIPT 0 SCRIPT_SRC)
+  list(GET SCRIPT 1 SCRIPT_NAME)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${SCRIPT_SRC}")
+  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/${SCRIPT_SRC}" CONTENTS)
+  string(REGEX REPLACE "(['\"])\\./lib/" "\\1${BIN_TO_LIB}/" CONTENTS "${CONTENTS}")
+  file(WRITE "${BIN_BUILD_DIR}/${SCRIPT_NAME}" "${CONTENTS}")
+  install(PROGRAMS "${BIN_BUILD_DIR}/${SCRIPT_NAME}" DESTINATION "${CMAKE_INSTALL_BINDIR}")
+endforeach()
 
 set(LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib")
 file(GLOB_RECURSE LIB_FILES CONFIGURE_DEPENDS "${LIB_DIR}/*.js")
@@ -133,7 +147,7 @@ foreach(LIB_FILE ${LIB_FILES})
   file(WRITE "${LIB_BUILD_DIR}/${LIB_FILE_REL}" "${CONTENTS}")
 endforeach()
 
-install(DIRECTORY "${LIB_BUILD_DIR}/" DESTINATION "${CMAKE_INSTALL_BINDIR}/lib" FILES_MATCHING PATTERN "*.js")
+install(DIRECTORY "${LIB_BUILD_DIR}/" DESTINATION "${PHALANX_LIBDIR}" FILES_MATCHING PATTERN "*.js")
 
 # ---- phalanxd: the web console, a runit service ---------------------------------------------------------------
 
@@ -146,7 +160,7 @@ set(PHALANXD_PORT "8099" CACHE STRING "port phalanxd listens on")
 
 # BUILD_ID: the git state of this source tree at install time; lib/build-id.js reads it, usage.jsonl rows carry it
 install(CODE "execute_process(COMMAND git -C \"${CMAKE_CURRENT_SOURCE_DIR}\" describe --always --dirty OUTPUT_VARIABLE _id OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-file(WRITE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/BUILD_ID\" \"\${_id}\\n\")")
+file(WRITE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/phalanx/BUILD_ID\" \"\${_id}\\n\")")
 install(PROGRAMS tools/triage.js DESTINATION "share/phalanx")   # run by /triage
 install(DIRECTORY web/ DESTINATION "share/phalanx/web" FILES_MATCHING PATTERN "*.html" PATTERN "*.js" PATTERN "*.css")
 

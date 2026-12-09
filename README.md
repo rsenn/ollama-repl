@@ -234,7 +234,8 @@ qjsm repl.js [--provider ollama|gemini|openai|freellm|bridge] [--model NAME] [--
 (`qjsm`, not `qjs` - the REPL's service loop needs `os`/`std` available as
 globals, which `qjsm` does by default; plain `qjs` needs `--std` for the
 same effect.) Once installed (see the repo root's `CMakeLists.txt`), it's
-just `phalanx [...]` from `bin/`.
+just `phalanx [...]` from `bin/`; the library is in `<prefix>/lib/phalanx/`, `BUILD_ID`, `web/` and
+`triage.js` in `<prefix>/share/phalanx/`.
 
 `--root` is the project directory file references and writes are resolved
 against - defaults to the current directory.
@@ -891,7 +892,7 @@ contains the word. The table is generated from `lib/tui/keys-help.js`, so it can
 
 | Keys | What it does |
 | --- | --- |
-| `Esc`, `Ctrl-C` | cancel the running request; Esc ×3 or Ctrl-C ×2 within 2 s stops the whole loop and clears the queue (a lone Esc with nothing running is ignored) |
+| `Esc`, `Ctrl-C` | cancel the running request; Esc ×3 or Ctrl-C ×2 within 2 s (or `/stop`) stops the whole loop and clears the queue (a lone Esc with nothing running is ignored) |
 | `Esc Esc` | on an empty line, quit |
 | `Ctrl-X Ctrl-S` | send the typed prompt now: it goes ahead of the queue and cancels the running request |
 | `Shift-Tab`, `Alt-Tab` | cycle the mode: plan, auto, manual, edits |
@@ -1000,10 +1001,18 @@ sequences removed the text is exactly what was sent or received
 
 ## Coding work
 
-Tools the model has: `list_directory`, `read_file` (optional line range),
-`grep`, `insert_above`, `edit_file`, `write_file` (all confined to the
+Tools the model has: `list_directory`, `read_file` (optional line range, or
+`ranges` for several slices in one call), `grep` (`context` lines around a
+match), `insert_above`, `edit_file`, `write_file` (all confined to the
 project root; `/undo` restores what the last prompt changed, `/diff` shows
-`git diff`), `for_each`, `run_command`, `ask_user`.
+`git diff`), `for_each`, `run_command`, `ask_user`. The result of an edit shows
+the changed lines (numbered, 3 around), so no read-back is needed; a range
+already in the conversation is answered with a line, not the text again.
+
+A prompt that starts with `DIRECT EDIT TASK` runs with only the edit tools
+(`list_directory`, `read_file`, `grep`, `insert_above`, `edit_file`,
+`write_file`, `run_command`) and at most 15 rounds: for a bounded job whose
+edits you spelled out, with less schema in every request.
 
 `/cd DIR` changes the project directory the model works in mid-session
 (`~`, `~user`, quotes, and `-` for the previous directory; Tab completes
@@ -1139,6 +1148,7 @@ the raw events.
 - `/reset` - clear the conversation history (keeps the initial project scan)
 - `/clear` - wipe the conversation history completely, including the
   initial project scan
+- `/stop` - the whole-loop stop at once (like Ctrl-C ×2 or Esc ×3): the running request, the queue and the sub-agents end, and the line says what was stopped; it is never queued. `nothing to stop` when idle
 - `/exit` / `/quit` - quit (Ctrl-D also works)
 - `/help` - list commands
 - `/keys`, `/shortcuts [word]` - the keyboard shortcuts (see "Keyboard shortcuts" above)
@@ -1155,7 +1165,7 @@ the raw events.
 - `/route [list|smart|fast|cheap|reliable|balanced|auto|profile NAME|MODEL|new]` - freellmapi routing control, see [Routing](#routing-through-the-gateway).
 - `/compact [N]` - summarize the older turns now and keep the last `N` (default 3) verbatim, see [Compaction](#compaction).
 - `/handoff-model [NAME|default]` - show or set, at runtime, the local ollama model that writes the summaries (`/handoff`, `/compact`, `/brief`, the failover handoff); Tab completes the models `ollama list` shows, a name that is not installed is refused. Saved with the session (a restart keeps it); `--handoff-model` and the `handoffModel` setting give the start value.
-- `/brief [CHARS|refresh|show]` - read CLAUDE.md, AGENTS.md, README, TODO, BUGS, ChangeLog, `doc/` and the other text files (at most 40, the first 40000 characters of each) and the project tree, have the local summarizer model (`qwen3:4b-instruct`, `--handoff-model`) condense the documents, and make the result the project context of the session (it replaces the automatic start scan). The size follows the model that will read it: about 8% of its context window in characters (1500 to 12000), or `CHARS`. The tree is rendered by the harness (shallower until it fits a third of the size), not by the model. The result is cut to the size when the small model overshoots, and cached per project (size, model, file times), so an unchanged project answers at once; `refresh` rebuilds, `show` prints the last brief.
+- `/brief [CHARS|refresh|show|explore]` - read CLAUDE.md, AGENTS.md, README, TODO, BUGS, ChangeLog, `doc/` and the other text files (at most 40, the first 40000 characters of each) and the project tree, have the local summarizer model (`qwen3:4b-instruct`, `--handoff-model`) condense the documents, and make the result the project context of the session (it replaces the automatic start scan). The size follows the model that will read it: about 8% of its context window in characters (1500 to 12000), or `CHARS`. The tree is rendered by the harness (shallower until it fits a third of the size), not by the model. The result is cut to the size when the small model overshoots, and cached per project (size, model, file times), so an unchanged project answers at once; `refresh` rebuilds, `show` prints the last brief. `/brief explore [CHARS]` lets the local model explore the root itself with `read_file`, `grep` and `list_directory` (the harness lists the root first and makes it read at least 3 files before it may answer; `lib/project/explore.js`); it falls back to the condensing above when the model fails.
 - `/handoff [--local] [--size N] [--replace] [TEXT]` - writes a document for another assistant that has seen neither the conversation nor the files (a web chat such as Gemini, another model): the model in use (e.g. a gateway model) writes it from the conversation and may take tool rounds to read more files first when the knowledge is not in the conversation yet (names, signal flow, parameters, formulas, no history). `TEXT` says what to keep and is put at the top as the instructions for the reader. About 24000 characters, `--size N` changes that. Afterwards it asks, like `/export`, whether to copy the document to the clipboard, save it (`<date>-<session>-handoff.txt`), both or neither (not asked when input is piped). The conversation is left as it is (the question and the tool rounds are dropped again), `--replace` swaps it for the document. `--local` has the local summarizer model (`/handoff-model`) take notes from the results already read instead, without tool rounds or gateway use; this is also the fallback when the conversation does not fit the model's window or the model fails or answers too short. Esc cancels.
 - `/fallback [MODEL|off]` - show, set or clear the fallback model (`--fallback-model`) used when the current one fails.
 - `/provider [NAME]` - show the provider; with a name, restart into that provider (see `/restart`) with the conversation kept. `--model` is dropped, the new provider's default applies.
@@ -1309,8 +1319,8 @@ documented afterwards, and only read, not run - see TODO.md.
     tree ...`).
   - **Fallback**: a copy of what runs (source: `repl.js`, `ctl.js`, `lib/`
     in `examples/.phalanx-snap-PID`, the same depth so the relative
-    imports resolve; installed: the script and its `lib/` in the control
-    directory; removed at exit, stale ones of dead processes purged) is
+    imports resolve; installed: `bin/phalanx` and `lib/phalanx/` in the control
+    directory, same shape; removed at exit, stale ones of dead processes purged) is
     run instead, resuming from a backup of the state, when the new process
     exits with an error within 15 seconds.
   - **Edits to the harness ask**: `edit_file`, `insert_above` and

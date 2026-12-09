@@ -1,0 +1,41 @@
+/* test-context-trim.js: old tool results become stubs at a new prompt and when the history is over the budget */
+import { elideOldTurns, elideToBudget, isStub } from '../lib/agent/context-trim.js';
+
+const check = (what, ok) => {
+  if(!ok) throw new Error(`test-context-trim: ${what}`);
+};
+const big = n => 'x'.repeat(n);
+const tool = (n, id) => ({ role: 'tool', name: 'read_file', toolCallId: id, content: big(n) });
+
+/* a new prompt: results before the last completed turn go, the last turn's stay */
+const msgs = [
+  { role: 'system', content: 'sys' },
+  { role: 'user', content: '(automatic project scan at session start)\n\n' + big(5000) },
+  { role: 'assistant', content: "Got it" },
+  { role: 'user', content: 'turn 1' },
+  tool(3000, 'a'),
+  tool(50, 'small'),
+  { role: 'assistant', content: 'done 1' },
+  { role: 'user', content: 'turn 2' },
+  tool(4000, 'b'),
+  { role: 'assistant', content: 'done 2' },
+];
+check('two old results are cut', elideOldTurns(msgs) === 1);
+check('the result of turn 1 is a stub', isStub(msgs[4]) && msgs[4].content.includes('3000 chars'));
+check('a short result stays', msgs[5].content.length === 50);
+check('the last turn stays', msgs[8].content.length === 4000);
+check('the project scan stays (a user message)', msgs[1].content.length > 5000);
+check('running it again cuts nothing more', elideOldTurns(msgs) === 0);
+
+/* the budget: oldest first, the newest 4 stay, cut down to 70% */
+const hist = [{ role: 'user', content: 'go' }];
+for(let i = 0; i < 12; i++) hist.push({ role: 'assistant', content: 'a' }, tool(10000, `t${i}`));
+check('under the budget: nothing', elideToBudget([{ role: 'user', content: 'hi' }, tool(300, 'z')], 1000000) === 0);
+const cut = elideToBudget(hist, 1000000);
+check('over the budget: some are cut', cut > 0 && cut <= 8);
+check('the oldest go first', isStub(hist[2]) && !isStub(hist[hist.length - 1]));
+check('the newest 4 stay', hist.slice(-8).filter(m => m.role === 'tool').every(m => !isStub(m)));
+check('cut down to 70% of 24k tokens', hist.reduce((n, m) => n + m.content.length, 0) <= 24000 * 2.5 * 0.7 + 10000);
+check('a small window wins over the absolute budget', elideToBudget([{ role: 'user', content: 'u' }, tool(9000, 'q'), tool(9000, 'r'), tool(9000, 's'), tool(9000, 't'), tool(9000, 'v'), tool(9000, 'w')], 8000) > 0);
+
+console.log('test-context-trim: ok');

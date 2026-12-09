@@ -263,3 +263,20 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 20:30 - roman
 
 > record every pending task
+
+## 2026-12-09 13:05 - roman
+
+> we still have problems with ESC and Control-C and /exit .... /exit can get queued, but it should act immediately
+
+## 2026-12-09 14:40 - roman
+
+> we found out that qwen3:4b-instruct (local on ollama) can do tool-calling and does nice project-root-exploration... we already got a command in the harness for project exploration i think, but we need to rework and test it...  do the pending Item 4-7
+
+## 2026-12-09 14:27 - roman
+
+> Ctrl-C x2: the whole loop is interrupted <- only show this when there really are tasks/agents to still interrupt.... (and show how many and what that would be)
+
+> we also want a /stop command that takes effect immediately
+
+> if "remote > You are working in /home/roman/Sources/shish (C, a POSIX shell with builtin utilities). Your context was just cleared; everyt....." gets bigger than 1 screen or say half of the screen, then abbreviate it, except when verbose mode is in effect, then show the full...   maybe we should also show remote commands in a pane? a pane which has a ruby-red border by default
+

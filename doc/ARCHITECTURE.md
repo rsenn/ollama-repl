@@ -155,6 +155,12 @@ shared part to the base. Tests stay flat in `tests/`. Moves are done with
 `move-modules -g -X -m MAP -r .` (tool-registry), never by hand; install rule, `smoke.sh` and `check-names.cjs` find
 `lib/` files recursively.
 
+**Install layout (decided 2026-12-09).** `bin/phalanx`, `bin/phalanx-ctl`; the library in `<prefix>/lib/phalanx/`
+(`PHALANX_LIBDIR`); `BUILD_ID`, `web/`, `triage.js` in `<prefix>/share/phalanx/`. cmake writes the scripts with
+`'./lib/x.js'` as `'../lib/phalanx/x.js'` (relative to `bin/`), so the library is found whatever the prefix. The
+restart snapshot of an installed copy keeps that shape: `snap/bin/phalanx`, `snap/lib/phalanx/`. It assumes the default
+`lib/phalanx` next to `bin/`. An older install left `bin/lib/` behind: remove it by hand.
+
 ### Entry points
 
 | File | What |
@@ -254,10 +260,13 @@ shared part to the base. Tests stay flat in `tests/`. Moves are done with
 | `lib/session/session-cache.js` | `cacheDir`, `sessionKey`, `sessionDir`, `sessionFile`, `loadSessionState`/`saveSessionState`, `debugLogPath`. |
 | `lib/session/session-store.js` | `SessionStore`: `session.json` (messages, baseline; no queue). |
 | `lib/session/session-log.js` | `SessionLog`: plain-text transcript. |
+| `lib/agent/direct-edit.js` | `directEdit`: the tool subset and round cap of a `DIRECT EDIT TASK` prompt. Test: `tests/test-direct-edit.js`, `tests/test-tool-batching.js` (ranges, context, snippet). |
+| `lib/agent/context-trim.js` | `elideOldTurns`, `elideToBudget`, `isStub`: tool results cut to stubs. Test: `tests/test-context-trim.js`, `tests/test-read-dedupe.js`. |
+| `lib/session/replay.js` | `replayEntries`: the saved messages as transcript entries; a resumed session (and a restart) draws them into the scrollback. Test: `tests/test-replay.js`. |
 | `lib/config.js` | `SETTINGS`, `globalSettings`, `setSetting`, `loadEnvFile`, `userSystemPrompt`, `writeConfigFile` (atomic write). |
 | `lib/session/persist.js` | `appendUsage`, `readUsage`, `saveQuota`, `loadQuota`, `flushPersist`, `trimLogs`. |
 | `lib/project/file-refs.js`, `lib/project/file-blocks.js`, `lib/project/file-exchange.js`, `lib/project/sent-files.js` | File names/globs in a prompt are attached; `File: path` blocks in a reply are written; diffs of what was exchanged. |
-| `lib/project/project-brief.js`, `lib/project/reference-files.js`, `lib/project/binding-context.js`, `lib/project/imports.js` | Project scan, reference docs for QuickJS projects. |
+| `lib/project/project-brief.js`, `lib/project/explore.js` (`/brief explore`), `lib/project/reference-files.js`, `lib/project/binding-context.js`, `lib/project/imports.js` | Project scan, reference docs for QuickJS projects. |
 | `lib/agent/skills.js` | `/skill`: instruction files loaded into the conversation. |
 | `lib/match.js`, `lib/paths.js` | Glob matching, `~` expansion. |
 | `lib/run-command.js` | `runCommand`. |
@@ -344,6 +353,28 @@ One file, in this order (use the names to navigate):
 
 ## 7. The life of a prompt
 
+**Context trimming (decided 2026-12-09, `lib/agent/context-trim.js`).** The cost of a task is the history re-sent every
+round, so tool results are cut to a stub (`(output elided to save context: N chars - run the tool again if needed)`):
+(1) `elideOldTurns` at each new prompt: results of every turn before the last completed one (the last stays for a
+`continue`); (2) `elideToBudget` before each request: over min(window, 24k tokens) the oldest results go down to 70%
+of the budget, the newest 4 stay (70%: each cut changes the prefix a provider caches, so cut rarely and much).
+(3) `read_file` (`readFile` in `tool-requests.js`) answers a range that is inside earlier reads of the same unchanged
+file (size:mtime) with one line when that text is still in the conversation (`limits.scope` = the messages; found by
+the text itself, tool call ids repeat), else the text. A sub-agent has its own scope. Fewer rounds (decided
+2026-12-09): `read_file` takes `ranges` (up to 6 slices), `grep` takes `context` (0-5), the system prompt says several
+independent calls may go in one message (they run in order, which also covers several edits: no `multi_edit` tool, a
+schema costs tokens in every request); `edit_file` and `insert_above` return the changed lines +-3, numbered
+(`snippet`), so no read-back round. A prompt starting `DIRECT EDIT TASK` runs `directEdit` (`lib/agent/direct-edit.js`):
+7 tools, at most 15 rounds. Not done, on purpose: removing tool schemas in general (`spawn_agent` stays when delegation
+is off); a sticky model per turn (the switches seen were the failover skipping rate-limited routes, see events.jsonl:
+it works, and the new model's cache starts at 0 whatever we do).
+
+**Replay on resume (decided 2026-12-09).** A resumed session or restart draws the saved messages (last 200, framed by
+"earlier in this session" / "now" rules) into the scrollback, after the resume note; they are not sent to the model
+again. Prompts and replies as live; a tool call is one `●` line plus one `⎿` result line (kind 2), the full result a
+panel only the verbose view shows (kind 1), as live. Not drawn: the system prompt, the project scan, panels and
+slash command output (never saved). Results the context trimmer elided show their stub; compacted turns, one note.
+
 **Interrupting (decided 2026-11-26).** A lone Esc while the harness works aborts the step that is running (the request,
 a wait, a tool) and the loop around it decides what comes next; a `/each` or `for_each` batch goes on with the next
 item. **Esc three times, or Ctrl-C twice (decided 2026-12-08), within 2 seconds stops the whole turn**: `stopRequested` is set, the running step is aborted, the
@@ -355,7 +386,9 @@ when the next turn starts and when this one ends. Slash commands that only show 
 Ctrl-C while a request runs (decided 2026-12-08): the 1st press aborts the running step, a 2nd within 2 s does what Esc
 ×3 does (`createInterrupt` in `lib/tui/press-counter.js`, `#haltAll` in `chat-repl.js`); it never quits while busy,
 idle it is the base REPL's own (an empty line asks to press again). The prompt queue is volatile: not in `session.json`
-or the restart state, never restored, so a start is idle. Stop gate (`createStopGate`, `lib/agent/loop-control.js`):
+or the restart state, never restored, so a start is idle. Force quit (decided 2026-12-09): Ctrl-C ×3 within 2 s, or
+one Ctrl-C within 5 s after a Ctrl-C ×2 / Esc ×3 stop (the stop can take longer than the 2 s window: the 3rd press
+must not start counting again). Stop gate (`createStopGate`, `lib/agent/loop-control.js`):
 the same tool failing (`error...`) 3 times in a row ends the turn after the round's results, with a system message
 `STOP GATE TRIGGERED: ...`.
 
@@ -1836,3 +1869,21 @@ for sub-agents). The docs brief and DELEGATE_NOTES tell it to use targeted paths
 model as one plain request without tools (`lib/agent/ingest.js`, `ingestRun`): up to 60 files, one from each path in turn (a
 survey of fifty directories reads each), a file over 12 KB as head 8 KB and tail 4 KB, answers folded to `path: notes` lines. Use it
 for a plain read-and-summarize of known files. The Ollama client's request timeout is 15 minutes (cold start, large context).
+
+### Project exploration (`lib/project/explore.js`, decided 2026-12-09)
+
+`/brief explore [CHARS]` has the local handoff model (default `qwen3:4b-instruct`) explore the project root with the
+read-only tools `list_directory`, `read_file`, `grep` (the normal `executeTool`, so the same path rules and caps),
+instead of condensing pre-picked files. Measured with a spike: the 4B model calls tools correctly but stops after one
+listing and writes the brief from file names. So the harness steers:
+
+- the first `list_directory .` is run by the harness and put in as the first tool result (one round saved);
+- a final answer before 3 distinct files were read is refused with a nudge naming unread docs (`pickDocs` order),
+  at most 2 nudges, then the answer is taken as it is;
+- at most 10 rounds, each tool result cut to 4000 chars, thinking off, `numCtx` 16384; round 10 has no tools and asks
+  for the brief (one-time-pad: the model grepped for 9 rounds and never answered, so it was `null` before this rule);
+- the brief is the harness-rendered tree (`renderTree`, as in `buildBrief`) plus the model's answer, cut to CHARS;
+- a failed run (model unreachable, no answer) returns null and `/brief` falls back to the condenser path.
+
+The client is injected (`o.client`) so the loop is tested with a scripted fake; the live check is `tests/test-explore.js`
+with `LIVE=1`. Open: whether explore becomes the default of `/brief` (decide after the live runs).

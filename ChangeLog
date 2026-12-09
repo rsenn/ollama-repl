@@ -1,5 +1,104 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/tui/abbreviate.js (abbreviate): New.  Text longer than half the
+	screen keeps its first rows and says how much was left out.
+	* lib/tui/chat-repl.js (handleCmd): A remote prompt is shown
+	abbreviated unless the verbose view is on; what is sent to the model
+	is unchanged.
+	* tests/test-abbreviate.js: New.
+
+	* lib/tui/pending-text.js (pendingText): New.  What a stop would end
+	besides the running request, in words ("2 queued prompts, 1
+	sub-agent"); empty when nothing.
+	* lib/tui/chat-repl.js (sigintHandler, #haltAll, #pendingText,
+	handleCmd): The Ctrl-C hint names what a second press also stops and
+	is left out when that is nothing; the stop line says what was
+	stopped.  New /stop: the whole-loop stop at once, never queued;
+	"nothing to stop" when idle.
+	* repl.js (pendingSubAgents, HELP_TEXT, completion), README.md,
+	lib/tui/keys-help.js: /stop; sub-agent count for the hint.
+	* tests/test-pending-text.js: New.
+
+	* lib/project/project-brief.js (listFiles, listToFile): The file list
+	goes through a temp file.  runCommand cuts its output at 32 KB and
+	splices a truncation marker in; the marker, cut paths and find's
+	stderr ended up as "files" in /brief trees (any repo over ~600
+	files).  New listToFile.
+	* tests/test-brief-list.js: New.  1500 files listed whole.
+
+	* lib/project/explore.js (exploreProject): New.  The local model
+	explores the project root with read_file, grep and list_directory;
+	the harness lists the root first, refuses an answer before 3 files
+	were read (2 nudges), caps rounds (10) and results (4000 chars); the
+	last round has no tools so an answer must come.
+	* lib/project/project-brief.js (storeBrief): New.  Makes a brief the
+	last one for /brief show and save.
+	* repl.js (/brief): New argument explore [CHARS]; falls back to the
+	condensing path when the exploration fails.  Help, completion,
+	README and doc/ARCHITECTURE.md ("Project exploration") follow.
+	* tests/test-explore.js: New.  Scripted client; LIVE=1 runs the real
+	model.
+
+	* lib/tui/chat-repl.js (ChatREPL#exit, termReadHandler): New exit().
+	Every cleanup handler runs inside try/catch, then std.exit; one that
+	throws no longer keeps the process alive after /exit.  A lone Esc in a
+	dialog takes its last option (it was handed to the editor).
+	* lib/agent/tool-requests.js (runTool, snippet, editFile, insertAbove):
+	read_file takes ranges (up to 6 slices), grep takes context (0-5);
+	the result of edit_file and insert_above shows the changed lines
+	numbered with 3 around (snippet), so no read-back round.  New
+	snippet.
+	* lib/agent/direct-edit.js (directEdit): New.  A prompt starting
+	"DIRECT EDIT TASK" runs with 7 tools and at most 15 rounds.
+	* repl.js: uses it; the system prompt says several independent calls
+	may go in one message and that an edit result needs no read-back.
+	* tests/test-tool-batching.js, tests/test-direct-edit.js: New.
+	* BUGS: read-file-line-count-includes-empty-last-line.
+	* README.md, doc/ARCHITECTURE.md, TODO.md: the above; items 2 and 6
+	of "Token waste" dropped with the reason.
+
+	* lib/agent/context-trim.js (elideOldTurns, elideToBudget, isStub):
+	New.  Tool results of turns before the last one become stubs at a
+	new prompt; over min(window, 24k tokens) the oldest go down to 70%,
+	the newest 4 stay.  Replaces elideOldToolResults, which measured only
+	against the window (a gateway model's is huge: it never cut).
+	* repl.js (runToolLoop, runLine): call them; executeTool gets the
+	conversation as limits.scope.
+	* lib/agent/tool-requests.js (readFile, liveRead, covered): a range
+	inside earlier reads of the same unchanged file, whose text is still
+	in the conversation, is answered with a line.  forgetReads is keyed
+	by the full path (edit_file and insert_above passed the relative one,
+	so under a --root or /cd it never matched).
+	* tests/test-context-trim.js, tests/test-read-dedupe.js: New.
+	* doc/ARCHITECTURE.md: "Context trimming".
+
+	* TODO.md: section "Token waste" (7 mitigations, ordered by saving).
+
+	* CMakeLists.txt (PHALANX_LIBDIR): New.  The library is installed in
+	<prefix>/lib/phalanx, not bin/lib; repl.js and ctl.js are written
+	with './lib/' imports made '../lib/phalanx/' (relative to bin/).
+	BUILD_ID goes to share/phalanx.
+	* repl.js (snapshotHarness): an installed copy is kept as
+	snap/bin/phalanx + snap/lib/phalanx, so its imports resolve.
+	* lib/build-id.js (buildId): looks for BUILD_ID in share/phalanx.
+	* README.md, doc/ARCHITECTURE.md: the install layout.
+
+	* lib/session/replay.js (replayEntries): New.  A resumed session or
+	restart draws the saved messages into the scrollback: prompts,
+	replies, a line per tool call and result, the full result as a
+	verbose-only panel; the last 200 messages.
+	* repl.js: draws them after the resume note.
+	* tests/test-replay.js: New.
+	* doc/ARCHITECTURE.md: records it and lists the file.
+
+	* lib/tui/chat-repl.js (sigintHandler, #haltAll): a Ctrl-C within 5 s
+	after a stop (Ctrl-C x2, Esc x3) force quits; the stop may outlast
+	the 2 s window of the three presses.
+	* doc/ARCHITECTURE.md: records it.
+	* lib/tui/chat-repl.js (handleKey): /exit or /quit typed into a dialog
+	and Enter quits.
+	* repl.js: repl.onExit = flushState, so the /exit bypass saves state.
+
 	* TODO.md: section "All pending tasks" (order, loose ends, pointers).
 
 	* lib/gateway/exploration.js (Exploration#run, NO_TOOLS_ERROR): New.
