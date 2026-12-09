@@ -379,3 +379,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 21:58 - roman
 
 > in the Net pane, color the background of every connection card, like in the TUI
+
+## 2026-12-09 22:36 - roman
+
+> no, but it should use agnes model through freellmapi gateway, but /delegate on  and /delegate add should allow it to delegate tasks (and it should be forced to, add it to the system prompt) to local models...

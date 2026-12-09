@@ -125,7 +125,7 @@ import { aboutRows as aboutRowsOf } from './lib/session/about-rows.js';
 import { DelegateLocks } from './lib/agent/delegate-locks.js';
 import { checkNote } from './lib/agent/delegate-check.js';
 import { BackgroundAgents } from './lib/agent/background-agents.js';
-import { Delegates, KINDS, DELEGATE_NOTES, discoverGateway, memoryLines, plainModel } from './lib/agent/delegates.js';
+import { Delegates, KINDS, DELEGATE_NOTES, DELEGATE_REQUIRED, discoverGateway, memoryLines, plainModel } from './lib/agent/delegates.js';
 import { gatewayReport, reportText } from './lib/gateway/gateway-report.js';
 import { releaseRecovered } from './lib/gateway/skips.js';
 import { routingHealth } from './lib/gateway/routing-health.js';
@@ -1757,7 +1757,7 @@ let statsRef = null; /* main()'s stats, for the helpers outside it */
 let lastDelegate = null; /* { id, kind } of the newest delegated run, for /delegate good|bad */
 let delegateCache = { at: 0, ids: [] };
 
-const systemNotes = (root, model) => (isQuickJsProject(root) ? QJS_NOTES : '') + (editsHarness(root) ? SELF_NOTES() : '') + (delegateNotesOn && delegates.enabled ? DELEGATE_NOTES : '') + (profileFor(model)?.notes ?? '') + (skillNotesOn ? skillNotes() : '');
+const systemNotes = (root, model) => (isQuickJsProject(root) ? QJS_NOTES : '') + (editsHarness(root) ? SELF_NOTES() : '') + (delegateNotesOn && delegates.enabled ? delegateNote() : '') + (profileFor(model)?.notes ?? '') + (skillNotesOn ? skillNotes() : '');
 
 /** Replace [INSERT_ROOT_HERE] placeholder with actual root in SYSTEM_PROMPT */
 const formatSystemPrompt = root => SYSTEM_PROMPT.replace('[INSERT_ROOT_HERE]', root);
@@ -1766,18 +1766,21 @@ const formatSystemPrompt = root => SYSTEM_PROMPT.replace('[INSERT_ROOT_HERE]', r
  * Whether a system message is exactly the built-in prompt for `root`, untouched by /system.
  * Only the built-in notes may follow it: a /system +text addition must survive.
  */
-const isDefaultSystem = (m, root) => m?.role === 'system' && m.content.startsWith(formatSystemPrompt(root)) && ![QJS_NOTES, SELF_NOTES(), DELEGATE_NOTES, ...PROFILE_NOTES].reduce((rest, n) => rest.replace(n, ''), m.content.slice(formatSystemPrompt(root).length).split(SKILL_NOTES_HEAD)[0]).trim();
+const isDefaultSystem = (m, root) => m?.role === 'system' && m.content.startsWith(formatSystemPrompt(root)) && ![QJS_NOTES, SELF_NOTES(), DELEGATE_NOTES, DELEGATE_REQUIRED, ...PROFILE_NOTES].reduce((rest, n) => rest.replace(n, ''), m.content.slice(formatSystemPrompt(root).length).split(SKILL_NOTES_HEAD)[0]).trim();
 
 /**
  * A custom /system text replaces the built-in prompt, and with it the note that a sub-agent may take a job (DELEGATE_NOTES):
  * the model then does everything itself. While delegation is on, the note follows a custom text too (once); off removes it.
  */
 const withDelegateNote = text => {
-  const note = delegateNotesOn && delegates.enabled ? DELEGATE_NOTES : '';
-  const bare = String(text ?? '').replace(DELEGATE_NOTES, '');
+  const note = delegateNotesOn && delegates.enabled ? delegateNote() : '';
+  const bare = String(text ?? '').replace(DELEGATE_REQUIRED, '').replace(DELEGATE_NOTES, '');
 
   return note ? `${bare.trimEnd()}${note}` : bare;
 };
+
+/** the delegation note: the permission, plus the rule when a delegate was set by hand */
+const delegateNote = () => DELEGATE_NOTES + (delegates.data.added.length ? DELEGATE_REQUIRED : '');
 
 /** the memory's key of a model: the provider keeps a gateway's name apart from an Ollama one */
 const delegateKey = (opts, id) => `${opts.label ?? opts.provider}:${id}`;
@@ -5907,6 +5910,7 @@ async function main() {
         const kinds = rest.slice(1).filter(k => KINDS.includes(k));
         delegates.add(key(rest[0]), kinds);
         delegateCache.at = 0;
+        refreshPrompt();
         return void console.log(waveNote(`${rest[0]} is a delegate${kinds.length ? ` for ${kinds.join(', ')}` : ''}`));
       }
 
@@ -5915,6 +5919,7 @@ async function main() {
         if(verb === 'remove') delegates.remove(key(rest[0]));
         else delegates.ban(key(rest[0]), verb === 'ban');
         delegateCache.at = 0;
+        refreshPrompt();
         return void console.log(waveNote(`${rest[0]} ${verb === 'remove' ? 'removed from the delegates set by hand' : verb === 'ban' ? 'will not get delegated work' : 'may get delegated work again'}`));
       }
 

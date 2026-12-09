@@ -1,5 +1,17 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent/delegates.js (DELEGATE_REQUIRED): New. The rule that
+	docs, summaries, build wiring and repetitive edits go to
+	spawn_agent, not the primary; added to the system prompt while a
+	delegate was set by hand.
+	* repl.js (delegateNote, withDelegateNote, isDefaultSystem,
+	/delegate add|remove|ban|unban): the note is DELEGATE_NOTES plus
+	DELEGATE_REQUIRED when `/delegate add` was used; these verbs now
+	refresh the system prompt as on|off do. This lets a gateway
+	primary (agnes) be told to hand its work to local Ollama models.
+	* tests/test-delegates.js: DELEGATE_REQUIRED check.
+	* doc/ARCHITECTURE.md (17): "Forced delegation" decision.
+
 	* web/app.js (updateNet), web/style.css (#pane-network .sock): every
 	connection card is on the background colour of its kind (model, cdp,
 	http, tcp by port), with a border in the kind's colour, as in the

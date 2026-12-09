@@ -1143,6 +1143,16 @@ through `chatRound*`, `runToolLoop`, failover (`providerHook.announce`).
 (`findPeers` on the same root, `askPeer`), used by `spawnAgent` and `/delegate`.
 `--worker` makes a session a delegate target.
 
+### Forced delegation (2026-12-09)
+
+Decision: the primary stays on its own provider (agnes through the gateway); local Ollama models
+are its workers. `DELEGATE_NOTES` only says "you can". While delegation is on and at least one
+delegate was set by hand (`/delegate add MODEL`, `delegates.data.added`), `DELEGATE_REQUIRED` is
+appended too: docs, summaries, build wiring and repetitive edits MUST go to `spawn_agent` (model
+left empty), the primary only checks and splices the result. It is the same note for every set
+(constant, so `isDefaultSystem` can strip it); it is a prompt rule, the harness does not refuse
+a primary that does the job itself. `/delegate add|remove` refresh the system prompt, as `on|off` do.
+
 ### Async prompts (2026-12-08)
 
 An approval or question (self-edit, write, run, AST filter, `ask_user`) is a
