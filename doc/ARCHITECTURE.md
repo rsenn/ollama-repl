@@ -1807,6 +1807,13 @@ The tool descriptions, the "Failure recovery" rule of the base prompt, the stop 
 driven by what sessions did, not by taste. The evidence, the method (`tools/triage.js` and the 3-task benchmark), the failure modes
 and the before/after numbers are in [`TRIAGE.md`](TRIAGE.md). Change a guard only with new numbers from the same tool.
 
+### Interrupts, in order of force (2026-12-09)
+
+Ctrl-C while a request runs: 1st press aborts the request (and every running sub-agent's connection, streams included), 2nd within
+2 s halts the whole loop and empties the prompt queue (`#haltAll`), 3rd within 2 s is the failsafe: the terminal is given back and the
+process ends at once with status 1, nothing saved or cleaned (`#forceQuit`). `/exit` and `/quit` never queue: `handleCmd` runs
+them before the queue check. Ctrl-D while a request runs ends the process at once too.
+
 ### Retries after a failure (decided 2026-12-09)
 
 `chatRound` (repl.js) asks again on another route only when the user did not stop the request. `lib/failover/retry-gate.js`:

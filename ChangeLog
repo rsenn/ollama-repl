@@ -1,5 +1,11 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/tui/chat-repl.js (sigintHandler, #forceQuit, handleCmd),
+	doc/ARCHITECTURE.md: three Ctrl-C within 2 s (and Ctrl-D while a
+	request runs) end the process at once, status 1, after giving the
+	terminal back.  (/exit and /quit bypassing the queue and Ctrl-C x2
+	emptying it were already in c7ef41a.)
+
 	* lib/clients/ollama-client.js (abort, chat, chatStream, #post),
 	repl.js (activeSubClients, abortSubAgents, ChatREPL onAbort):
 	abort() reached only a request still waiting for its first byte; a
