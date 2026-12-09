@@ -1,5 +1,11 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* repl.js (spawnAgent, phaseText, subAgentInfo): a sub-agent model
+	that the gateway does not list but the local Ollama server has is asked
+	of Ollama directly (with `ollama/MODEL`, which already was), never
+	sent to the gateway where it hung.  While a sub-agent runs, every
+	status text ends with "sub-agent: MODEL @ host:port".
+
 	* repl.js (withDelegateNote, /system, /delegate on|off, session load,
 	isDefaultSystem): a custom /system text keeps the delegation note
 	while delegation is on (appended once, removed by /delegate off), so

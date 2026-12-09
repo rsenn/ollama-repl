@@ -692,8 +692,16 @@ function paneSoon() {
 /** 900 -> '900B', 12345 -> '12.1KB' */
 const fmtBytes = n => (n == null ? '-' : n < 1024 ? `${n}B` : n < 1048576 ? `${(n / 1024).toFixed(1)}KB` : `${(n / 1048576).toFixed(1)}MB`);
 
+/** "sub-agent: MODEL @ endpoint" while a sub-agent runs (spawnAgent), else '': every phase text carries it */
+let subAgentInfo = '';
+
 /** the phase in words, null when idle */
 function phaseText() {
+  const t = phaseTextBase();
+  return subAgentInfo ? (t ? `${t} · ${subAgentInfo}` : subAgentInfo) : t;
+}
+
+function phaseTextBase() {
   const m = phase.meta ?? {};
   const secs = Math.max(0.001, (Date.now() - phase.since) / 1000);
 
@@ -714,6 +722,8 @@ function phaseText() {
       return `receiving a tool call, ${fmtBytes(m.bytesIn)} in`;
     case 'tool':
       return `running ${phase.tool}`;
+    case 'sub-agent':
+      return phase.tool;
     case 'you':
       return 'waiting for you';
   }
@@ -1967,6 +1977,14 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
   } else if(viaOllama) chosen = `ollama:${subModel}`;
   else if(subModel && subModel !== opts.model) chosen = delegateKey(opts, subModel);
   if(subModel === 'auto') subModel = undefined;
+
+  /* a name the gateway does not list but the local Ollama server has: asked of Ollama directly, never sent to the gateway
+     (it would hang there, the model is not in its catalog) */
+  if(!viaOllama && !peer && subModel && opts.provider === 'openai' && gatewayRef?.enabled && !gatewayRef.modelsCached().some(m => m.id === subModel) && (ollamaModels() ?? []).includes(subModel)) {
+    viaOllama = true;
+    chosen = `ollama:${subModel}`;
+  }
+
   const t0 = Date.now();
 
   /* another phalanx instance does the job: its own provider, model and tools, isolated by /reset when it is a worker */
@@ -2025,7 +2043,10 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
   };
 
   // Update status to show sub-agent activity
-  if(tui?.active) setPhase('sub-agent', { tool: `spawn_agent: ${task.slice(0, 50)}` });
+  /* the status names the sub-agent's model and the endpoint it is really asked at, so a local model is seen not to go through the gateway */
+  const where = subClient.baseUrl ? subClient.baseUrl.replace(/^https?:\/\//, '').replace(/\/.*$/, '') : `${subClient.host ?? 'localhost'}:${subClient.port ?? 11434}`;
+  subAgentInfo = `sub-agent: ${subModel ?? opts.model} @ ${where}`;
+  if(tui?.active) setPhase('sub-agent', { tool: `${subAgentInfo} - ${task.slice(0, 40)}` });
 
   try {
     const reply = await runToolLoop(subClient, subMessages, subOpts, log, confirmRun, askUser, abortRef, forEach);
@@ -2042,6 +2063,7 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
     }
     return `Sub-agent failed (${subModel ?? opts.model}): ${e.message}`;
   } finally {
+    subAgentInfo = '';
     // Restore original model if we switched
     if(subClient !== parentClient) {
       subClient.destroy();

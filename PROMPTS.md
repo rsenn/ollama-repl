@@ -219,3 +219,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 13:30 - roman
 
 > do all three
+
+## 2026-12-09 14:00 - roman
+
+> Fix spawn_agent routing for local Ollama models (bypass the gateway for ollama/ models or models not in the gateway catalog, OllamaClient at localhost:11434), and show the sub-agent model and its direct endpoint in the status bar ("sub-agent: qwen3:4b-instruct @ localhost:11434"); verify with smoke and top; commit.
