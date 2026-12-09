@@ -1,5 +1,14 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* doc/phalanx/JS-API.md: New.  Draft of the JS host API of shish
+	(openShell, parse/format/check/run, session, fs, errors, backends
+	oneshot/process/util/reactor) and the gaps in shutil.wasm.
+	* doc/phalanx/SPEC.md (4.1): Pointer to it.
+	* doc/phalanx/JS-API.md (8): New section, the browser host: Terminal
+	interface, fetch transport, Worker host, why not inside webassembly.sh.
+	(8.6, 8.7): Two wasm modules in one Worker (quickjs.wasm +
+	shish.wasm), shared VFS, terminal bridge, blocking, build order.
+
 	* lib/tui/session-browser.js (visibleColumns, columnCells, viewOf,
 	nextSort, headerRow, SessionBrowser): The list has a column header
 	row; ←→/f// focus a column, typing filters it, Tab sorts it (ascending,

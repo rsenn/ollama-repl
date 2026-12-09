@@ -104,6 +104,8 @@ Specified, not built:
 | import `phalanx.confirm(json_ptr, json_len) -> i32` | a host callback instead of the fd-0 line: 1 = run, 0 = reject; removes the pipe from the in-process path |
 | exports `sh_parse`, `sh_format`, `sh_splice` (the C API of `src/harness.h`) | let the JS side call them directly |
 
+The JS API on top of these (`openShell`, `run`, `check`, sessions, fs) is drafted in `JS-API.md`.
+
 Open decision: whether the callback replaces the fd-0 protocol or both stay. Both can stay: the fd-0
 line remains the contract for the subprocess path (native `shish`, used by qjsm).
 

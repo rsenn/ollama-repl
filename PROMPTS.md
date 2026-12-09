@@ -315,3 +315,15 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 19:00 - roman
 
 > the /sessions table view should be like /model health with  column headers and sorting/filtering by column ...
+
+## 2026-12-09 19:40 - roman
+
+> so, if we'd have shish.wasm loaded in qjsm/bun and the harness would use it, it would have to communicate by a JS api... (see also doc/phalanx/) can we draft this JS api?
+
+## 2026-12-09 18:14 - roman
+
+> add "browser host" sectiono to JS-API.md
+
+## 2026-12-09 18:22 - roman
+
+> put it in JS-API.md
