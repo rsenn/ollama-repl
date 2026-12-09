@@ -97,7 +97,7 @@ import { modelHeadroom, platformShares } from './lib/gateway/headroom.js';
 import { editRejection, isCommentOnly, repeatsChange } from './lib/agent/edit-check.js';
 import { changedKeys, inspectPayload } from './lib/agent/inspect.js';
 import { PROFILE_NOTES, profileFor, toolLimits } from './lib/agent/model-profiles.js';
-import { createCoverage, createProgress, createReadStreak, createStopGate, itemMissed, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from './lib/agent/loop-control.js';
+import { COMPACT_HINT_TOKENS, CONTINUE_ROUNDS, continueStatus, createCoverage, createProgress, createReadStreak, createStopGate, isBareContinue, itemMissed, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from './lib/agent/loop-control.js';
 import { deepBudget } from './lib/gateway/probe-context.js';
 import { proxyLatency } from './lib/session/usage-baseline.js';
 import { costText, Exploration, isTransientProbe, probeBrief, probeCells } from './lib/gateway/exploration.js';
@@ -2183,6 +2183,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
   const gate = createStopGate();
   /* 3 read-only rounds in a row get one line telling the model to write the plan or the change */
   const streak = createReadStreak();
+  let compactNoted = false;
   let gateTripped = null;
   /* the pre-write rules of lib/agent/edit-check.js: the request of this turn, whether for_each was used, whether it was asked for */
   const request = messages.findLast(m => m.request)?.request;
@@ -2438,6 +2439,11 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       if(!opts.quiet) console.log(note(text, 'warn'));
       emit('loop', text, 'warn');
       return text;
+    }
+
+    if(!compactNoted && (statsRef?.last()?.usage?.prompt ?? 0) >= COMPACT_HINT_TOKENS) {
+      compactNoted = true;
+      if(!opts.quiet) console.log(note(`the last request sent ${fmtNum(statsRef.last().usage.prompt)} prompt tokens: /compact shrinks the conversation`));
     }
 
     const hint = streak.round(result.toolCalls, { change: opts.mode === 'plan' || wantsChange(request ?? ''), spawn: tools.some(t => t.name === 'spawn_agent') });
@@ -6293,6 +6299,13 @@ async function main() {
     if(repeatsJob) console.log(note('added to the prompt: use for_each for a repeated job'));
     if(repeatsJob) finalText += '\n\n(This job repeats over many things: list ALL of the items the request names (e.g. every function declared in the header - not only the files attached above) and call for_each once - do not do them yourself one by one, and do not just describe a plan.)';
 
+    /* a bare `continue` after earlier tool work: a status line and a short round budget, not the whole loop again */
+    const status = isBareContinue(effectivePrompt) ? continueStatus(messages, WRITE_TOOLS) : '';
+    if(status) {
+      finalText += `\n\n${status}`;
+      console.log(note(`continue: at most ${CONTINUE_ROUNDS} rounds, status of the earlier work added`));
+    }
+
     const turnMsg = { role: 'user', content: finalText, request: effectivePrompt };
     elideOldTurns(messages);   // the results of turns before the last one are stubs from here on
     messages.push(turnMsg);
@@ -6302,7 +6315,7 @@ async function main() {
     try {
       const direct = directEdit(effectivePrompt, opts, TOOLS.map(t => t.name));
       if(direct && !opts.quiet) console.log(note(`direct edit task: ${direct.tools.length} tools, at most ${direct.opts.maxRounds} rounds`));
-      reply = await runToolLoop(client, messages, direct?.opts ?? opts, log, confirmRun, askUser, abortRef, forEach);
+      reply = await runToolLoop(client, messages, direct?.opts ?? (status ? { ...opts, maxRounds: Math.min(opts.maxRounds, CONTINUE_ROUNDS) } : opts), log, confirmRun, askUser, abortRef, forEach);
     } catch(e) {
       if(e.stopped || stopRequested) console.log(note('stopped (Esc ×3 or Ctrl-C ×2): the loop was interrupted', 'warn'));
       else PrintError(e);

@@ -491,6 +491,15 @@ rule here first.
   failed routes name a reset time under 2 minutes (`Soonest cooldown reset ~48s`), the wait before the retry is that
   time + 5 s instead of the 30/45/60 s ladder step; with no time, or 2 minutes and more, the ladder stays. The retry cap
   (3) is unchanged. `backoffSecs(attempts, step)` in `lib/tui/transcript-text.js`.
+- *A bare `continue` starts from a status and a short budget* (decided 2026-12-09; nemotron: 3.4 M tokens in 44 requests,
+  MIDI turn 1.5 M). A prompt that is only `continue`, `go on`, `carry on`, `keep going` or `proceed` (any case, one
+  trailing `.` or `!`) is a bare continue. When the conversation holds tool calls of an earlier turn, the turn message gets
+  one line: `[harness] before this: N tool calls (read_file 22, grep 10, ...), changed a.js, b.js; go on from there, do not
+  read again what you have` (names by count, at most 4, files written at most 5), and the turn runs with `maxRounds` at most
+  12 (`CONTINUE_ROUNDS`) instead of `--max-rounds`; a further `continue` gets another 12. Without earlier tool calls it is
+  an ordinary prompt. Not tied to a recorded stop: a user who types `continue` found the last turn unfinished.
+- *A big prompt offers `/compact`.* When one request's prompt tokens reach 90 000 (`COMPACT_HINT_TOKENS`), a note names
+  the size and `/compact`, once per turn. It only informs; `--compact-at` still compacts by itself.
 - Not changed: `MAX_REPEAT_ROUNDS` (exact repeats), `maxRounds`.
 
 **`chatRoundOnce`** is one request: spinner, verbose panels (`showPanel`),

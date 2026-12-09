@@ -1,5 +1,14 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent/loop-control.js (isBareContinue, continueStatus,
+	CONTINUE_ROUNDS, COMPACT_HINT_TOKENS): New.
+	* repl.js (runLine, runToolLoop): A bare `continue` after tool work
+	gets a one-line status of what was done and at most 12 rounds; a
+	request with 90000 prompt tokens or more gets a /compact note, once
+	per turn.
+	* tests/test-loop-control.js, doc/ARCHITECTURE.md (Loop control),
+	TODO.md: Tests, the two rules, triage item 8 built.
+
 	* lib/agent/loop-control.js (createReadStreak): New.  The 3rd read-only
 	round in a row gets one line appended to its last tool result: write
 	the plan or the change, or answer / spawn_agent for an analysis.

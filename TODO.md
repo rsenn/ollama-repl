@@ -5,7 +5,7 @@ Now, in order:
 1. **TUI resize artifacts** (IN PROGRESS, no code yet): `Tui#resize` clears the screen, remembers the pane function (a pane hidden when
    narrow returns when wide), history re-wrapped at the new width (`#soft`/`#carry` rows, `lib/tui/rewrap.js`, a pure tested function);
    verify in tmux. Section "TUI resize" below.
-2. **Triage items still open**: section "Triage of the session cache" (2, 6, 8, 11, 12). Built 2026-12-09, not yet measured in a real run: 5 (near-miss names on not found), 7 (read-only streak hint), 9 (transcript read from its tail), 10 (capacity wait takes the stated time); check them in a live session after the install.
+2. **Triage items still open**: section "Triage of the session cache" (2, 6, 11, 12). Built 2026-12-09, committed 35d8765 and the next one, not yet measured in a real run: 5 (near-miss names on not found), 7 (read-only streak hint), 8 (bare `continue`: status line, 12 rounds; `/compact` note at 90k), 9 (transcript read from its tail), 10 (capacity wait takes the stated time); check them in a live session after the install.
 3. **Installed 2026-12-09 14:59; no live session runs. Start a new one** and check (new code since b9baa82: hard cancel, force quit, caps, build id, soft reads,
    the sticky-warning routing, the web inspector push, async asks, `/stop`, `/brief explore`); then check one real row has `build`,
    that Ctrl-C x3 works in a real terminal, Ctrl-C with a queue and `/stop` mid-request.
@@ -68,10 +68,6 @@ In order of leverage:
    the hint says "narrow it", which small models do not do. Change: `run_command` gets `timeout_seconds` (max 120) and a
    `background: true` form that returns a log path; the hint names both; a `grep -r` without `-m`/`--include` on a path over
    1000 files is rewritten by the harness with `timeout 15` and `| head -50` and says so (see HANDOVER_DEEPSEEK.md, item 2).
-8. **Interrupts at 40 rounds on a bare "continue" (nemotron#2: 3.4 M tokens in 44 requests; MIDI turn: 1.5 M).** `continue` re-enters
-   the whole loop with the whole history. Change: a turn started by `continue` after a stop starts with a one-line status of
-   what was done (the harness has the tool log) and runs with `maxRounds` 12 instead of 40; `/compact` offered when the prompt
-   tokens of one request pass 90 k (agnes#... 98 k prompt tokens in a request today).
 11. **The triage itself:** `--incidents` shows 3 per model and old data first; `/triage handoff` readings from the 4B model are
     weak (a wrong cause for a timeout). Change: `--since`, rank by recency, and let the handoff run the repro and attach its
     result before the local model reads it.

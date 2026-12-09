@@ -335,3 +335,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 19:40 - roman
 
 > do Item 9 & 10 and 5 & 7
+
+## 2026-12-09 20:05 - roman
+
+> do item 8

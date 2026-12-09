@@ -1,5 +1,5 @@
 /* test-loop-control.js: when the nudge fires and when the tool loop stops for lack of news */
-import { createCoverage, createProgress, createReadStreak, createStopGate, hadToolError, isQuestion, itemMissed, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from '../lib/agent/loop-control.js';
+import { COMPACT_HINT_TOKENS, CONTINUE_ROUNDS, continueStatus, createCoverage, createProgress, createReadStreak, createStopGate, hadToolError, isBareContinue, isQuestion, itemMissed, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from '../lib/agent/loop-control.js';
 import { createInterrupt } from '../lib/tui/press-counter.js';
 
 const check = (what, ok) => {
@@ -172,4 +172,20 @@ console.log('test-loop-control: ok');
   ok('backoff: the earliest of several', backoffSecs([['a', 'Soonest cooldown reset ~1m.'], ['b', 'Soonest cooldown reset ~20s.']], 30) === 25);
   ok('backoff: 2 minutes or more keeps the ladder', backoffSecs([['a', 'Soonest cooldown reset ~3m.']], 45) === 45);
   ok('backoff: no time keeps the ladder', backoffSecs([['a', 'refused']], 60) === 60 && backoffSecs([], 30) === 30);
+}
+
+{
+  const ok = (what, v) => { if(!v) throw new Error(`test-loop-control: ${what}`); };
+  ok('bare continue forms', ['continue', 'Continue.', 'go on!', ' carry on ', 'keep going', 'proceed'].every(isBareContinue));
+  ok('not bare', !['continue with the tests', 'continue the edit in a.js', '', undefined].some(isBareContinue));
+  const W = new Set(['edit_file', 'write_file']);
+  const call = (name, path) => ({ role: 'assistant', content: '', toolCalls: [{ name, args: { path } }] });
+  ok('no tool calls: no status', continueStatus([{ role: 'user', content: 'x' }], W) === '');
+  const msgs = [call('read_file', 'a'), call('read_file', 'b'), call('grep'), call('edit_file', 'lib/a.js'), call('edit_file', 'lib/a.js')];
+  const st = continueStatus(msgs, W);
+  ok('status: counts and the changed file once', /^\[harness\] before this: 5 tool calls \(read_file 2, edit_file 2, grep 1\), changed lib\/a\.js; go on/.test(st));
+  ok('status: nothing changed', /changed nothing/.test(continueStatus([call('read_file', 'a')], W)) && /1 tool call \(/.test(continueStatus([call('read_file', 'a')], W)));
+  const many = Array.from({ length: 7 }, (_, i) => call('write_file', `f${i}`));
+  ok('status: at most 5 files, then "and N more"', /changed f0, f1, f2, f3, f4 and 2 more;/.test(continueStatus(many, W)));
+  ok('constants', CONTINUE_ROUNDS === 12 && COMPACT_HINT_TOKENS === 90000);
 }
