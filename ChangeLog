@@ -1,9 +1,8 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
-	* lib/tui/chat-repl.js (sigintHandler): hard-flush the prompt queue
-	after a double Ctrl-C so nothing queued auto-restarts.
-	(handleCmd): bypass the queue entirely for "/exit" and "/quit" so
-	they terminate instantly even if a sub-agent is hanging.
+	* lib/tui/chat-repl.js (handleCmd): bypass the queue entirely for
+	"/exit" and "/quit" so they terminate instantly even if a sub-agent
+	is hanging.
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
 	* repl.js (spawnAgent, SUB_LINE_CAPS, runToolLoop),
