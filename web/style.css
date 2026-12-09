@@ -1,4 +1,4 @@
-:root { --reasoning-color:#e07a5f; --tool-color:#c084fc; --error-color:#f87171; /* lib/palette.js PANEL thinking, tool, error */ --pane-bg:#111; --pane-line:#2a2a2a; --bg:#0a0a0a; --line:#222; --fg:#d0d0d0; --mute:#777; --red:#f85149; --green:#3fb950; --amber:#d29922; }
+:root { --reasoning-color:var(--p-thinking-ink, #e07a5f); --tool-color:var(--p-tool-ink, #c084fc); --error-color:var(--p-error-ink, #f87171); /* the TUI theme (applyTheme in app.js); the fallbacks are lib/palette.js's defaults */ --pane-bg:#111; --pane-line:#2a2a2a; --bg:#0a0a0a; --line:#222; --fg:#d0d0d0; --mute:#777; --red:#f85149; --green:#3fb950; --amber:#d29922; }
 * { box-sizing: border-box; }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:13px system-ui, sans-serif; }
 code, pre, .mono, table { font-family: monospace; }
@@ -149,13 +149,13 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 .transcript-entry .num { color:#e3b341; }
 
 /* reasoning entries - pink/magenta accent */
-.transcript-entry.reasoning { border:1px solid var(--reasoning-color); background:rgba(194,55,157,0.08); }
+.transcript-entry.reasoning { border:1px solid var(--p-thinking-line, var(--reasoning-color)); background:var(--p-thinking-bg, rgba(194,55,157,0.08)); }
 .transcript-entry.reasoning::before { color:var(--reasoning-color); content:"reasoning"; }
 .transcript-entry.reasoning .content { color:#d0d0d0; }
 .transcript-entry.reasoning .answer::before { content:"≈*"; color:var(--reasoning-color); margin-right:8px; }
 
 /* tool entries - purple accent */
-.transcript-entry.tool { border:1px solid var(--tool-color); background:rgba(192,132,252,0.08); }
+.transcript-entry.tool { border:1px solid var(--p-tool-line, var(--tool-color)); background:var(--p-tool-bg, rgba(192,132,252,0.08)); }
 .transcript-entry.tool::before { color:var(--tool-color); content:"tool"; }
 .transcript-entry.tool .tname { color:#e3b341; }
 .transcript-entry.tool .targs { color:var(--mute); }
@@ -163,8 +163,8 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 /* card entries (write tools) - green accent */
 .transcript-entry.card { border:1px solid var(--green); background:rgba(63,185,80,0.04); }
 .transcript-entry.card::before { color:var(--green); content:"tool"; }
-.transcript-entry.card.err { border-color:var(--red); background:rgba(248,81,73,0.04); }
-.transcript-entry.card.err::before { color:var(--red); }
+.transcript-entry.card.err { border-color:var(--p-error-line, var(--red)); background:var(--p-error-bg, rgba(248,81,73,0.04)); }
+.transcript-entry.card.err::before { color:var(--error-color, var(--red)); }
 .transcript-entry.card .add { background:rgba(63,185,80,0.1); }
 .transcript-entry.card .del { background:rgba(248,81,73,0.1); }
 .transcript-entry.card .ctx { color:var(--mute); }
@@ -215,7 +215,7 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 .transcript-entry.ev-request .tok { color:#e3b341; }
 
 /* fence blocks inside entries */
-.transcript-entry .fence { border:1px solid var(--tool-color); border-radius:6px; padding:6px 8px; margin:10px 0 4px; position:relative; background:#0f292e; }
+.transcript-entry .fence { border:1px solid var(--p-tool-line, var(--tool-color)); border-radius:6px; padding:6px 8px; margin:10px 0 4px; position:relative; background:#0f292e; }
 .transcript-entry .fence .label { position:absolute; top:-9px; left:8px; background:var(--bg); padding:0 4px; color:var(--tool-color); font-size:11px; }
 .transcript-entry .fence pre { color:#d0d0d0; overflow-x:auto; white-space:pre-wrap; }
 .transcript-entry .fence .str { color:#86efac; }
@@ -240,8 +240,8 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 /* a card per connection on the colour of its kind, as in /split net (lib/palette.js net.<kind>: border, fill); the web
    sees only the port, so model, cdp, http and tcp (the TUI also knows sub-agent, standby, ... from the request) */
 #pane-network .sock { margin:0 0 4px; padding:6px 8px; border:1px solid var(--k, #2a2a2a); border-radius:6px; background:var(--kf, #2a2a2a); }
-#pane-network .k-model { --k:#2dd4bf; --kf:#0f3d3a; } #pane-network .k-cdp { --k:#22c55e; --kf:#15401f; }
-#pane-network .k-http { --k:#60a5fa; --kf:#1d3347; } #pane-network .k-tcp { --k:#9ca3af; --kf:#2a2a2a; }
+#pane-network .k-model { --k:var(--p-net-model-line, #2dd4bf); --kf:var(--p-net-model-bg, #0f3d3a); } #pane-network .k-cdp { --k:var(--p-net-cdp-line, #22c55e); --kf:var(--p-net-cdp-bg, #15401f); }
+#pane-network .k-http { --k:var(--p-net-http-line, #60a5fa); --kf:var(--p-net-http-bg, #1d3347); } #pane-network .k-tcp { --k:var(--p-net-tcp-line, #9ca3af); --kf:var(--p-net-tcp-bg, #2a2a2a); }
 #pane-network .chip { display:inline-block; padding:0 5px; border-radius:3px; color:#000; font-weight:600; }
 #pane-network .chip.socks { background:var(--amber); }
 #pane-network .chip.direct { background:var(--green); }

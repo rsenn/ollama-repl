@@ -148,7 +148,7 @@ import { keyValue, statusBar } from 'terminal/widgets';
 import { piped, dim, red, green, wrapHanging } from './lib/ansi.js';
 import { keySectionTitles, keysText } from './lib/tui/keys-help.js';
 
-import { ENTRIES as THEME_ENTRIES, defaultColor, getColor, loadTheme, saveTheme, ACCENT, ARROWS, CYAN, ERROR, FUCHSIA, GREY, OK, onThemeChange, SHELL_STRING, SHELL_VAR, SLATE, SPENT, WARN, WHITE } from './lib/palette.js';
+import { ENTRIES as THEME_ENTRIES, defaultColor, getColor, loadTheme, panelTheme, saveTheme, ACCENT, ARROWS, CYAN, ERROR, FUCHSIA, GREY, OK, onThemeChange, SHELL_STRING, SHELL_VAR, SLATE, SPENT, WARN, WHITE } from './lib/palette.js';
 /* rmSync throws on a missing file, os.remove did not */
 const removeFile = path => rmSync(path, { force: true });
 
@@ -6777,11 +6777,16 @@ async function main() {
       return false;
     }
 
+    /* the web console draws its panes in the TUI theme: sent now, and again after every theme change */
+    const pushTheme = () => control === mine && control.event({ type: 'theme', data: panelTheme() });
+    const mine = control;
+    pushTheme();
+    onThemeChange(pushTheme);
+
     /* the web console's network pane: the sockets once a second while a client listens, only when changed */
     let lastNet = '';
     let lastInspect = null;
     let gitAt = 0;
-    const mine = control;
     const pushNet = () => {
       if(control !== mine) return;
       if(control.hasClients) {

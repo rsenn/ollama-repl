@@ -1,6 +1,6 @@
 /* test-theme.js: the mutable palette (override, save, load, listeners) and the theme editor's layout and picker keys (no terminal) */
 import { loadFile, open as fopen } from 'std';
-import { PANEL_TYPES, getPanelMode, panelStyle, setPanelMode, ACCENT, ENTRIES, FILE, STOPS, TOOL_COLORS, WARN, defaultColor, getColor, hexToRgb, loadTheme, normalizeHex, onThemeChange, readTheme, resetColor, rgbToHex, saveTheme, setColor, themeOverrides, themeVersion } from '../lib/palette.js';
+import { PANEL_TYPES, getPanelMode, panelStyle, setPanelMode, ACCENT, ENTRIES, FILE, STOPS, TOOL_COLORS, WARN, defaultColor, getColor, hexToRgb, loadTheme, normalizeHex, panelTheme, onThemeChange, readTheme, resetColor, rgbToHex, saveTheme, setColor, themeOverrides, themeVersion } from '../lib/palette.js';
 import { editorHeights, entryRows, pickerKey, rowOf, rowText, ThemeEditor } from '../lib/tui/theme-editor.js';
 
 const check = (what, ok) => {
@@ -14,6 +14,12 @@ loadTheme({});
 /* hex helpers */
 check('normalize', normalizeHex('#AbCdEf') === '#abcdef' && normalizeHex('abcdef') === null && normalizeHex('#abc') === null && normalizeHex(5) === null);
 check('rgb round trip', rgbToHex(hexToRgb('#12ab9f')) === '#12ab9f' && rgbToHex([300, -4, 7.4]) === '#ff0007');
+
+/* the web UI takes the panel types as { mode, border, fill } */
+check('panelTheme', Object.keys(panelTheme()).length === PANEL_TYPES.length && panelTheme()['net.model'].mode === 'fill' && /^#[0-9a-f]{6}$/.test(panelTheme().tool.border));
+setColor('PANEL.tool', '#123456');
+check('panelTheme follows the theme', panelTheme().tool.border === '#123456');
+resetColor('PANEL.tool');
 
 /* every entry is a colour with a default and a getter */
 check('entries', ENTRIES.length > 40 && ENTRIES.every(e => /^#[0-9a-f]{6}$/.test(getColor(e.name)) && defaultColor(e.name) === getColor(e.name)));

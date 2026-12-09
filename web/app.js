@@ -767,9 +767,23 @@ function connect() {
       case 'event': sessionEvent(v, m.data); break;
       case 'telemetry': updateTelemetry(v, m.data); break;
       case 'net_state': v.net = m.data; if(isShown(v)) { updateNet(m.data); renderOverview(v); } break;
+      case 'theme': applyTheme(m.data); break;
       case 'inspect': Object.assign(v.insp, m.data); if(isShown(v)) renderInspect(v, Object.keys(m.data)); break;
     }
   };
+}
+
+/* the TUI theme's panel types as CSS variables (doc/ARCHITECTURE.md, "Web UI follows the TUI theme"):
+   --p-<type>-ink the border colour, --p-<type>-line the box line, --p-<type>-bg the fill; "." is "-" */
+function applyTheme(types) {
+  const root = document.documentElement.style;
+
+  for(const [name, t] of Object.entries(types ?? {})) {
+    const k = `--p-${name.replace(/\./g, '-')}`;
+    root.setProperty(`${k}-ink`, t.border);
+    root.setProperty(`${k}-line`, t.mode === 'fill' ? t.fill : t.border);
+    root.setProperty(`${k}-bg`, t.mode === 'border' ? 'transparent' : t.fill);
+  }
 }
 
 renderRouting();

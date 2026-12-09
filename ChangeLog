@@ -1,5 +1,25 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/tui/tui.js (write, drawPane, #paneFrame): the pane that
+	scrolling or an erase disturbed is drawn again in the same write
+	as the text, not in a second one after it; the terminal no longer
+	shows the pane shifted up for a frame (flicker with /split open
+	while a reply streams). drawPane builds its string in #paneFrame.
+
+	* lib/palette.js (panelTheme): New. The panel types as
+	{ mode, border, fill }.
+	* lib/agent/control-socket.js (event, #accept): a 'theme' event is
+	kept and sent to a client right after 'hello'.
+	* repl.js (startControl): sends the theme at start and after every
+	theme change.
+	* web/server.js (onSessionLine): relays 'theme'.
+	* web/app.js (applyTheme): New. Sets --p-TYPE-ink|line|bg on :root.
+	* web/style.css: reasoning, tool and error entries, code fences and
+	the net pane cards use those variables, the old colours are the
+	fallbacks. The web UI now draws its panes in the TUI theme.
+	* tests/test-theme.js: panelTheme.
+	* doc/ARCHITECTURE.md (17): "Web UI follows the TUI theme".
+
 	* lib/agent/delegates.js (DELEGATE_REQUIRED): New. The rule that
 	docs, summaries, build wiring and repetitive edits go to
 	spawn_agent, not the primary; added to the system prompt while a

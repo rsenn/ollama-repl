@@ -1153,6 +1153,17 @@ left empty), the primary only checks and splices the result. It is the same note
 (constant, so `isDefaultSystem` can strip it); it is a prompt rule, the harness does not refuse
 a primary that does the job itself. `/delegate add|remove` refresh the system prompt, as `on|off` do.
 
+### Web UI follows the TUI theme (2026-12-09)
+
+Decision: the web UI draws its panes in the colours of the TUI theme (`lib/palette.js`, `theme.json`),
+not in colours of its own. The session sends `{type:'theme', data}` over the control socket (`panelTheme()`:
+per panel type `{mode, border, fill}`) right after `hello` and on every theme change; `web/server.js` relays it;
+`web/app.js` sets `--p-<type>-ink` (the border colour, for labels), `--p-<type>-line` (border, or the fill when the
+mode has no border) and `--p-<type>-bg` (the fill, `transparent` when the mode has none) on `:root`, with `.` in the
+type name written as `-` (`net.model` -> `--p-net-model-line`). `style.css` uses them with the old colours as
+fallbacks, so a page without a session looks as before. Mapping: thinking -> reasoning entries, tool -> tool entries
+and code fences, error -> error cards, net.* -> the net pane cards (the web sees only model, cdp, http, tcp).
+
 ### Async prompts (2026-12-08)
 
 An approval or question (self-edit, write, run, AST filter, `ask_user`) is a

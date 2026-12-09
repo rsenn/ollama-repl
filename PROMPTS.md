@@ -387,3 +387,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 22:40 - roman
 
 > layout gets broken when there is a side-pane (screenshot: with the net pane open, the system/user entry boxes keep their right border at the narrow width while the text wraps at the full width, so lines run past the border)
+
+## 2026-12-09 22:45 - roman
+
+> make the panes in the web UI use the same colors as the TUI theme
