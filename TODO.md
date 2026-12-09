@@ -1,3 +1,14 @@
+## Open now, second list (2026-12-09)
+
+A. IN PROGRESS: verify the agentic-delegation pivot (sub-agents keep tools, SUB_LINE_CAPS 100/50, `stateless:true` for ingest): code done,
+   tests and install done; a grep/summarize run on physical-modelling is running; commit after its result.
+B. DONE (committed; checked with top: ollama 100-390% CPU to 0% within 1 s of Ctrl-C x2): hard cancel of sub-agents on Ctrl-C x2 / `phalanx-ctl cancel`: a Set of active sub-agent clients in
+   repl.js (add in spawnAgent, delete in its finally), abort and destroy them all where the loop is halted (`#haltAll`/onAbort),
+   clear the set, mark their connections interrupted in the net pane (lib/tui/net-pane.js, watchNet); verify with top. Symptom seen:
+   `phalanx-ctl cancel|restart` on dsp-scan-delegated hangs while the qwen3 sub-agent runs.
+C2. NEXT (user asked): priority interrupts: /exit and /quit bypass the queue, Ctrl-C x2 empties the queue, Ctrl-C x3 in 2 s (or Ctrl-D on a stuck request) force-quits (lib/tui/chat-repl.js `#haltAll`, `handleCmd`); a zombie turn made /exit queue behind it.
+C. Still open from before: TUI resize artifacts (item 1 above).
+
 ## Why agnes does not delegate (2026-12-09, DONE: (b) (c) (d) fixed, (a) fixed earlier; installs pending)
 
 Evidence: session `physical-modelling` (305 messages: 115 run_command, 14 read_file, 3 spawn_agent), `~/.config/phalanx/delegates.json`.

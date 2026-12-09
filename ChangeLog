@@ -1,3 +1,15 @@
+2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+	* lib/clients/ollama-client.js (abort, chat, chatStream, #post),
+	repl.js (activeSubClients, abortSubAgents, ChatREPL onAbort):
+	abort() reached only a request still waiting for its first byte; a
+	stream being read kept its connection and the local server kept
+	generating (a stopped sub-agent pinned Ollama).  Every request is
+	tracked from connect to the end of its body; abort() cancels the
+	reader, closes the socket and rejects with 'interrupted'.  Running
+	sub-agent clients are kept in a set and aborted by Ctrl-C, Esc x3 and
+	phalanx-ctl cancel.
+
 2026-12-11  Roman Senn  <roman.l.senn@gmail.com>
 
 	* lib/tui/chat-repl.js (#sendNow, sendNow): flush the prompt queue on

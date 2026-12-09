@@ -235,3 +235,19 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 16:00 - roman
 
 > please send all thats needed (system prompt /delegate and such) to the dsp-scan-delegated session using phalanx-ctl
+
+## 2026-12-09 16:30 - roman
+
+> clear it and prompt it with a task to find out about DSP algorithms and musical UX (music theory code)
+
+## 2026-12-09 17:00 - roman
+
+> Pivot back to agentic delegation: sub-agents keep tools (list_directory, read_file, grep); stateless ingest only with stateless:true; truncate sub-agent outputs (list_directory 100 lines, run_command 50 lines); orchestrator prompt says the sub-agent can explore; ollama-client timeout at least 300 s; verify with a grep/summarize task; commit.
+
+## 2026-12-09 17:30 - roman
+
+> Hard cancel sub-agents on double Ctrl-C: track active sub-agent clients (Set), abort and destroy them all on the double Ctrl-C (and the ctl cancel), clear the set, the network pane shows them closed/interrupted; verify with top (ollama CPU to 0) and the net pane; commit.
+
+## 2026-12-09 18:00 - roman
+
+> Priority interrupts: /exit and /quit bypass the prompt queue (run at once, even while a request or sub-agent runs), Ctrl-C x2 empties the whole queue, Ctrl-C x3 within 2 s (or Ctrl-D with a stuck request) force-quits at once; verify with a long sub-agent run, Ctrl-C x2, /exit; commit.

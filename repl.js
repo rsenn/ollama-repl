@@ -63,7 +63,7 @@ import { saveAllBlocks } from './lib/project/file-blocks.js';
 import { ShellUi } from './lib/tui/shell-ui.js';
 import { startShellUi } from './lib/tui/shell-ui-server.js';
 import { astDetail, harnessAvailable } from './lib/agent/shell-ast.js';
-import { TOOLS, executeTool, resetJournal, undoJournal, writeCount } from './lib/agent/tool-requests.js';
+import { TOOLS, capLines, executeTool, resetJournal, undoJournal, writeCount } from './lib/agent/tool-requests.js';
 import { looksLikeBindingPrompt, bindingContext } from './lib/project/binding-context.js';
 import { fileMode, SKIP_DIRS } from './lib/match.js';
 import { ChatREPL,PrintError } from './lib/tui/chat-repl.js';
@@ -1973,8 +1973,24 @@ async function ingestRun(client, task, paths, root, abortRef, base) {
   return { ...foldNotes(notes), skipped, more };
 }
 
+/** the clients of the running sub-agents: a stop (Ctrl-C, Esc x3, phalanx-ctl cancel) closes every one of their connections */
+const activeSubClients = new Set();
+
+/** aborts every running sub-agent request (the stream too: the local server stops generating); whether there was one */
+function abortSubAgents() {
+  let any = false;
+
+  for(const c of activeSubClients) any = c.abort?.() || any;
+
+  activeSubClients.clear();
+  return any;
+}
+
+/** the most lines a sub-agent sees of one tool result */
+const SUB_LINE_CAPS = { list_directory: 100, run_command: 50 };
+
 /* what a docs sub-agent is told on top of the task: find the files, batch them, return a summary, never the text */
-const DOCS_BRIEF = `Documentation job. Find the files yourself: list_directory lists the Markdown files and README* of a directory recursively (run_command with find . -name '*.md' also works). Your task is to read the specified documentation files and return a concise summary of the project's architecture, purpose, and key modules. DO NOT return the raw contents of the files. Maximize information density. With more than 5 files, summarize them with one for_each call (one item per file, the task asks for 3 lines on that file), then merge the lines into the answer. Keep the final answer under 300 words.`;
+const DOCS_BRIEF = `Documentation job. Find the files yourself: list_directory lists the Markdown files and README* of a directory recursively (run_command with find . -name '*.md' also works). Use targeted paths (one directory, grep -m, head): never list or grep the whole repository, results are cut and commands time out. Your task is to read the specified documentation files and return a concise summary of the project's architecture, purpose, and key modules. DO NOT return the raw contents of the files. Maximize information density. With more than 5 files, summarize them with one for_each call (one item per file, the task asks for 3 lines on that file), then merge the lines into the answer. Keep the final answer under 300 words.`;
 
 async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, askUser, abortRef, forEach, args) {
   const { task, max_turns = 10, read_only = false } = args;
@@ -2057,18 +2073,23 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
     watchNet(subClient, 'sub-agent');
   }
 
+  const trackedSub = subClient !== parentClient;
+  if(trackedSub) activeSubClients.add(subClient);
+
   // Build isolated messages for sub-agent
   const systemPrompt = parentMessages[0]?.role === 'system' ? parentMessages[0].content : SYSTEM_PROMPT + systemNotes(opts.root, opts.model);
   
   const subMessages = [
     { role: 'system', content: systemPrompt },
-    { role: 'user', content: `You are a sub-agent handling this task: ${task}\n\n${kind === 'docs' ? DOCS_BRIEF + '\n\n' : ''}${read_only ? 'You are in READ-ONLY mode. You may only use inspection tools (list_directory, read_file, grep). Do not make any changes.' : 'You have full access to all tools. Complete the task and provide a summary.'}` }
+    { role: 'user', content: `You are a sub-agent handling this task: ${task}\n\n${Array.isArray(args.files) && args.files.length ? `Start from these paths: ${args.files.join(', ')}\n\n` : ''}${kind === 'docs' ? DOCS_BRIEF + '\n\n' : ''}${read_only ? 'You are in READ-ONLY mode. You may only use inspection tools (list_directory, read_file, grep). Do not make any changes.' : 'You have full access to all tools. Complete the task and provide a summary.'}` }
   ];
 
   // Filter tools if read_only
   const subOpts = { 
     ...opts, 
     maxRounds: max_turns,
+    /* a small model drowns in a long result: list_directory is cut at 100 lines, run_command at 50 */
+    lineCaps: SUB_LINE_CAPS,
     /* a sub-agent never spawns agents or restarts the harness itself */
     omitTools: ['spawn_agent', 'restart_harness', 'yield_control', ...(read_only ? ['edit_file', 'write_file', 'insert_above', 'run_command', ...(kind === 'docs' ? [] : ['for_each']), 'ask_user'] : [])]
   };
@@ -2080,8 +2101,8 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
   if(tui?.active) setPhase('sub-agent', { tool: `${subAgentInfo} - ${task.slice(0, 40)}` });
 
   try {
-    /* `files`: the model reads the files: one plain request per file, the harness folds the answers */
-    if(Array.isArray(args.files) && args.files.length) {
+    /* `stateless` with `files`: no tools, one plain request per file, the harness folds the answers (doc/ARCHITECTURE.md, "Ingest") */
+    if(args.stateless === true && Array.isArray(args.files) && args.files.length) {
       const got = await ingestRun(subClient, task, args.files.filter(p => typeof p === 'string'), opts.root, abortRef, subAgentInfo);
       if(chosen) {
         delegates.record(chosen, kind, { ok: got.read > 0, ms: Date.now() - t0 });
@@ -2106,6 +2127,7 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
     return `Sub-agent failed (${subModel ?? opts.model}): ${e.message}`;
   } finally {
     subAgentInfo = '';
+    activeSubClients.delete(subClient);
     // Restore original model if we switched
     if(subClient !== parentClient) {
       subClient.destroy();
@@ -2341,6 +2363,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
           if(tc.name === 'for_each') usedForEach = true;
           if(tc.name === 'shell_execute_harness') shellRun = shellUi?.begin(String(tc.args?.script ?? ''), shellLeft) ?? 0;
           output = await executeTool(tc.name, tc.args, opts.root, confirmRun, askUser, forEach, confirmAst, toolLimits(profileNow()));
+          if(opts.lineCaps) output = capLines(tc.name, output, opts.lineCaps);
           if(tc.name === 'shell_execute_harness' && shellRun) shellUi.finish(shellRun, output);
           // cache the result for duplicate detection
           toolCache.set(sig, { output, round });
@@ -6305,7 +6328,7 @@ async function main() {
   };
 
   prefillHook = text => repl.setPrefill(text);
-  repl = new ChatREPL(opts.model, reportLine, opts.root, () => abortRef.current?.() ?? false, sessionFile(cacheKey, 'history'));
+  repl = new ChatREPL(opts.model, reportLine, opts.root, () => (abortRef.current?.() ?? false) || abortSubAgents(), sessionFile(cacheKey, 'history'));
 
   /* the model of the last /model command of this session, unless --model names one now (an uninstalled ollama model is dropped) */
   const lastModel = loadSessionState(cacheKey).model;
