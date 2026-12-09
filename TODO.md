@@ -276,7 +276,7 @@ Tier 8, lowest leverage:
 - **Session management** (design in `doc/ARCHITECTURE.md` "Sessions"): open: the `--resume` temp file stays (it carries `allowPaid`
   and the `--no-*` switches); not tried in a real terminal with a model; `/sessions prune` never ran against real old sessions
   (147 `auto-*` directories exist: `/sessions prune 7` is the first use, by the user).
-- **Session browser**: open: filtering by typing, delete, rename from the list; loading a session that another process runs is
+- **Session browser**: filter and sort by column done 2026-12-09 (the mouse and sharing the code with the pager's `select` are open); open: delete, rename from the list; loading a session that another process runs is
   refused (a takeover would need that process's consent); a pty test of the screen is not automated (only tmux by hand).
 - **Install gotcha**: `cmake --install build` alone installs a STALE copy; the installed files are rewritten at configure time, so
   after any edit under `lib/`, `repl.js` or `ctl.js` run `cmake -S . -B build && cmake --install build` (found 2026-12-09).

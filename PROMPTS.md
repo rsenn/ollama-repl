@@ -307,3 +307,11 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 17:55 - roman
 
 > analzye shish gaps in ~/.cache/phalanx/shish-gaps.jsonl and append a handoff prompt to fix it   to ~/Sources/shish/FIX.md
+
+## 2026-12-09 18:20 - roman
+
+> the /sessions session browser can display a session then selected with Enter... this session viewer should output/reproduce it in color, like the original output was
+
+## 2026-12-09 19:00 - roman
+
+> the /sessions table view should be like /model health with  column headers and sorting/filtering by column ...

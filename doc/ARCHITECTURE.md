@@ -1328,15 +1328,29 @@ and with `/sessions list` the same sessions are printed as the text table; `/ses
   title, and the last prompt and the last reply (two lines each; read from `session.json` when the row is highlighted,
   cached per key, nothing is read for a file over 8 MB).
 - **Keys.** Up/Down (j/k), PgUp/PgDn, Home/End move; **Enter or `l` loads**; **`i` inspects**; `q`, Esc Esc, Ctrl-C close.
-  Inspect opens the pager with the whole conversation (a header per message, long messages cut at 2000 characters,
-  tool calls as one line) and returns to the browser on `q`.
+  Inspect opens the pager with the whole conversation drawn as the original output was (decided 2026-12-09): the same
+  coloured entries as a resumed session's scrollback (`replayEntries` of `lib/session/replay.js`, without its "earlier"
+  and "now" frame lines): the prompt in its colour, the reply as rendered markdown, tool calls as one line, results as
+  their one-line summary (the compact view; the full result panels belong to the verbose view and are not shown here).
+  The system prompt and the project scan are not drawn. Returns to the browser on `q`.
+- **Columns, filter, sort (decided 2026-12-09, like `/model health`).** The list has a header row with the column titles
+  (Key, Age, Msgs, and Model and Project when the terminal is wide enough, Title); the details pane stays below it. In the
+  rows `←`, `→`, `f` or `/` put the focus on a header; the focused header is inverse, a column with a filter shows
+  `⌕text` in amber, the sorted column `▲` (ascending) or `▼`. With a header focused: typed characters filter that column
+  (substring, case-insensitive, on the text the cell shows; every filter must match), Backspace / Ctrl-U edit it, `←`
+  `→` change the column, **`Tab` sorts by it** (ascending, descending, off), `↓` or Enter go back to the rows, Esc Esc unfocuses.
+  In the rows Esc Esc clears the filters first and closes only when there are none. The cursor stays on the same session
+  when the view changes (else the first row). Sorting: Key, Model, Project, Title as text; Msgs as a number; Age by the
+  update time (ascending is the youngest first). The header line says `N of M saved` while a filter is on. The sort and the
+  filters are pure functions (`columnCells`, `viewOf`, `headerRow`) so they are tested without a terminal. Not in this
+  version: the mouse, and sharing the code with the pager's `select` (which has filters but no sort yet).
 - **Load** switches this process to that session: it restarts like `/restart` but with `--name KEY` (the key is the
   session's directory name, so the saved conversation and settings come back), no `--resume`, no harness check (the code
   did not change). Its `--model` is dropped when the saved provider is the one running now (the session's own model comes
   back), else kept. The conversation of the session being left is already saved (after every turn). Refused with a
   message in the key line: the session that is open now, and one that another process is running (use
   `phalanx-ctl -s NAME`). The new process runs under the key as its name.
-- Not in this version: filtering by typing, deleting from the list (use `/sessions prune`), renaming.
+- Not in this version: deleting from the list (use `/sessions prune`), renaming.
 
 ### Theme editor (decided 2026-11-29)
 

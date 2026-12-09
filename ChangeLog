@@ -1,5 +1,23 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/tui/session-browser.js (visibleColumns, columnCells, viewOf,
+	nextSort, headerRow, SessionBrowser): The list has a column header
+	row; ←→/f// focus a column, typing filters it, Tab sorts it (ascending,
+	descending, off), Esc Esc clears the filters before it closes.  New
+	splitHeights argument head.
+	* lib/tui/keys-help.js, README.md: The new keys.
+	* tests/test-session-browser.js: Columns, filters, sort and the keys.
+	* doc/ARCHITECTURE.md (Session browser): The rule.
+
+	* lib/tui/session-browser.js (transcriptText): The inspect view draws
+	the saved conversation in colour as the original output was, from
+	replayEntries (compact view, no system prompt); the plain header per
+	message is gone.
+	* lib/session/replay.js (replayEntries): New option frame; a prompt is
+	drawn as typed (request), not with the attached files.
+	* tests/test-session-browser.js, tests/test-replay.js: Follow.
+	* doc/ARCHITECTURE.md (Session browser): The inspect rule.
+
 	* TODO.md: The shish gaps entry records the analysis of
 	shish-gaps.jsonl (sigpipe only) and the open harness fix.
 

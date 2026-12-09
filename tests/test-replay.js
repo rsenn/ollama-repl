@@ -24,6 +24,8 @@ const text = k => e.filter(x => x.kind === k).map(x => strip(x.text)).join('\n')
 
 check('the scan and the system prompt are not drawn', !/layout|sys\b/.test(text(0)));
 check('the prompt is drawn', text(0).includes('read a.txt'));
+const att = replayEntries([{ role: 'user', content: 'do it\n\nFile: a.txt\n```\nsecret body\n```', request: 'do it' }], { width: 80 }).map(x => strip(x.text)).join('\n');
+check('a prompt is drawn as typed, without the attached files', att.includes('do it') && !att.includes('secret body'));
 check('the reply is drawn', text(0).includes('It has three lines.'));
 check('the call is a line outside the verbose view', text(2).includes('read_file') && text(2).includes('path=a.txt'));
 check('the result is one summary line', text(2).includes('3 lines, 13 chars'));

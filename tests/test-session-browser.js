@@ -1,5 +1,6 @@
 /* test-session-browser.js: the layout and texts of the session browser (no terminal needed) */
-import { splitHeights, scrollOffset, columnWidths, rowText, detailLines, transcriptText, ageText } from '../lib/tui/session-browser.js';
+import { open } from 'std';
+import { splitHeights, scrollOffset, columnWidths, rowText, detailLines, transcriptText, ageText, visibleColumns, columnCells, viewOf, nextSort, headerRow, SessionBrowser } from '../lib/tui/session-browser.js';
 
 const check = (what, ok) => {
   if(!ok) throw new Error(`test-session-browser: ${what}`);
@@ -65,11 +66,93 @@ check('moves', moved.includes('moves     1 directory change: ~/a > ~/b'));
 check('never moved: no rows', !detailLines(sessions[0], { state: { root: '/x', startRoot: '/x', roots: [{ root: '/x' }] }, messages: null, size: 0 }).join('\n').includes('moves'));
 
 /* transcript */
-const tr = transcriptText([{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'x'.repeat(2500), toolCalls: [{ name: 'read_file', args: { path: 'a.js' } }] }, { role: 'tool', name: 'read_file', content: { ok: 1 } }]);
-check('transcript headers', tr.includes('#1 user') && tr.includes('#2 assistant') && tr.includes('#3 tool read_file'));
-check('transcript cut', tr.includes('[... 500 more characters]'));
-check('transcript calls', tr.includes('(calls: read_file({"path":"a.js"}))'));
-check('transcript object content', tr.includes('{"ok":1}'));
+const strip = s => s.replace(/\x1b\[[0-9;]*m/g, '');
+const tr = transcriptText([
+  { role: 'system', content: 'sys' },
+  { role: 'user', content: 'hi there' },
+  { role: 'assistant', content: 'a **bold** reply', toolCalls: [{ id: 't1', name: 'read_file', args: { path: 'a.js' } }] },
+  { role: 'tool', name: 'read_file', toolCallId: 't1', content: { ok: 1 } },
+], { width: 80 });
+check('transcript is coloured', tr.includes('\x1b[38;2;45;212;191m❯') && tr.includes('\x1b[1m'));
+check('transcript prompt and reply', strip(tr).includes('hi there') && strip(tr).includes('a bold reply') && !strip(tr).includes('**'));
+check('transcript call line', strip(tr).includes('read_file') && strip(tr).includes('path=a.js'));
+check('transcript object content as JSON', strip(tr).includes('{"ok":1}') || strip(tr).includes('1 lines'));
+check('transcript has no system prompt, no frame', !strip(tr).includes('sys') && !strip(tr).includes('earlier in this session') && !strip(tr).includes('── now'));
+check('transcript has no verbose panels', !strip(tr).includes('result ·'));
 check('transcript empty', transcriptText([]) === '(no conversation saved)');
+check('transcript system only', /nothing to show/.test(transcriptText([{ role: 'system', content: 'x' }])));
+
+/* columns, filters and sort */
+const now = Date.now();
+const many = [
+  { key: 'bravo', at: now - 3600e3, messages: 5, model: 'agnes', root: '/home/u/b', title: 'second' },
+  { key: 'alpha', at: now - 86400e3, messages: 40, model: 'qwen', root: '/home/u/a', title: 'first thing' },
+  { key: 'Charlie', at: now - 60e3, messages: 12, model: 'agnes', root: '/home/u/c', title: '' },
+];
+const keys = list => list.map(s => s.key).join(',');
+const strip2 = s => s.replace(/\x1b\[[0-9;]*m/g, '');
+
+check('visible columns wide', visibleColumns(columnWidths(200, many)).map(c => c.id).join() === 'key,age,msgs,model,project,title');
+check('visible columns narrow', visibleColumns(columnWidths(40, many)).map(c => c.id).join() === 'key,age,msgs,title');
+check('cell texts', columnCells(many[0], { now, home: '/home/u' }).project === '~/b' && columnCells(many[2], { now }).title === '' && columnCells(many[0], { now }).age === '60m');
+
+check('no filter, no sort: as given', keys(viewOf(many)) === 'bravo,alpha,Charlie');
+check('filter is a case-insensitive substring', keys(viewOf(many, { filters: new Map([['key', 'AL']]) })) === 'alpha');
+check('every filter must match', keys(viewOf(many, { filters: new Map([['model', 'agnes'], ['msgs', '12']]) })) === 'Charlie');
+check('filter on the shown age text', keys(viewOf(many, { filters: new Map([['age', '60m']]), now })) === 'bravo');
+check('sort text ascending, case-insensitive', keys(viewOf(many, { sort: { id: 'key', dir: 1 } })) === 'alpha,bravo,Charlie');
+check('sort descending', keys(viewOf(many, { sort: { id: 'key', dir: -1 } })) === 'Charlie,bravo,alpha');
+check('sort numbers', keys(viewOf(many, { sort: { id: 'msgs', dir: 1 } })) === 'bravo,Charlie,alpha');
+check('age ascending is the youngest first', keys(viewOf(many, { sort: { id: 'age', dir: 1 } })) === 'Charlie,bravo,alpha');
+check('filter then sort, the input untouched', keys(viewOf(many, { filters: new Map([['model', 'agnes']]), sort: { id: 'key', dir: 1 } })) === 'bravo,Charlie' && keys(many) === 'bravo,alpha,Charlie');
+check('sort cycle', nextSort(null, 'key').dir === 1 && nextSort({ id: 'key', dir: 1 }, 'key').dir === -1 && nextSort({ id: 'key', dir: -1 }, 'key') === null && nextSort({ id: 'key', dir: 1 }, 'age').id === 'age');
+
+const cols = visibleColumns(columnWidths(120, many));
+const head = headerRow(cols, { focus: 'age', filters: new Map([['key', 'a']]), sort: { id: 'msgs', dir: -1 } });
+check('header row lines up with the rows', strip2(head).startsWith('   Key⌕a') && strip2(head).includes('Msgs▼') && strip2(head).length >= 3 + cols.reduce((n, c) => n + c.width + 1, -1));
+check('header: focus inverse, filter amber', head.includes('\x1b[7mAge') && head.includes('\x1b[1;33mKey⌕a'));
+
+/* the keys (the browser writes to a file here) */
+const b = new SessionBrowser({ sessions: many, out: open('/tmp/phalanx-test-sessions.out', 'w'), readSession: () => ({}), onLoad: () => {}, home: '/home/u' });
+b.open();
+b.key('\x1b[B');
+check('cursor on the second row', b.current.key === 'alpha');
+b.key('f');
+check('f focuses the first header', b.focus === 'key');
+b.key('\x1b[C');
+b.key('\x1b[D');
+b.key('\x1b[D');
+check('left stops at the first column', b.focus === 'key');
+b.key('a');
+b.key('l');
+check('typing filters (l is text there, not "load")', b.filters.get('key') === 'al' && keys(b.shown) === 'alpha');
+check('the cursor stays on the session that is still shown', b.current.key === 'alpha');
+b.key('\x7f');
+b.key('\x7f');
+check('backspace to empty removes the filter', !b.filters.has('key') && b.shown.length === 3);
+b.key('\x1b[C');
+b.key('\t');
+check('Tab sorts the focused column (age)', b.sort?.id === 'age' && b.sort.dir === 1 && keys(b.shown) === 'Charlie,bravo,alpha');
+check('the cursor followed its session', b.current.key === 'alpha');
+b.key('\t');
+check('Tab again: descending', b.sort.dir === -1 && keys(b.shown) === 'alpha,bravo,Charlie');
+b.key('\t');
+check('Tab again: sort off, the original order', b.sort === null && keys(b.shown) === 'bravo,alpha,Charlie');
+b.key('\x1b[C');
+b.key('\x1b[C');
+b.key('m');
+check('filter on another column', b.filters.get('model') === 'm' && keys(b.shown) === '');
+b.key('\x15');
+check('Ctrl-U clears the filter', b.filters.size === 0 && b.shown.length === 3);
+b.sort = null;
+b.key('\r');
+check('Enter leaves the header', b.focus === null);
+b.key('/');
+b.key('z');
+b.key('\x1b\x1b');
+check('Esc Esc unfocuses and keeps the filter (/ returns to the last column)', b.focus === null && b.filters.get('model') === 'z' && b.shown.length === 0);
+check('no match: no current session', b.current === null);
+check('Esc Esc in the rows clears the filters first', b.key('\x1b\x1b') === true && b.filters.size === 0 && b.shown.length === 3 && b.isOpen);
+check('Esc Esc with none closes', b.key('\x1b\x1b') === false && !b.isOpen);
 
 console.log('test-session-browser: ok');

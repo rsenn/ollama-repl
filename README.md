@@ -957,8 +957,10 @@ contains the word. The table is generated from `lib/tui/keys-help.js`, so it can
 | --- | --- |
 | `↑`, `↓`, `j`, `k`, `PgUp`, `PgDn`, `Home`, `End` | move |
 | `Enter`, `l` | load the session |
-| `i` | inspect it (the whole conversation in the pager) |
-| `q`, `Esc Esc`, `Ctrl-C` | back |
+| `i` | inspect it (the whole conversation in the pager, in colour) |
+| `←`, `→`, `f`, `/` | focus a column header: typing filters the rows on that column, Tab sorts by it (ascending, descending, off), ←→ change the column, ↓ or Enter back to the rows |
+| `Esc Esc` | in the rows: clear the filters first, then close |
+| `q`, `Ctrl-C` | back |
 
 #### Theme editor (/theme)
 
