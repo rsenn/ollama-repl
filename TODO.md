@@ -1,3 +1,13 @@
+## Why agnes does not delegate (2026-12-09, investigated, fixes waiting for a yes)
+
+Evidence: session `physical-modelling` (305 messages: 115 run_command, 14 read_file, 3 spawn_agent), `~/.config/phalanx/delegates.json`.
+(a) FIXED (needs /restart of old sessions): a pinned `ollama:MODEL` delegate was filtered out of the ranking, so the sub-agent ran on
+agnes itself ("Sub-agent failed (agnes-2.5-flash): interrupted" x3). (b) The pasted `/system You are an expert...` replaced the whole
+system prompt (381 chars): no DELEGATE_NOTES, no tool guidance; `isDefaultSystem` is then false so nothing refreshes it. Proposal:
+append DELEGATE_NOTES (and the profile notes) after a custom system text while delegation is on. (c) The nudge "You have not
+changed anything yet" fired on a read-only analysis prompt (wantsChange matched a verb in the Task text). (d) delegates.json holds
+junk: ten local models with one failed `summary` run and a -1 vote from one event, and the old key `freellm:ollama/qwen3:4b-instruct`.
+
 ## Open now (2026-12-09)
 
 0. DONE (committed): spinner catch-up (hyper-fast frames after the loop was blocked). `lib/tui/shared-spinner.js`: frame from `Date.now()`

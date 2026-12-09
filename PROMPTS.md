@@ -211,3 +211,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 12:20 - roman
 
 > Fix multi-line paste parsing (commands vs prompt): leading /commands and !commands run in order, the first line that is not a command starts the final multi-line prompt, which is queued last; /system stays one line; test with the block from the screenshot (/cd, /rename, /system ..., Task: ..., 1. ...).
+
+## 2026-12-09 13:00 - roman
+
+> [Image #40] agnes-2.5-flash does too much itself, it should delegate to the local models... we must investigate why it doesn't
