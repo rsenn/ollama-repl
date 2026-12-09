@@ -1753,6 +1753,8 @@ function routeTarget(arg) {
 /* the memory of which sub-agent models did well (lib/agent/delegates.js), and whether the primary is told it may delegate */
 const delegates = new Delegates();
 let delegateNotesOn = false;
+/** whether this run tells the model it may delegate (and routes spawn_agent by kind): not in failsafe, no-system or no-tools runs */
+const delegationApplies = o => !o.noDelegate && !o.failsafe && !o.noSystem && !o.noTools && (o.provider === 'openai' || o.provider === 'ollama');
 let statsRef = null; /* main()'s stats, for the helpers outside it */
 let lastDelegate = null; /* { id, kind } of the newest delegated run, for /delegate good|bad */
 let delegateCache = { at: 0, ids: [] };
@@ -4504,6 +4506,11 @@ async function main() {
       opts.sessionId = state.sessionId ?? opts.sessionId;
       for(const m of state.skippedModels ?? []) if(m.until > Date.now()) skippedModels.set(m.name, { until: m.until, reason: m.reason });
       
+      /* a restart comes through here, not through the branch below: the delegation switch is set here too (it was left off, so a
+         restarted session was never told it may delegate and spawn_agent ran on the primary) */
+      delegateNotesOn = delegationApplies(opts);
+      if(messages[0]?.role === 'system' && !isDefaultSystem(messages[0], opts.root)) messages[0].content = withDelegateNote(messages[0].content);
+
       console.log(note(`resumed session from ${opts.resume}: ${messages.length} messages`, 'resume'));
       
       // Clean up temp file
@@ -4515,7 +4522,7 @@ async function main() {
   } else {
     saved = store.load();
     if(store.corrupt) console.log(red(`error: ${store.path} could not be read: it was kept as ${store.corrupt} and this session starts cold`));
-    delegateNotesOn = !opts.noDelegate && !opts.failsafe && !opts.noSystem && !opts.noTools && (opts.provider === 'openai' || opts.provider === 'ollama');
+    delegateNotesOn = delegationApplies(opts);
     messages = saved ? saved.messages : opts.failsafe || opts.noSystem ? [] : [{ role: 'system', content: opts.noTools ? NOTOOLS_PROMPT : opts.label === 'bridge' ? BRIDGE_PROMPT : formatSystemPrompt(opts.root) }];
     baseMessageCount = saved ? saved.baseMessageCount : messages.length;
     /* a resumed session carries the system prompt of the run that saved it; a custom one gets the delegation note too */

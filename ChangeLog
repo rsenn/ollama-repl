@@ -1,5 +1,12 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* repl.js (delegationApplies, main): the delegation switch was set
+	only when a session started fresh, not when it came back from
+	/restart (--resume): a restarted session was never told it may
+	delegate and spawn_agent without a model ran on the primary.  Both
+	paths set it now; a custom system text of a resumed session gets the
+	delegation note.
+
 	* lib/agent/ingest.js, tests/test-ingest.js, repl.js (spawnAgent,
 	ingestRun), lib/agent/tool-requests.js (spawn_agent: files),
 	lib/agent/delegates.js (DELEGATE_NOTES), doc/ARCHITECTURE.md: New.

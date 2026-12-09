@@ -231,3 +231,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 15:30 - roman
 
 > Pivot spawn_agent to stateless ingestion: no tools for the sub-agent; a `files` parameter (paths the harness reads and feeds to the local model); schema update with task, files, kind (docs|repetitive|summary), max_turns.
+
+## 2026-12-09 16:00 - roman
+
+> please send all thats needed (system prompt /delegate and such) to the dsp-scan-delegated session using phalanx-ctl
