@@ -123,3 +123,13 @@ c2.reset();
 check('reset', c2.press(5100) === 'abort');
 
 console.log('test-loop-control: ok');
+
+{
+  /* a verb inside a description is not an order (the screenshot request that nudged a read-only analysis) */
+  const ok = (what, v) => { if(!v) throw new Error(`test-loop-control: ${what}`); };
+  ok('"which implement it" is a description', !wantsChange('collect the concept ideas in all projects and note the source files which implement it'));
+  ok('a list item that starts with a verb is an order', wantsChange('Task: tidy up.\n1. Add a header to lib/x.js'));
+  ok('"can you add", "please fix", "to add" are orders', wantsChange('can you add a header') && wantsChange('please fix the crash') && wantsChange('I need you to add a test'));
+  ok('the Task overview prompt is no change', !wantsChange('Task: I need an overview of the physical modelling techniques.\n1. First, use run_command to find the first 20 markdown files\n2. Once you have the list, use spawn_agent with kind=docs.\n3. Summarize your findings in 3 bullet points.'));
+  ok('sentence start and after "then"', wantsChange('rename foo to bar') && wantsChange('look at it, then fix it'));
+}

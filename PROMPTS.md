@@ -215,3 +215,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 13:00 - roman
 
 > [Image #40] agnes-2.5-flash does too much itself, it should delegate to the local models... we must investigate why it doesn't
+
+## 2026-12-09 13:30 - roman
+
+> do all three

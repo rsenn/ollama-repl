@@ -1,4 +1,4 @@
-## Why agnes does not delegate (2026-12-09, investigated, fixes waiting for a yes)
+## Why agnes does not delegate (2026-12-09, DONE: (b) (c) (d) fixed, (a) fixed earlier; installs pending)
 
 Evidence: session `physical-modelling` (305 messages: 115 run_command, 14 read_file, 3 spawn_agent), `~/.config/phalanx/delegates.json`.
 (a) FIXED (needs /restart of old sessions): a pinned `ollama:MODEL` delegate was filtered out of the ranking, so the sub-agent ran on

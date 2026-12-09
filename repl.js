@@ -1755,7 +1755,18 @@ const formatSystemPrompt = root => SYSTEM_PROMPT.replace('[INSERT_ROOT_HERE]', r
  * Whether a system message is exactly the built-in prompt for `root`, untouched by /system.
  * Only the built-in notes may follow it: a /system +text addition must survive.
  */
-const isDefaultSystem = (m, root = opts.root) => m?.role === 'system' && m.content.startsWith(formatSystemPrompt(root)) && ![QJS_NOTES, SELF_NOTES(), DELEGATE_NOTES, ...PROFILE_NOTES].reduce((rest, n) => rest.replace(n, ''), m.content.slice(formatSystemPrompt(root).length)).trim();
+const isDefaultSystem = (m, root) => m?.role === 'system' && m.content.startsWith(formatSystemPrompt(root)) && ![QJS_NOTES, SELF_NOTES(), DELEGATE_NOTES, ...PROFILE_NOTES].reduce((rest, n) => rest.replace(n, ''), m.content.slice(formatSystemPrompt(root).length)).trim();
+
+/**
+ * A custom /system text replaces the built-in prompt, and with it the note that a sub-agent may take a job (DELEGATE_NOTES):
+ * the model then does everything itself. While delegation is on, the note follows a custom text too (once); off removes it.
+ */
+const withDelegateNote = text => {
+  const note = delegateNotesOn && delegates.enabled ? DELEGATE_NOTES : '';
+  const bare = String(text ?? '').replace(DELEGATE_NOTES, '');
+
+  return note ? `${bare.trimEnd()}${note}` : bare;
+};
 
 /** the memory's key of a model: the provider keeps a gateway's name apart from an Ollama one */
 const delegateKey = (opts, id) => `${opts.label ?? opts.provider}:${id}`;
@@ -4445,7 +4456,8 @@ async function main() {
     delegateNotesOn = !opts.noDelegate && !opts.failsafe && !opts.noSystem && !opts.noTools && (opts.provider === 'openai' || opts.provider === 'ollama');
     messages = saved ? saved.messages : opts.failsafe || opts.noSystem ? [] : [{ role: 'system', content: opts.noTools ? NOTOOLS_PROMPT : opts.label === 'bridge' ? BRIDGE_PROMPT : formatSystemPrompt(opts.root) }];
     baseMessageCount = saved ? saved.baseMessageCount : messages.length;
-    /* a resumed session carries the system prompt of the run that saved it */
+    /* a resumed session carries the system prompt of the run that saved it; a custom one gets the delegation note too */
+    if(saved && messages[0]?.role === 'system' && !isDefaultSystem(messages[0], opts.root)) messages[0].content = withDelegateNote(messages[0].content);
     if(opts.noSystem && messages[0]?.role === 'system') {
       messages.shift();
       if(saved) saved.baseMessageCount = Math.max(0, saved.baseMessageCount - 1);
@@ -5706,7 +5718,8 @@ async function main() {
       const key = id => (/^ollama\//.test(id) ? `ollama:${plainModel(id)}` : (id = plainModel(id)).includes(':') && /^(openai|freellm|ollama|bridge|gemini):/.test(id) ? id : delegateKey(opts, id));
       const plain = id => id.replace(/^[a-z]+:/, '');
       const refreshPrompt = () => {
-        if(isDefaultSystem(messages[0])) messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root, opts.model);
+        if(isDefaultSystem(messages[0], opts.root)) messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root, opts.model);
+        else if(messages[0]?.role === 'system') messages[0].content = withDelegateNote(messages[0].content);
       };
 
       if(verb === 'on' || verb === 'off') {
@@ -5940,6 +5953,8 @@ async function main() {
         if(text === null) return void console.log(red(`error: cannot read ${arg.slice(5).trim()}`));
       } else if(arg.startsWith('+')) text = (has ? messages[0].content + '\n' : '') + arg.slice(1).trim();
       else text = arg;
+
+      if(text !== null && !/^default\b/.test(arg)) text = withDelegateNote(text);
 
       if(has) {
         if(text === null) {

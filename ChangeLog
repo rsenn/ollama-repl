@@ -1,5 +1,18 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* repl.js (withDelegateNote, /system, /delegate on|off, session load,
+	isDefaultSystem): a custom /system text keeps the delegation note
+	while delegation is on (appended once, removed by /delegate off), so
+	the model is still told it may hand jobs to sub-agents.
+	isDefaultSystem read `opts` at module level (ReferenceError on
+	/delegate on|off and on resuming a session); the callers pass the root.
+
+	* lib/agent/loop-control.js (CHANGE_ORDER, wantsChange),
+	tests/test-loop-control.js: the nudge "you have not changed anything"
+	needs a change verb used as an order (sentence or list item start, after
+	please/you/then/to/should), not one inside a description ("source files
+	which implement it").
+
 	* lib/tui/paste.js (splitPaste), lib/tui/chat-repl.js (pasteChar),
 	tests/test-tui-paste.js, doc/ARCHITECTURE.md: a pasted block that
 	starts with /commands runs them in order, one line each (/system never
