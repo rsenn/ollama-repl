@@ -179,3 +179,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 08:20 - roman
 
 > yes, i want this built
+
+## 2026-12-09 09:00 - roman
+
+> Fix multi-line paste handling in the TUI: bracketed paste mode, split a pasted block of /commands and !commands into the prompt queue (last line stays in the input buffer), keep a plain-text paste one multi-line prompt; test; verify with the four-command block; commit.

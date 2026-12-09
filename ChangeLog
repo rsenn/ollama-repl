@@ -1,5 +1,13 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/tui/paste.js, lib/tui/chat-repl.js (pasteChar),
+	tests/test-tui-paste.js, doc/ARCHITECTURE.md: New.  A bracketed paste
+	of several /commands or !commands is run line by line (queued behind a
+	running request) and the last line stays in the input line; the base
+	editor put the whole block into one line ("... not a directory").
+	Other multi-line text is still one prompt.  Bracketed paste itself is
+	turned on by the base editor.
+
 	* lib/triage-handoff.js, tests/test-triage-handoff.js, tools/triage.js
 	(--json), repl.js (/triage handoff), README.md, doc/TRIAGE.md: New.
 	/triage handoff [N] reads the N worst incidents per model with a local
