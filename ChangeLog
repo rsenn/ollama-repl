@@ -1,3 +1,8 @@
+2026-12-11  Roman Senn  <roman.l.senn@gmail.com>
+
+	* lib/tui/chat-repl.js (#sendNow, sendNow): flush the prompt queue on
+	steer (Ctrl-X Ctrl-S) so stale queued items don't run after the
+	steered prompt completes.
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
 	* lib/tui/chat-repl.js (handleCmd): bypass the queue entirely for
