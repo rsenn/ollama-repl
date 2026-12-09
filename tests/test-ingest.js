@@ -26,7 +26,7 @@ put('build/gen.md', 'generated');
 put('notes.txt', 'plain');
 
 let r = collectIngestFiles(['docs/'], root);
-check('a directory: its files, sorted', r.files.map(f => f.path).filter(p => p.endsWith('.md')).join() === 'docs/a.md,docs/b.md');
+check('a directory: its files, Markdown first, sorted', r.files.map(f => f.path).filter(p => p.endsWith('.md')).join() === 'docs/a.md,docs/b.md');
 check('a long file is cut to head and tail', r.files[1].cut && r.files[1].text.length < 12400 && r.files[1].text.includes('(middle cut)'));
 
 r = collectIngestFiles(['README.md', 'docs/*.md', 'README.md', 'nope.md', 'build/gen.md'], root);
@@ -35,6 +35,12 @@ check('files and globs, de-duplicated, generated skipped, missing named', r.file
 
 r = collectIngestFiles(['docs/', 'README.md', 'notes.txt'], root, 2);
 check('at most max files', r.files.length === 2);
+
+mkdir(`${root}/p1`, 0o755);
+mkdir(`${root}/p2`, 0o755);
+for(const n of ['p1/README.md', 'p1/a.js', 'p1/b.js', 'p2/x.js', 'p2/y.js']) put(n, n);
+r = collectIngestFiles(['p1', 'p2'], root, 3);
+check('a survey takes one file of each path in turn, README first', r.files.map(f => f.path).join() === 'p1/README.md,p2/x.js,p1/a.js' && r.more === 2);
 
 check('prompt carries task and file', ingestPrompt('which methods?', { path: 'a.md', text: 'T', cut: false }).includes('which methods?') && ingestPrompt('q', { path: 'a.md', text: 'T', cut: true }).includes('head and tail'));
 check('NOTHING is nothing', isNothing('NOTHING') && isNothing(' nothing. ') && isNothing('') && !isNothing('- modal'));
