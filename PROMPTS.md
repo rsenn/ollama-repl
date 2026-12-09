@@ -383,3 +383,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 22:36 - roman
 
 > no, but it should use agnes model through freellmapi gateway, but /delegate on  and /delegate add should allow it to delegate tasks (and it should be forced to, add it to the system prompt) to local models...
+
+## 2026-12-09 22:40 - roman
+
+> layout gets broken when there is a side-pane (screenshot: with the net pane open, the system/user entry boxes keep their right border at the narrow width while the text wraps at the full width, so lines run past the border)
