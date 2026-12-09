@@ -1,3 +1,62 @@
+## Triage of the session cache (2026-12-09; `qjsm tools/triage.js --all`, `usage.jsonl` of today, the sessions touched today)
+
+Numbers: 39 sessions, 98 turnarounds; agnes 5 failed / 0 clean, nemotron-3-ultra 27 failed / 2 clean (16 read-only streaks, big outputs),
+other 15 failed / 49 clean. Today's `usage.jsonl`: 394 rows, 65 of them one error (item 1). Most of the failed turns are from
+2026-11-26..12-08, before the guards of today (read_file under --root, nudge rule, output caps, hard cancel, delegation): they are the
+baseline, not the present. Fixed today and seen in the data: `(not found: readme.list ...)` for an absolute path inside the root
+(agnes, qjs-lws, 8 times: 1f4a367); the nudge on a read-only analysis (1e1880d); a zombie Ollama stream after Ctrl-C (b9baa82).
+
+Open, in order of leverage (each with the evidence and the proposed change):
+
+1. **Exploration probes flood the gateway with requests that cannot work.** 65 rows 02:32-02:34 (`label: explore`, status 422
+   "This request needs tool calling, but none of your available models support tools"), two per model over about 30 models. The
+   gateway said it once for all; the harness asked again for every model. Change: on that 422 stop the tool-calling probes for a few
+   minutes (the same `isExhausted` style cool-down), count it once; probe without tools for models not known to call tools
+   (`lib/gateway/exploration.js`; TODO item D7 is the gateway half).
+2. **`phalanx-ctl` hangs forever on a busy or wedged session.** `cancel`, `restart` and `send /delegate` against
+   dsp-scan-delegated never returned (the loop was pinned by a sub-agent stream; fixed in b9baa82 for new runs, but any wedge
+   does the same). Change: a timeout with a clear message ("session N does not answer; phalanx-ctl kill N"), a `kill` verb, and
+   `list` showing busy/idle and the age of the last event (`ctl.js`, `lib/agent/control-socket.js`).
+3. **A usage row does not say which code produced it.** The triage mixes pre-fix and post-fix turns (nemotron's 27 failures are
+   mostly before the guards). Change: write `build` (git short hash, or the install time) into every `usage.jsonl` row and the
+   session log, add `--since DATE|--build HASH` to `tools/triage.js`, show failed/clean per build. (Same item as the old
+   "usage recording gaps".)
+4. **Whole-file reads and listings still spill 5-18 KB per call for the small models.** agnes#2 (qjs-sound): 73 KB spill in
+   10 rounds from `read_file` of TODO.md (15.8 KB), `lib/smf.js` (18 KB), `quickjs-midifile.cpp` (13.8 KB); agnes#3: a
+   `run_command ls` of 5.7 KB over 368 directories. Change: a `read_file` without a range on a file over about 8 KB returns the
+   first 150 lines and says "N more lines, read start=..end=" (profile `readBytes` 24 KB for agnes is too generous); a top-level
+   directory listing over 150 entries is summarized (count + first 100). Test with the sizes above.
+5. **After "not found" the model guesses a second path.** agnes#1 and #3: `readme.list`, `DSP.txt`, `PROJECTS_OVERVIEW.md` named
+   from memory, each "not found", then the same call again (a cached stub). Change: a not-found result names the closest
+   entries of the parent directory ("did you mean ./DSP.txt?": a basename match), so one retry succeeds (`readFile` in
+   `lib/agent/tool-requests.js`).
+6. **Timeouts on `grep -r` over big trees (48 timeouts in the cache, 13 in one agnes turn).** The 20 s limit kills the command and
+   the hint says "narrow it", which small models do not do. Change: `run_command` gets `timeout_seconds` (max 120) and a
+   `background: true` form that returns a log path; the hint names both; a `grep -r` without `-m`/`--include` on a path over
+   1000 files is rewritten by the harness with `timeout 15` and `| head -50` and says so (see HANDOVER_DEEPSEEK.md, item 2).
+7. **read-only streaks end in nothing (nemotron: 16 of 27 failed turns, 18 streaks).** After 3 read-only rounds the loop only
+   nudges or stops. Change: at the 3rd read-only round without a change inject one line "you have read N files and found X:
+   write your plan or the change now" and count it against `maxNudges`; for analysis tasks (no change verb) suggest `spawn_agent`
+   with the files named. Measure with the 3-task benchmark and `tools/triage.js` before and after.
+8. **Interrupts at 40 rounds on a bare "continue" (nemotron#2: 3.4 M tokens in 44 requests; MIDI turn: 1.5 M).** `continue` re-enters
+   the whole loop with the whole history. Change: a turn started by `continue` after a stop starts with a one-line status of
+   what was done (the harness has the tool log) and runs with `maxRounds` 12 instead of 40; `/compact` offered when the prompt
+   tokens of one request pass 90 k (agnes#... 98 k prompt tokens in a request today).
+9. **Pasted chat logs are read whole.** MIDI turn: `read_file` of a 17.5 KB pasted Claude Code transcript as the task. Change: a
+   file whose first lines look like a chat transcript (`▐▛███▛█`, `❯`) is read with a note "this is a transcript, 17 KB: read the
+   last 120 lines first", or attached as its tail only.
+10. **Gateway capacity messages repeat 14-22 times a day** ("N keys are paused by provider free limits, the first comes back in about
+    1 minute"): the backoff waits 30/45/60 s but the message gives the time. Change: wait the stated time (+5 s) when it is under
+    2 minutes, once, instead of the fixed ladder (`BACKOFF_SECS`, `chatRound`).
+11. **The triage itself:** `--incidents` shows 3 per model and old data first; `/triage handoff` readings from the 4B model are
+    weak (a wrong cause for a timeout). Change: `--since`, rank by recency, and let the handoff run the repro and attach its
+    result before the local model reads it.
+12. **Small data gaps worth closing while at it:** `usage.jsonl` has no `kind` for sub-agent rows (they show as the model only):
+    add `label: sub-agent` and the delegate kind; the triage cannot yet tell a delegated turn from a direct one.
+
+Not problems: today's 5 `interrupted` rows are the Ctrl-C tests; the 2 `claude-opus-4-5 is disabled` rows are a probe of a
+disabled model (harmless, one line each).
+
 ## Open now, second list (2026-12-09)
 
 A. DONE (committed 3ffe669; the grep/summarize run on physical-modelling could not be judged: Ollama was pinned by the zombie sub-agent of dsp-scan-delegated): verify the agentic-delegation pivot (sub-agents keep tools, SUB_LINE_CAPS 100/50, `stateless:true` for ingest): code done,

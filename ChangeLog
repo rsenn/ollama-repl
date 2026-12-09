@@ -1,5 +1,8 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* TODO.md: triage of the session cache (12 open items with the
+	evidence and the proposed change).
+
 	* lib/tui/chat-repl.js (sigintHandler, #forceQuit, handleCmd),
 	doc/ARCHITECTURE.md: three Ctrl-C within 2 s (and Ctrl-D while a
 	request runs) end the process at once, status 1, after giving the

@@ -251,3 +251,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 18:00 - roman
 
 > Priority interrupts: /exit and /quit bypass the prompt queue (run at once, even while a request or sub-agent runs), Ctrl-C x2 empties the whole queue, Ctrl-C x3 within 2 s (or Ctrl-D with a stuck request) force-quits at once; verify with a long sub-agent run, Ctrl-C x2, /exit; commit.
+
+## 2026-12-09 19:00 - roman
+
+> do a triage on the current session cache.... find problems that can be improved and make a TODO list
