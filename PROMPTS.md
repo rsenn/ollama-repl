@@ -199,3 +199,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 11:00 - roman
 
 > [Image #37] these tabs on top are too small for the finger on mobile
+
+## 2026-12-09 11:20 - roman
+
+> pushbuttons like Monitor should light up on yellow and shades like a real glühlampe-button... when pressed... verbose should light up in some color when pressed ;-)

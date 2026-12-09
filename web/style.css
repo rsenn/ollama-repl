@@ -47,7 +47,12 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 #viewtabs button { flex:0 0 auto; }
 #viewtabs button { padding:1px 8px; font-size:11px; color:var(--mute); }
 #viewtabs select { font:inherit; font-size:11px; background:#111; color:var(--fg); border:1px solid var(--line); border-radius:4px; max-width:140px; }
-#viewtabs button.on, #verbose.on { color:#fff; border-color:var(--mute); }
+/* lamp buttons: a lit one glows like a filament bulb (warm gradient, halo), the pressed one a little brighter; the
+   view buttons are yellow, Verbose is a cold green so the two states are told apart at a glance */
+#viewtabs button { transition:background .25s ease-out, box-shadow .25s ease-out, color .25s; }
+#viewtabs button.on { color:#2a1800; border-color:#ffd24a; background:radial-gradient(ellipse at 50% 35%, #fff3b0 0%, #ffd24a 45%, #e29a12 100%); box-shadow:0 0 6px 1px rgba(255,200,60,.65), 0 0 16px 3px rgba(255,170,30,.35), inset 0 0 6px rgba(255,255,255,.55); text-shadow:0 0 2px rgba(255,255,255,.6); }
+#viewtabs button:active { filter:brightness(1.25); box-shadow:0 0 10px 2px rgba(255,210,80,.8), inset 0 2px 6px rgba(0,0,0,.45); }
+#viewtabs #verbose.on { color:#021a10; border-color:#7dffb4; background:radial-gradient(ellipse at 50% 35%, #e4fff0 0%, #6dfba8 45%, #1fbf6a 100%); box-shadow:0 0 6px 1px rgba(90,255,160,.6), 0 0 16px 3px rgba(40,220,120,.3), inset 0 0 6px rgba(255,255,255,.5); text-shadow:0 0 2px rgba(255,255,255,.6); }
 #middle[data-view=raw] #monitor, #middle[data-view=monitor] #term { display:none; }
 #monitor > [hidden], #term > [hidden] { display:none; }
 #sessions li { cursor:pointer; }
