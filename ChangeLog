@@ -1,5 +1,8 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* web/style.css (#rtabs): on a phone the inspector tabs are 48px high
+	cells with 15px text, four to a row.
+
 	* repl.js (executeToolCalls: spawn_agent, other tools),
 	lib/tui/tui.js (setActivity), tests/test-tui-activity.js: a tool or
 	sub-agent call started its own spinner timer next to the shared one

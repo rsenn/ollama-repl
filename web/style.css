@@ -192,4 +192,7 @@ table.msgs tr.base td { color:var(--mute); }
   #grid > #right { display:none; padding:0 0 56px; overflow:hidden; }
   #grid > #right.active { display:flex; }
   .rview { padding-bottom:24px; }
+  /* the inspector tabs: finger-size cells, four to a row */
+  #rtabs { gap:4px; padding:6px 6px 0; }
+  #rtabs button { flex:1 1 22%; min-height:48px; padding:0 4px; font-size:15px; border-bottom:1px solid var(--line); border-radius:6px 6px 0 0; }
 }

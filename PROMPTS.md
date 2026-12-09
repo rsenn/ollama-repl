@@ -195,3 +195,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 10:30 - roman
 
 > Fix the spinner "catch-up" speed bug: the TUI spinner runs hyper-fast after the event loop was blocked. Frame from absolute time (Date.now() / FRAME_MS), a single timer instance (clear before start), throttle redraws (max ~15 fps, drop requests while drawing); verify with smoke and a slow model; commit.
+
+## 2026-12-09 11:00 - roman
+
+> [Image #37] these tabs on top are too small for the finger on mobile
