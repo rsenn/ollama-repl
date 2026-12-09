@@ -1,5 +1,5 @@
 /* test-loop-control.js: when the nudge fires and when the tool loop stops for lack of news */
-import { createCoverage, createProgress, createStopGate, hadToolError, isQuestion, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from '../lib/agent/loop-control.js';
+import { createCoverage, createProgress, createStopGate, hadToolError, isQuestion, itemMissed, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from '../lib/agent/loop-control.js';
 import { createInterrupt } from '../lib/tui/press-counter.js';
 
 const check = (what, ok) => {
@@ -53,6 +53,12 @@ check('limit 0 never stops', (() => { const q = createProgress({ limit: 0 }); fo
 
 const item = tool => [{ role: 'system', content: 's' }, { role: 'user', content: 'Add a comment to foo.\n\nItem: foo' }, ...(tool ? [{ role: 'tool', content: tool }] : [])];
 check('an error result is a tool error', hadToolError(item('error: no such file')) && !hadToolError(item('(declined by the user - nothing was changed)')) && !hadToolError(item('ok')) && !hadToolError(item()));
+const run = (...tools) => [{ role: 'system', content: 's' }, { role: 'user', content: 'Add a comment to foo.\n\nItem: foo' }, ...tools.map(([name, content]) => ({ role: 'tool', name, content }))];
+check('a miss: a grep without matches and nothing written', itemMissed({ wrote: false, messages: run(['grep', '(no matches)'], ['list_directory', 'a.js\nb.js']) }));
+check('a miss: read_file not found', itemMissed({ wrote: false, messages: run(['read_file', '(not found: /x/input.js - check the path)']) }));
+check('no miss after a write', !itemMissed({ wrote: true, messages: run(['grep', '(no matches)']) }));
+check('no miss when a file was read', !itemMissed({ wrote: false, messages: run(['grep', '(no matches)'], ['read_file', 'export const a = 1;']) }));
+check('no miss without any not-found result', !itemMissed({ wrote: false, messages: run(['read_file', 'x']) }) && !itemMissed({ wrote: false, messages: run() }));
 check('retry after a tool error with nothing written', shouldRetryItem({ stopped: false, wrote: false, messages: item('error: old_string not found') }));
 check('no retry without an error', !shouldRetryItem({ stopped: false, wrote: false, messages: item('ok') }));
 check('no retry after a write or a stop', !shouldRetryItem({ stopped: false, wrote: true, messages: item('error: x') }) && !shouldRetryItem({ stopped: true, wrote: false, messages: item('error: x') }));

@@ -467,6 +467,11 @@ rule here first.
   was a complete answer or a refusal in prose, and a second identical request gets the same
   answer at the same cost: the item is reported `(no change made)` and the batch goes on.
   The retry is also skipped when the user stopped the batch.
+- *The `for_each` batch stops at the first miss* (decided 2026-12-09, after a run of ~50 requests over invented items such as
+  `input` and `clobber`). An item is a miss when it wrote nothing, at least one of its tool results says not found
+  (`(not found: ...`, `error: ... not found`, `(no matches)`) and no `read_file` of it returned content. The batch ends
+  there: the remaining items are reported `(not run)` and the result tells the model to check the list and call again
+  with real items. An item that read a file and changed nothing is not a miss (a complete answer). `/each` stops the same way.
 - Not changed: `MAX_REPEAT_ROUNDS` (exact repeats), `maxRounds`.
 
 **`chatRoundOnce`** is one request: spinner, verbose panels (`showPanel`),
@@ -976,6 +981,13 @@ input rows (grow with text); status rows (3). Everything printed with
   `setOverlay`. A panel update whose lines are the same as before returns without a repaint
   (`updatePanel`), and the prompt listener of `ChatREPL` sets the prompt once per turn of the loop however many theme
   changes came in (the palette listeners stay synchronous: derived colours must be current at once).
+- **Re-wrap on a width change (decided 2026-12-09).** `#hist` holds rows wrapped at write time, so a pane opening or closing
+  (`setPane`) left the old text at the old width: after `/split off` the transcript stayed half as wide. The rule: `Tui`
+  keeps `#soft[i]`, true when row i ended because the text hit the width (not at a `\n`); on a width change
+  `lib/tui/rewrap.js` (`rewrapRows`, pure) joins the soft rows back into logical lines and wraps them at the new width,
+  and the transcript is drawn again from the history (`#drawHistory`). The SGR in effect at the end of a row carries to the
+  next, as in `write()`. Rows of a live panel (owner id) are left as they are: a box does not re-wrap, it is clipped.
+  `resize()` is meant to use the same function (the terminal's own reflow is what it relies on today).
 - **Split pane** (`setPane(fn)`, `drawPane`): right-hand column (≥80 cols);
   content from `paneLines` (`repl.js`): `diff`, `git`, `status`, `net`.
   `/split [diff|git|status|net|off|next|prev]`; keys in `ChatREPL`:
@@ -1887,3 +1899,7 @@ listing and writes the brief from file names. So the harness steers:
 
 The client is injected (`o.client`) so the loop is tested with a scripted fake; the live check is `tests/test-explore.js`
 with `LIVE=1`. Open: whether explore becomes the default of `/brief` (decide after the live runs).
+
+The brief cache (`brief-<hash>.json` in the config dir) is keyed by the resolved absolute root (`realpath`), never by the
+string the user gave: the default root is `.`, which is a different project in every working directory, so a relative key
+made all of them share one file (`/brief show` printed another project's brief).

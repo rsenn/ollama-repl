@@ -97,7 +97,7 @@ import { modelHeadroom, platformShares } from './lib/gateway/headroom.js';
 import { editRejection, isCommentOnly, repeatsChange } from './lib/agent/edit-check.js';
 import { changedKeys, inspectPayload } from './lib/agent/inspect.js';
 import { PROFILE_NOTES, profileFor, toolLimits } from './lib/agent/model-profiles.js';
-import { createCoverage, createProgress, createStopGate, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from './lib/agent/loop-control.js';
+import { createCoverage, createProgress, createStopGate, itemMissed, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from './lib/agent/loop-control.js';
 import { deepBudget } from './lib/gateway/probe-context.js';
 import { proxyLatency } from './lib/session/usage-baseline.js';
 import { costText, Exploration, isTransientProbe, probeBrief, probeCells } from './lib/gateway/exploration.js';
@@ -4786,7 +4786,7 @@ async function main() {
 
         /* nothing was written after a tool error: a fresh conversation gets a second try, without an error the
            answer would only be repeated (lib/agent/loop-control.js shouldRetryItem) */
-        if(shouldRetryItem({ stopped: stopRequested, wrote: writeCount !== writes, messages: subMessages })) {
+        if(shouldRetryItem({ stopped: stopRequested, wrote: writeCount !== writes, messages: subMessages }) && !itemMissed({ wrote: false, messages: subMessages })) {
           console.log(dim('  (no change made after a tool error - retrying once)'));
           subMessages.length = 2;
           reply = await runToolLoop(client, subMessages, itemOpts, log, confirmRun, askUser, abortRef);
@@ -4794,9 +4794,18 @@ async function main() {
 
         if(!stopRequested && writeCount === writes && asksForChange(subMessages)) console.log(dim('  (no change made)'));
 
+        const missed = !stopRequested && itemMissed({ wrote: writeCount !== writes, messages: subMessages });
+
         const summary = (reply || '(no reply)').trim().split('\n')[0].slice(0, 200);
         console.log(dim(`  ${summary}`));
         results.push(`${item}: ${summary}`);
+
+        if(missed) {
+          const left = items.length - i - 1;
+          console.log(note(`stopped at item ${i + 1}: ${item} was not found${left ? `, ${left} more not run` : ''} - the list may hold invented items`, 'warn'));
+          if(left) results.push(`(stopped at item ${i + 1} of ${items.length}: "${item}" does not exist, ${left} items not run - check the list with list_directory or grep, then call for_each again with real items)`);
+          break;
+        }
       } catch(e) {
         const stopped = e.stopped || stopRequested; /* the abort of the running request arrives as a plain 'interrupted' */
         if(!stopped) PrintError(e);

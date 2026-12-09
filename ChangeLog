@@ -1,5 +1,34 @@
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/tui/rewrap.js (rewrapRows, wrapLine, sgrAfter): New.  The
+	transcript rows wrapped again at another width: soft-wrapped rows are
+	joined to their line and cut at the new width; panel rows stay.
+	* lib/tui/tui.js (#soft, newline, setPane, #rewrapHistory): Rows
+	remember whether they ended in a soft wrap; opening or closing the
+	split pane wraps the history for the new width and draws it again, so
+	the transcript takes the full width after /split off.
+	* tests/test-rewrap.js, tests/test-tui-rewrap.js: New.
+	* doc/ARCHITECTURE.md (Re-wrap on a width change): The rule.
+
+	* lib/agent/loop-control.js (itemMissed): New.  A for_each item that
+	wrote nothing, got a not-found result and read no file is a miss.
+	* repl.js (forEach): The batch stops at the first miss, reports the
+	rest as not run and tells the model to check the list; an item that
+	missed is not retried.  /each stops the same way.
+	* tests/test-loop-control.js: itemMissed cases.
+	* doc/ARCHITECTURE.md (Loop control): The stop-at-first-miss rule.
+
+	* lib/project/project-brief.js (cachePath): The brief cache is keyed
+	by the resolved absolute root, not by the root string; the default
+	root "." made every project share one file.
+	* tests/test-brief-cache.js: New.  "." in two directories never
+	shares a brief.
+	* doc/ARCHITECTURE.md (Project exploration): The cache key rule.
+	* BUGS: Removed brief-cache-shared-by-dot-root.
+
+	* TODO.md: Removed done and obsolete entries (589 to 379
+	lines); what is left is open work, the live checks and installs.
+
 	* doc/PROJECT-EXPLORATION.md: New.  The /brief modes, the benchmark
 	(phalanx: condense 651 s, explore 53 s, explore with 3 preloaded docs
 	8 s; qjs-lws: 687 s, 24 s, 8 s), findings and recommendations.

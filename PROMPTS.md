@@ -283,3 +283,11 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 14:39 - roman
 
 > identify all the things that keep phalanx from running under Bun... make  a port-to-bun.md plan in ~/Sources/phalanx/doc/
+
+## 2026-12-09 14:57 - roman
+
+> please remove all done and obsolete tasks from TODO.md . then list me the remaining ... the most simple first, then by order of leverage (highest first)
+
+## 2026-12-09 16:05 - roman
+
+> [two screenshots: the transcript wrapped at half width after /split off] after split pane is closed (/split off) redraw client area so it takes the full width again

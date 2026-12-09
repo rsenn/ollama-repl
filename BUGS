@@ -32,3 +32,7 @@
 - read-file-line-count-includes-empty-last-line (lib/agent/tool-requests.js:readFile): the "(lines a-b of N)" header and the soft-read "N more" count split the text on \n, so a file that ends with a newline is reported with one line too many (60 lines: "of 61"); the slice itself is right.
 
     printf 'a\nb\n' > /tmp/x.txt   # read_file path /tmp/x.txt start 1 end 2 reports "of 3"
+
+- stop-wording-after-slash-stop (repl.js:6288): after /stop the closing line still says "stopped (Esc x3 or Ctrl-C x2): the loop was interrupted"; it should name the command that was used. seen 2026-12-09 in a real terminal.
+
+    (run a long prompt, type /stop)
