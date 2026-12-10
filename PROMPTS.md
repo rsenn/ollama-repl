@@ -548,3 +548,15 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 10:40 - roman
 
 > (screenshot: status pane) color the "● sub-agent: qwen3:4b-instruct @ localhost:11434" line differently.. because green is already used below... maybe multiple colors, or maybe a light-blue .. i dunno...
+
+## 2026-12-10 10:55 - roman
+
+> is this a tool call gone wrong? (screenshot: reply text "<tool_call><function=run_command><parameter=command>sed -n ...</parameter></function></tool_call>" shown as the answer)
+
+## 2026-12-10 11:05 - roman
+
+> if possible, interpret that XML format as valid tool call
+
+## 2026-12-10 11:15 - roman
+
+> do 2

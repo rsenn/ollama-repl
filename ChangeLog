@@ -1,5 +1,12 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* repl.js (runToolLoop, ROUND_GRACE): when only the round limit ended
+	the loop and the model still wrote a call as text, the call runs and
+	the limit moves up one round, at most 3 times; the repeat and stall
+	guards still refuse it. A note says so.
+	* tests/test-text-tool-calls.js: New. The XML and JSON text forms.
+	* doc/ARCHITECTURE.md: the round-limit grace.
+
 	* repl.js (statusPane, subAgentLines): the "sub-agent: MODEL @ host"
 	lines use the light blue of the net pane's sub-agent cards (theme key
 	net.sub), not green, which the running state below already uses.

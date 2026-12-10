@@ -477,7 +477,11 @@ rule here first.
   what it has; say "continue" to go on`, with `, or raise --max-rounds` after the round limit.
   `<why>` is the same calls repeated for N rounds, no new information for N rounds, or the round
   limit (N) reached (in that order when several hold). The nudge limit is announced when it is
-  hit: `stopped: no change after N nudges, the model answered in prose`. The token budget and a
+  hit: `stopped: no change after N nudges, the model answered in prose`.
+  *Round-limit grace* (`ROUND_GRACE` = 3): when the round limit alone ended the loop (not repeats, not
+  stalled) and the model still wrote a call as text (`<tool_call>`, XML or JSON form), that call runs and
+  the limit moves up by one round, at most 3 times per loop; a note says so. Every other guard still
+  refuses such a call (`the model's next call (...) was not run`). The token budget and a
   stop by the user already had their own lines. A call the model wrote as text on the withdrawn
   round gets a second line, `the model's next call (...) was not run`.
 - *The `for_each` item retry.* An item whose loop wrote nothing is run again once in a fresh

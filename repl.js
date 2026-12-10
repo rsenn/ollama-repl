@@ -2298,6 +2298,8 @@ const spentTokens = () => statsRef?.totals().total ?? 0;
 
 /* rounds made only of already-seen tool calls before tools are withdrawn */
 const MAX_REPEAT_ROUNDS = 2;
+/* extra rounds granted when a model that hit the round limit still wrote a call as text (doc/ARCHITECTURE.md, round-limit grace) */
+const ROUND_GRACE = 3;
 
 /**
  * Drives the tool-calling loop (see SYSTEM_PROMPT/TOOLS): runs one
@@ -2326,6 +2328,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
   const tools = (forEach ? TOOLS : TOOLS.filter(t => t.name !== 'for_each' && t.name !== 'ask_user')).filter(t => !opts.omitTools?.includes(t.name) && toolAllowed(opts.mode, t.name) && (t.name !== 'shell_execute_harness' || harnessAvailable()));
 
   let nudges = 0;
+  let graceUsed = 0;
   /* loop guard: calls already made this turn (name+args -> times seen) and
      how many rounds in a row consisted only of repeats */
   const seenCalls = new Map();
@@ -2359,7 +2362,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
     /* a takeover candidate is being assessed (considerTakeover): the running model pauses at this step */
     await takeoverHook?.hold(messages);
     const stalled = progress.stalled(opts.maxStale ?? profileNow()?.maxStale ?? DEFAULT_MAX_STALE);
-    const final = round >= opts.maxRounds - 1 || repeatRounds >= MAX_REPEAT_ROUNDS || stalled;
+    const final = round >= opts.maxRounds - 1 + graceUsed || repeatRounds >= MAX_REPEAT_ROUNDS || stalled;
     const stopText = stopLine({ round, maxRounds: opts.maxRounds, repeatRounds, maxRepeat: MAX_REPEAT_ROUNDS, staleRounds: progress.staleRounds, stalled });
     if(stopText && !stopNoted) {
       stopNoted = true;
@@ -2385,7 +2388,12 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
     } else if(!result.toolCalls?.length) {
       /* the tools-withdrawn round: a call written as text is not run, but the stop must not be silent */
       const text = extractTextToolCalls(result.content, tools);
-      if(text.toolCalls) {
+      if(text.toolCalls && repeatRounds < MAX_REPEAT_ROUNDS && !stalled && graceUsed < ROUND_GRACE) {
+        /* only the round limit ended the loop: the call the model wrote as text runs, one more round */
+        graceUsed++;
+        Object.assign(result, text);
+        if(!opts.quiet) console.log(note(`round limit: the model's call written as text (${text.toolCalls.map(tc => tc.name).join(', ')}) runs, extra round ${graceUsed} of ${ROUND_GRACE}`));
+      } else if(text.toolCalls) {
         result.content = text.content;
         if(!opts.quiet) console.log(note(`the model's next call (${text.toolCalls.map(tc => tc.name).join(', ')}) was not run`));
       }
