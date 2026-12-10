@@ -1,5 +1,11 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* repl.js (runToolLoop): a text call that is not run is reported in
+	the warning colour, one line per call with its name and arguments
+	("tool call not run (tools withdrawn): ● run_command command=..."),
+	and an unreadable one names the tool the model wrote.
+	* doc/ARCHITECTURE.md: the wording of those lines.
+
 	* repl.js (runToolLoop): a call the model writes as text after any
 	guard withdrew the tools (round limit, repeats, stall) runs, up to
 	ROUND_GRACE times per loop; the note names the guard.

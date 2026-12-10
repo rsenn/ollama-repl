@@ -481,12 +481,13 @@ rule here first.
   *Text-call grace* (`ROUND_GRACE` = 3): when a guard withdrew the tools (round limit, repeats, stall)
   and the model still wrote a call as text (`<tool_call>`, XML or JSON form), that call runs and the
   limit moves up by one round, at most 3 times per loop; a note says which guard it overrides. After
-  that the call is refused (`the model's next call (...) was not run`). A call is never lost silently.
+  that the call is refused with one warning (theme `warn` colour) per call: `tool call not run (tools
+  withdrawn): ● run_command command=...`. A call is never lost silently.
   *The XML block is not shown while streaming* (`callHider`, `lib/reply-trim.js`): from `<tool_call>` or
   `<function=NAME>` on, the reply text is not printed; the call then appears as a normal tool line
   (or the "not run" note). JSON-fenced calls are shown, they may be real code. The token budget and a
   stop by the user already had their own lines. A call the model wrote as text on the withdrawn
-  round gets a second line, `the model's next call (...) was not run`.
+  round gets a second line, `tool call not run (tools withdrawn): ● name args`.
 - *The `for_each` item retry.* An item whose loop wrote nothing is run again once in a fresh
   conversation only when the first run hit a tool error (a tool result starting with `error`;
   `(declined` is the user's choice and is not one). A run without error that wrote nothing

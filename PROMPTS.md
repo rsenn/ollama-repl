@@ -564,3 +564,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 11:30 - roman
 
 > (screenshot: reply text with a whole <tool_call><function=spawn_agent>... XML block, then "the model's next call (spawn_agent) was not run") it did it again and we need to handle these at all cost
+
+## 2026-12-10 11:50 - roman
+
+> "the model's next call (run_command) was not run" <- it should display which one it was (or is it displayed in verbose mode?)  it should warn - using the warning color of the theme - when a tool call was not run)

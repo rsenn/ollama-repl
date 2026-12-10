@@ -2400,11 +2400,12 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
         if(!opts.quiet) console.log(note(`${repeatRounds >= MAX_REPEAT_ROUNDS ? 'repeat guard' : stalled ? 'stall guard' : 'round limit'}: the model's call written as text (${text.toolCalls.map(tc => tc.name).join(', ')}) runs, extra round ${graceUsed} of ${ROUND_GRACE}`));
       } else if(text.toolCalls) {
         result.content = text.content;
-        if(!opts.quiet) console.log(note(`the model's next call (${text.toolCalls.map(tc => tc.name).join(', ')}) was not run`));
+        /* each refused call as the tool line it would have been (name and arguments), in the warning colour */
+        if(!opts.quiet) for(const tc of text.toolCalls) console.log(note(`tool call not run (tools withdrawn): ${stripAnsi(toolCallLine(tc.name, tc.args, Math.max(40, (tui?.active ? tui.width : 100) - 40)))}`, 'warn'));
       }
     }
     /* the XML of a text call is not printed while streaming: one that could not be read must not vanish */
-    if(!result.toolCalls?.length && /<tool_call>|<function=[\w.-]+>/.test(result.content ?? '') && !opts.quiet) console.log(note('the model wrote a tool call as text that could not be read (unknown tool or broken format); it was not run', 'warn'));
+    if(!result.toolCalls?.length && /<tool_call>|<function=[\w.-]+>/.test(result.content ?? '') && !opts.quiet) console.log(note(`tool call not run: the model wrote ${[...result.content.matchAll(/<function=([\w.-]+)>/g)].map(m => m[1]).join(', ') || 'a call'} as text, but the tool is not offered or the format is broken`, 'warn'));
 
     messages.push({ role: 'assistant', content: result.content, ...(result.toolCalls ? { toolCalls: result.toolCalls } : {}) });
     log.reply(result.content, client.model);
