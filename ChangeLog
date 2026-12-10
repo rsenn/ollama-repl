@@ -1,5 +1,22 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/clients/timeouts.js: New. METADATA_TIMEOUT_MS (10 s).
+	* lib/clients/ollama-client.js (#post, #awaitResponse, canThink),
+	lib/clients/openai-client.js (#awaitResponse, fetchJSON, listModels):
+	a question at start (/api/show, a GET) waits only metadataTimeoutMs for
+	the answer headers, then the connection is closed and the call rejects
+	with timedOut; a timed-out canThink is not cached. A server that
+	accepts and never answers no longer blanks the start for 15 minutes.
+	* repl.js (thinkNote): asks the thinking capability once.
+	* lib/clients/openai-client.js (#connect): a connect that finds the
+	native lws context destroyed makes a new one and tries once more,
+	unless destroy() was called.
+	* tests/test-metadata-timeout.js, tests/test-context-recovery.js: New.
+	* tests/test-openai-stream.js: the server picks its port and says when
+	it listens, a failing check removes it; no fixed sleep.
+	* BUGS, doc/ARCHITECTURE.md: the three closed entries removed, the
+	timeout and recovery rules, stream-dropped note, a new entry.
+
 	* lib/agent-colors.js (agentLines, agentConsole): New. A sub-agent's
 	lines carry a gutter bar in its colour ([agent-N] when piped); the
 	call line also names the agent.

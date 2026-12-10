@@ -580,3 +580,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 11:05 - roman
 
 > do 1, 2 & 3 (sub-agent indication)
+
+## 2026-12-10 11:40 - roman
+
+> fix the bugs startup-blocks-on-unanswered-connection, stream-dropped-in-long-reasoning, lws-context-destroyed-on-retry, openai-stream-test-conn-refused

@@ -8,21 +8,15 @@
 
     note: a drop in the middle of a body now fails with "dropped after N ms, B bytes received" (lib/lws/protocols.js:onClientHttpDropProtocol), which tells a server cut from a stall of the loop on the next occurrence; the cause is still not known
 
+    note: 2026-12-10: a retry after a cut reply now works (a cut after 2 bytes of body and one in the status line, both against a local server, the second request answers; the REPL printed "asking once more (continuing the reply)" and the rest), and OpenAIClient makes a new lws context if the native side reports it destroyed (lws-context-destroyed-on-retry, seen once 2026-12-09, who destroyed it is unknown and could not be reproduced); the cause of the drop itself is still open
+
     note: tried 2026-11-26 with a local server (no TLS): 100 SSE chunks of 2 KB at 100 ms, the client blocking its loop 400 ms per chunk (59 s) and a plain 250-chunk 25 s stream; neither dropped, so a blocked loop alone does not explain it, a cut by the server, the TLS path or a proxy is more likely
 
     note: a cut mid-body is now retried once on the same route (repl.js:chatRound), which hides the symptom, not the cause; the "asking once more" line in the transcript marks each occurrence
 
-- startup-blocks-on-unanswered-connection (repl.js:4322): the start does await updateCtxWindow() before anything is drawn, and for the ollama provider (and the gateway) that is an http request with no time limit; against a server that accepts the connection and never answers the screen stays blank for good (confirmed 2026-12-04 with a python socket server that accepts and holds, 8 s and more without a prompt), so no command, not even /theme or /exit, can be typed
-
-    qjsm repl.js --provider ollama --host 127.0.0.1 --port 18555 --model x   (with something listening on 18555 that never replies)
-
-    note: the same server that answers /api/tags and holds only /api/chat starts fine, and /theme then opens at once while the first prompt hangs
-
 - piped-prompt-syscallerror (lib/tui/chat-repl.js:#awaitPipedAnswer): a session started with stdin from a pipe prints "SyscallError {  }" right after a choose/ask prompt is shown (seen with /export sent through phalanx-ctl); the prompt still works. not checked whether it predates the 2026-12-08 broker change
 
     qjsm repl.js --listen --name t --provider ollama --model x < fifo   (then: phalanx-ctl -s t send /export)
-
-- lws-context-destroyed-on-retry (lib/clients/openai-client.js, qjs-lws lib/lws/protocols.js:270): after a gateway request dropped (13 bytes received) and "asking once more", the retry fails with "LWSContext internal lws_context has been destroyed" at clientConnect and the piped run does not end; seen in a nemotron-3-ultra-550b run, 2026-12-09.
 
 - subagent-bare-readme-without-files (repl.js:spawnAgentRun): a spawn_agent whose task names a project directory ("Summarize the project at NAME") but passes no single-directory files entry still runs at the session root, so a small model reading a bare README.md gets a not-found; only the "exists in subdirectories" hint helps there. seen in the physical-modelling session, 17 misses.
 
@@ -32,6 +26,7 @@
 
     sh smoke.sh repl.js   (with the load average above 15)
 
-- openai-stream-test-conn-refused (tests/test-openai-stream.js:30): chatStream gets ECONNREFUSED from the python SSE server on 127.0.0.1 although the test starts it; fails every run on 2026-12-10 afternoon (also with the working tree stashed), while it passed in the morning; python servers of earlier runs stayed behind.
 
-    qjsm tests/test-openai-stream.js
+- piped-eof-does-not-end-session (repl.js, qjs-modules repl piped mode): a session started with its stdin from a pipe stays at the prompt after the last line instead of ending, README says EOF ends it; `printf '/status\n' | qjsm repl.js --provider ollama --no-tui` is still running after 30 s, also on the commit before 2026-12-10, so a piped run that hit an error never ends either.
+
+    printf '/status\n' | timeout 30 qjsm repl.js --provider ollama --no-tui; echo $?   (124)

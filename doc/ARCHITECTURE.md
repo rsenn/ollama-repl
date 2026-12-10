@@ -601,6 +601,19 @@ Clients for side work are separate instances pinned to one model:
 `<session>-explore`), both wrapped by `watchNet(c, label)` so the net pane
 colours their connections.
 
+Metadata calls have a short timeout (decided 2026-12-10): a chat request may wait 15 minutes (a cold model load), but a
+question at start (`/api/show` for the thinking capability, a gateway's `/usage`, `/models`, every GET) must not. They wait
+`METADATA_TIMEOUT_MS` (10 s) for the answer headers; then the request's connection is closed, the call rejects with
+`err.timedOut` and the start goes on without the answer (no thinking, no gateway). A timed-out `/api/show` is not cached, so
+the next chat asks again. Only the wait for the headers is bounded, not a long body. Chat requests and POST admin calls keep the
+client's own timeout. Check: a server that accepts and never answers (`qjsm repl.js --provider ollama --port P`) shows the
+prompt within about 10 s.
+
+Context recovery (decided 2026-12-10): `OpenAIClient#connect` makes a new lws context and connects again, once, when the
+native side says "lws_context has been destroyed" and the client's own `destroy()` was not called. A retry after a dropped
+reply ("asking once more") otherwise dies on that error. Who destroyed the context in the run that showed it is not known
+(`BUGS`); a client after `destroy()` stays dead.
+
 ## 9. Tools the model can call
 
 `lib/agent/tool-requests.js` `TOOLS`: `list_directory`, `read_file`, `grep`,

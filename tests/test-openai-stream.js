@@ -1,15 +1,26 @@
 /* test-openai-stream.js: chatStream reads an SSE answer from a local server (python3) and returns its text; an abort of
    the open stream wakes the read (live.dead). Needs python3. */
-import { exit, setenv, open } from 'std';
+import { exit, setenv, open, loadFile } from 'std';
 import * as os from 'os';
 import { OpenAIClient } from '../lib/clients/openai-client.js';
 
+/* a failing check exits at once, so the server and its files are removed here, not only in the finally below */
+let pid;
+const tmp = `${process.env.TMPDIR ?? '/tmp'}/phalanx-test-sse-${Date.now()}.py`;
+const portFile = `${tmp}.port`;
+const cleanup = () => {
+  if(pid) os.kill(pid, os.SIGTERM);
+  os.remove(tmp);
+  os.remove(portFile);
+};
 const check = (what, ok) => {
-  if(!ok) { console.log(`test-openai-stream: ${what}`); exit(1); }
+  if(!ok) {
+    cleanup();
+    console.log(`test-openai-stream: ${what}`);
+    exit(1);
+  }
 };
 
-const port = 18700 + (Date.now() % 200);
-const tmp = `${process.env.TMPDIR ?? '/tmp'}/phalanx-test-sse-${Date.now()}.py`;
 const f = open(tmp, 'w');
 f.puts(`import http.server
 class H(http.server.BaseHTTPRequestHandler):
@@ -20,12 +31,21 @@ class H(http.server.BaseHTTPRequestHandler):
             self.wfile.write(('data: {"choices":[{"delta":{"content":"%s"}}]}\\n\\n' % t).encode())
         self.wfile.write(b'data: [DONE]\\n\\n')
     def log_message(self, *a): pass
-http.server.HTTPServer(('127.0.0.1', ${port}), H).serve_forever()
+srv = http.server.HTTPServer(('127.0.0.1', 0), H)
+open('${portFile}', 'w').write(str(srv.server_address[1]))
+srv.serve_forever()
 `);
 f.close();
 
-const pid = os.exec(['python3', tmp], { block: false });
-os.sleep(700);
+pid = os.exec(['python3', tmp], { block: false });
+
+/* the server takes its own free port and writes it once it listens: no fixed sleep (a loaded machine starts python slowly), no port that an earlier run still holds */
+let port = 0;
+for(let i = 0; i < 300 && !port; i++) {
+  port = +(loadFile(portFile) ?? 0);
+  if(!port) os.sleep(50);
+}
+check('the SSE server did not start within 15 s', port > 0);
 
 try {
   setenv('OPENAI_API_URL', `http://127.0.0.1:${port}/v1`);
@@ -38,8 +58,7 @@ try {
 } catch(e) {
   check(`chatStream threw: ${e.message}`, false);
 } finally {
-  os.kill(pid, os.SIGTERM);
-  os.remove(tmp);
+  cleanup();
 }
 
 console.log('test-openai-stream: ok');
