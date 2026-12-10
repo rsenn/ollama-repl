@@ -771,3 +771,12 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-11 03:20 - roman
 
 > [Image #24] suggest a different on-hover color for the scrollbar,
+
+## 2026-12-11 03:40 - roman
+
+> [Image #26] all this content must be shown too in the Web UI:
+> (TUI screenshot: `/brief from ~/Desktop/shish+wasm-design-docs.txt 50000`, the `≋ brief:` notice, the per-file `brief: ...` progress lines and the progress bar with percent and ETA)
+
+## 2026-12-11 04:10 - roman
+
+> [Image #30] the brief that is made should also follow the path rules... substitue home dir with ~ , or relative when it's within the project root ...

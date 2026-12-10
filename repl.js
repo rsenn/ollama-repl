@@ -961,8 +961,14 @@ function stepLog() {
     const id = tui.openPanel(render());
     tui.onPanelWidth(id, render);
 
+    /* the web gets the same line with its bar, at a fixed width (it wraps by itself) */
+    const pid = `p${processTag}-${++panelSeq}`;
+    const web = () => (live ? barLine(ev.text, est, 110, ARROWS) : dim(ev.text));
+    mirrorLive(pid, '', web(), 0);
+
     let timer = setTimeout(function tick() {
       if(live) tui.updatePanel(id, render());
+      if(live) mirrorLive(pid, '', web(), 0);
       if(live) timer = setTimeout(tick, 250);
     }, 250);
 
@@ -970,6 +976,10 @@ function stepLog() {
       live = false;
       clearTimeout(timer);
       tui.updatePanel(id, render());
+      livePending.delete(pid);
+      const ev = panelEvent('', web(), 0, pid);
+      control?.activity('panel', ev);
+      journal?.add(ev);
     };
   };
 
@@ -6450,7 +6460,7 @@ async function main() {
       let steps = null;
       try {
         steps = stepLog();
-        const watch = { onError: e => (briefError = e), onProgress: l => console.log(dim(relPaths(l))), onStep: ev => steps.onStep(ev.text ? { ...ev, text: relPaths(ev.text) } : ev), register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') };
+        const watch = { show: relPaths, onError: e => (briefError = e), onProgress: l => (console.log(dim(relPaths(l))), mirrorPanel('', relPaths(l))), onStep: ev => steps.onStep(ev.text ? { ...ev, text: relPaths(ev.text) } : ev), register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') };
         if(fromFile) {
           const x = await briefFrom(fromFile, { size: chars, model, host: opts.host, port: opts.port, cwd: opts.root, ...watch });
           if(x?.missing.length) console.log(note(`not found or not a doc: ${relPaths(x.missing.slice(0, 8).join(', '))}${x.missing.length > 8 ? ` (+${x.missing.length - 8})` : ''}`));
@@ -6467,7 +6477,7 @@ async function main() {
             r = { brief: x.brief, files: x.reads, by: model, explored: x };
           } else if(!cancelled) console.log(note('explore failed, condensing the documents instead'));
         }
-        if(!cancelled && !fromFile) r ??= await buildBrief(opts.root, { onError: e => (briefError = e), size: chars, model, host: opts.host, port: opts.port, refresh: arg === 'refresh', onProgress: line => console.log(dim(line)), onStep: steps.onStep, register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') });
+        if(!cancelled && !fromFile) r ??= await buildBrief(opts.root, { onError: e => (briefError = e), size: chars, model, host: opts.host, port: opts.port, refresh: arg === 'refresh', onProgress: line => (console.log(dim(line)), mirrorPanel('', line)), onStep: steps.onStep, register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') });
       } finally {
         steps?.close();
         agent.abortRef.current = null;
@@ -6482,6 +6492,7 @@ async function main() {
 
       /* it replaces the automatic scan, else it becomes the base messages */
       const at = agent.messages.findIndex((m, i) => i < agent.baseMessageCount && m.role === 'user' && /^\((automatic project scan|project brief)/.test(m.content ?? ''));
+      r.brief = relPaths(r.brief);   /* safety net: paths inside the documents' own text */
       const content = `(project brief, compiled on request)\n\n${r.brief}`;
 
       if(at >= 0) agent.messages[at] = { ...agent.messages[at], content };
@@ -7063,7 +7074,7 @@ async function main() {
 
         let r;
         try {
-          r = await buildKnowledge(msgs, base, { focus: text || undefined, instructions: text || undefined, size, model, host: opts.host, port: opts.port, onProgress: line => console.log(dim(line)), register: fn => (stop = fn) });
+          r = await buildKnowledge(msgs, base, { focus: text || undefined, instructions: text || undefined, size, model, host: opts.host, port: opts.port, onProgress: line => (console.log(dim(line)), mirrorPanel('', line)), register: fn => (stop = fn) });
         } finally {
           agent.abortRef.current = null;
         }

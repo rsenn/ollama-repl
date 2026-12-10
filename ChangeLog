@@ -1,3 +1,15 @@
+2026-12-11  Roman Senn  <roman.l.senn@gmail.com>
+
+	* repl.js (stepLog, /brief): the web console shows the per-step
+	lines of a local-model job with their progress bar, percent and ETA
+	(a live panel, frozen into a plain line when the step ends), and the
+	`brief: ...` progress lines.
+	* lib/project/brief-from.js (briefFrom): `show` option; the file
+	headings, the log lines and the model's prompts name paths through it.
+	* repl.js (/brief): passes relPaths as `show`, so the local model only
+	sees ./rel and ~/rel paths; the finished brief goes through relPaths
+	once more for paths inside the documents' own text.
+
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
 	* web/style.css: the scrollbar thumb is --fg on hover and --amber while
