@@ -1,5 +1,17 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* CMakeLists.txt (PHALANXD_SERVICE_DIR), runit/phalanxd/run.in: on
+	Termux (a cached /var/service too) the service dir is $PREFIX/var/service and the service runs as
+	the Termux user (no chpst, no /run/user); setup lines come from cmake.
+	* lib/project/project-brief.js (buildBrief), lib/project/brief-from.js
+	(briefFrom): onError gets the error behind a null result.
+	* repl.js (/brief): the failure line shows that error, not a guess at
+	"could not be reached".
+	* lib/clients/ollama-client.js (chat, chatStream): numPredict option
+	sets num_predict (+ repeat_penalty); a reply cut by it is no error.
+	* lib/project/project-brief.js (once): condense calls are capped, so a
+	model looping on a chunk ends early (/brief failed after a 4 min
+	timeout, 20k tokens generated).
 	* web/app.js (select, savedSession): the shown session is kept in
 	localStorage and chosen again after a reload.
 	* lib/tui/net-pane.js (hostOf, netCards): requests show host:port;
@@ -20,6 +32,8 @@
 	of the theme instead of WARN/CYAN; labels in ACCENT.
 	* lib/agent/inspect.js, web/app.js (ansiHtml): the web status keeps the
 	colours (SGR to HTML). tests/test-inspect.js follows.
+	* repl.js (/brief): the failure line says what the client saw (the error
+	and the time it took) instead of only "could not be reached".
 	* TODO.md: W1 (session choice) done and removed from the open list, W-net
 	describes all of this session's pane work, W2 and W4 postponements updated.
 	* doc/PLAN.md (C6, G6, H7): Alt-5, the local-work spinner and pane

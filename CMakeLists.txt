@@ -152,8 +152,22 @@ install(DIRECTORY "${LIB_BUILD_DIR}/" DESTINATION "${PHALANX_LIBDIR}" FILES_MATC
 # ---- phalanxd: the web console, a runit service ---------------------------------------------------------------
 
 # PHALANXD_SERVICE_DIR is where the service directory goes (runsvdir picks it up there and starts it); "" installs
-# the web files only.  The run script gets the full paths of this install: CMAKE_INSTALL_PREFIX is substituted.
-set(PHALANXD_SERVICE_DIR "/var/service" CACHE PATH "directory runsvdir watches; the phalanxd service goes in it, empty: no service")
+# the web files only, "auto" (default) picks it per platform.  The run script gets the full paths of this install:
+# CMAKE_INSTALL_PREFIX is substituted.
+# Termux has no /var and no other users: the service dir is $PREFIX/var/service and the service runs as the
+# Termux user itself (HOME as it is, no chpst, sockets in ~/.cache).
+set(PHALANXD_SERVICE_DIR "auto" CACHE STRING "directory runsvdir watches; the phalanxd service goes in it, empty: no service, auto: /var/service (Termux: $PREFIX/var/service)")
+if(CMAKE_INSTALL_PREFIX MATCHES "/com\\.termux/" OR DEFINED ENV{TERMUX_VERSION})
+  set(PHALANXD_TERMUX TRUE)
+  if(PHALANXD_SERVICE_DIR STREQUAL "auto" OR PHALANXD_SERVICE_DIR STREQUAL "/var/service")
+    set(PHALANXD_SERVICE_DIR "${CMAKE_INSTALL_PREFIX}/var/service")   # the old cached default is not a choice
+  endif()
+else()
+  set(PHALANXD_TERMUX FALSE)
+  if(PHALANXD_SERVICE_DIR STREQUAL "auto")
+    set(PHALANXD_SERVICE_DIR "/var/service")
+  endif()
+endif()
 set(PHALANXD_USER "roman" CACHE STRING "user phalanxd runs as (its sessions' control sockets are his)")
 set(PHALANXD_HOST "127.0.0.1" CACHE STRING "address phalanxd listens on")
 set(PHALANXD_PORT "8099" CACHE STRING "port phalanxd listens on")
@@ -167,6 +181,13 @@ install(FILES lib/tui/quips.js DESTINATION "share/phalanx/web")   # the web cons
 
 if(PHALANXD_SERVICE_DIR)
   find_program(PHALANXD_QJSM qjsm HINTS "${CMAKE_INSTALL_PREFIX}/bin" REQUIRED)
+  if(PHALANXD_TERMUX)
+    set(PHALANXD_SETUP "HOME=\${HOME:-${CMAKE_INSTALL_PREFIX}/../home}\nPATH=${CMAKE_INSTALL_PREFIX}/bin:\$PATH\nexport HOME PATH")
+    set(PHALANXD_EXEC "exec")
+  else()
+    set(PHALANXD_SETUP "USER=${PHALANXD_USER}\nHOME=/home/\$USER\nPATH=${CMAKE_INSTALL_PREFIX}/bin:/usr/bin:/bin\n# where the sessions put their control sockets (lib/agent/control-socket.js controlDir())\nXDG_RUNTIME_DIR=/run/user/\$(id -u \$USER)\nexport USER HOME PATH XDG_RUNTIME_DIR")
+    set(PHALANXD_EXEC "exec chpst -u \$USER")
+  endif()
   configure_file(runit/phalanxd/run.in "${CMAKE_CURRENT_BINARY_DIR}/runit/phalanxd/run" @ONLY)
   install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/runit/phalanxd/run" DESTINATION "${PHALANXD_SERVICE_DIR}/phalanxd")
   install(PROGRAMS runit/phalanxd/log/run DESTINATION "${PHALANXD_SERVICE_DIR}/phalanxd/log")

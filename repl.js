@@ -6362,12 +6362,13 @@ async function main() {
         return true;
       };
       let stopBrief = null;
+      let briefError = null;
 
       let r;
       let steps = null;
       try {
         steps = stepLog();
-        const watch = { onProgress: l => console.log(dim(l)), onStep: steps.onStep, register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') };
+        const watch = { onError: e => (briefError = e), onProgress: l => console.log(dim(l)), onStep: steps.onStep, register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') };
         if(fromFile) {
           const x = await briefFrom(fromFile, { size: chars, model, host: opts.host, port: opts.port, cwd: opts.root, ...watch });
           if(x?.missing.length) console.log(note(`not found or not a doc: ${x.missing.slice(0, 8).join(', ')}${x.missing.length > 8 ? ` (+${x.missing.length - 8})` : ''}`));
@@ -6384,14 +6385,18 @@ async function main() {
             r = { brief: x.brief, files: x.reads, by: model, explored: x };
           } else if(!cancelled) console.log(note('explore failed, condensing the documents instead'));
         }
-        if(!cancelled && !fromFile) r ??= await buildBrief(opts.root, { size: chars, model, host: opts.host, port: opts.port, refresh: arg === 'refresh', onProgress: line => console.log(dim(line)), onStep: steps.onStep, register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') });
+        if(!cancelled && !fromFile) r ??= await buildBrief(opts.root, { onError: e => (briefError = e), size: chars, model, host: opts.host, port: opts.port, refresh: arg === 'refresh', onProgress: line => console.log(dim(line)), onStep: steps.onStep, register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') });
       } finally {
         steps?.close();
         agent.abortRef.current = null;
       }
 
       if(cancelled) return void console.log(waveNote('brief cancelled'));
-      if(!r) return void console.log(red(`error: ${model} could not be reached or failed (ollama running? the model installed?)`));
+      if(!r) {
+        /* the cause, as the client raised it: "timed out after 4m" means the server was stuck or looping */
+        const why = briefError ? String(briefError.message ?? briefError).split('\n')[0].slice(0, 160) : [...net.records].reverse().find(x => x.label === 'brief' && x.meta.error)?.meta.error;
+        return void console.log(red(`error: ${model} failed${why ? `: ${why}` : ''} (ollama running? the model installed? another session using it?)`));
+      }
 
       /* it replaces the automatic scan, else it becomes the base messages */
       const at = agent.messages.findIndex((m, i) => i < agent.baseMessageCount && m.role === 'user' && /^\((automatic project scan|project brief)/.test(m.content ?? ''));

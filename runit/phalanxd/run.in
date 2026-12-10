@@ -1,16 +1,10 @@
 #!/bin/sh
 # phalanxd: the web console of phalanx (web/server.js on qjsm). Browser <-> ws <-> unix sockets of the
-# `phalanx --listen` sessions of USER. Loopback only; stdout/stderr go to ./log (svlogd).
+# `phalanx --listen` sessions of the service user. Loopback only; stdout/stderr go to ./log (svlogd).
 # Generated from runit/phalanxd/run.in by cmake; edit the .in file.
-USER=@PHALANXD_USER@
-HOME=/home/$USER
-PATH=@CMAKE_INSTALL_PREFIX@/bin:/usr/bin:/bin
-# where the sessions put their control sockets (lib/agent/control-socket.js controlDir())
-XDG_RUNTIME_DIR=/run/user/$(id -u $USER)
-
-export USER HOME PATH XDG_RUNTIME_DIR
+@PHALANXD_SETUP@
 
 cd "$HOME" || exit 1
 
 exec 2>&1
-exec chpst -u $USER @PHALANXD_QJSM@ @CMAKE_INSTALL_PREFIX@/share/phalanx/web/server.js -H @PHALANXD_HOST@ -p @PHALANXD_PORT@
+@PHALANXD_EXEC@ @PHALANXD_QJSM@ @CMAKE_INSTALL_PREFIX@/share/phalanx/web/server.js -H @PHALANXD_HOST@ -p @PHALANXD_PORT@
