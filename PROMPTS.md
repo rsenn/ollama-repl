@@ -686,3 +686,11 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 20:30 - roman
 
 > [Image #15] answers get split into alot of panes... it should make 1 pane and stream into it.. is that possible?
+
+## 2026-12-10 20:50 - roman
+
+> [Image #16] [Image #17] the spawn_agent pane is still black and white.. color it and its contents like in the TUI
+
+## 2026-12-10 21:10 - roman
+
+> [Image #18] i can't complete a run of /brief .... we need higher timeouts and failover/retry

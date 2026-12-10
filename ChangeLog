@@ -1,5 +1,12 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/project/project-brief.js (once, condense), lib/project/brief-from.js:
+	a condenser call that fails (timeout, dropped connection) is tried
+	again, 3 tries with a growing pause, and says so in the progress line;
+	a user abort is not retried. The client timeout is 600 s, not 240 s.
+	condense returns null on an empty reply instead of calling an
+	undefined onError.
+
 	* web/app.js (activity): a redraw of a live panel no longer ends the
 	streaming answer or reasoning block (one pane per answer, not one per
 	redraw).
