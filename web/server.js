@@ -16,14 +16,14 @@ const USAGE = `usage: server.js [options]
   -H, --host HOST  address to listen on (default 127.0.0.1)
   -p, --port PORT  port to listen on (default 8099)
   -d, --dev        development mode: log requests, ws events, files read
-      --no-demo    do not start the mock UNIX socket session "demo"
+      --demo       also start the mock UNIX socket session "demo"
       --no-auth    no login (development, tests)
       --show-token print the login token and exit
 `;
 
 /* --host H, --host=H, -H H; returns { host, port, dev } or exits */
 function parseArgs(argv) {
-  const opts = { host: '127.0.0.1', port: 8099, dev: false, demo: true, auth: true, showToken: false };
+  const opts = { host: '127.0.0.1', port: 8099, dev: false, demo: false, auth: true, showToken: false };
   const fail = msg => {
     process.stderr.write(`server.js: ${msg}\n\n${USAGE}`);
     process.exit(2);
@@ -36,7 +36,7 @@ function parseArgs(argv) {
     switch (flag) {
       case '-h': case '--help': process.stdout.write(USAGE); process.exit(0); break;
       case '-d': case '--dev': opts.dev = true; break;
-      case '--no-demo': opts.demo = false; break;
+      case '--demo': opts.demo = true; break;
       case '--no-auth': opts.auth = false; break;
       case '--show-token': opts.showToken = true; break;
       case '-H': case '--host': opts.host = need(); break;

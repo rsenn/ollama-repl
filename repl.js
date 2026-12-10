@@ -5349,14 +5349,19 @@ async function main() {
 
     if(/^\/(keys|shortcuts)(\s|$)/.test(prompt)) {
       const word = prompt.replace(/^\/\w+\s*/, '').trim();
-      const text = keysText({ filter: word, color: !piped, keyColor: ACCENT, width: tui?.active ? tui.width - 4 : 0 });
-      if(!text) return void console.log(note(`no section matches "${word}": ${keySectionTitles().join(', ')}`, 'warn'));
-      console.log(tui?.active ? panel('keyboard shortcuts', text, tui.width) : text);
+      const make = () => keysText({ filter: word, color: !piped, keyColor: ACCENT, width: tui?.active ? tui.width - 4 : 0 });
+      if(!make()) return void console.log(note(`no section matches "${word}": ${keySectionTitles().join(', ')}`, 'warn'));
+      if(!tui?.active) return void console.log(make());
+      /* live: the table is made again at the new width when the side pane is resized */
+      const render = () => panel('keyboard shortcuts', make(), tui.width);
+      tui.onPanelWidth(tui.openPanel(render()), render);
       return;
     }
 
     if(prompt === '/help') {
-      console.log(tui?.active ? helpPanel(HELP_TEXT, HELP_SECTIONS, tui.width) : HELP_TEXT);
+      if(!tui?.active) return void console.log(HELP_TEXT);
+      const render = () => helpPanel(HELP_TEXT, HELP_SECTIONS, tui.width);
+      tui.onPanelWidth(tui.openPanel(render()), render);
       return;
     }
 

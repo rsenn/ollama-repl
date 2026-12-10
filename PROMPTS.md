@@ -780,3 +780,11 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-11 04:10 - roman
 
 > [Image #30] the brief that is made should also follow the path rules... substitue home dir with ~ , or relative when it's within the project root ...
+
+## 2026-12-11 04:40 - roman
+
+> remove "demo" from the session selection drop-down
+
+## 2026-12-11 04:55 - roman
+
+> [Image #32] on sidepane resizing the panes in the log view break again....    can we make Control+X   [an-optional-number-for-how-many-columns] <>  for sidepane resizing?

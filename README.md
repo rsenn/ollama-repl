@@ -933,7 +933,7 @@ contains the word. The table is generated from `lib/tui/keys-help.js`, so it can
 | `Alt-0 / Alt-\` | turn the pane off / on or off |
 | `Ctrl-X then PgUp, PgDn` | scroll the pane by a page (the wheel over the pane does the same) |
 | `Drag the divider` | resize the split: a marker follows the pointer, the panes are drawn again when the button is released (/split %30 sets it as a share) |
-| `Ctrl-X then <, >` | move the divider 2 columns left or right (where the terminal sends no drag reports) |
+| `Ctrl-X then [N] <, >` | move the divider N columns (default 2) left or right, e.g. Ctrl-X 10 < (where the terminal sends no drag reports) |
 | `Ctrl-X then d, g, s, n, q, c, o, Tab` | diff, git, status, net, quota, context, off, next view (where the terminal does not pass the keys above) |
 
 #### Questions (approvals, /model next ...)
