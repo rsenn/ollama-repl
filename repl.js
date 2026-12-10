@@ -158,7 +158,7 @@ import { piped, dim, red, green, wrapHanging, bgSgr, fgSgr } from './lib/ansi.js
 import { keySectionTitles, keysText } from './lib/tui/keys-help.js';
 
 import { themeListLine } from './lib/tui/theme-editor.js';
-import { ENTRIES as THEME_ENTRIES, getColor, loadTheme, panelTheme, saveTheme, ACCENT, ARROWS, CYAN, ERROR, FILE, FUCHSIA, GREY, OK, onThemeChange, SHELL_STRING, SHELL_VAR, SLATE, SPENT, WARN, WHITE } from './lib/palette.js';
+import { ENTRIES as THEME_ENTRIES, getColor, loadTheme, panelTheme, saveTheme, ACCENT, ARROWS, CYAN, ERROR, FILE, FUCHSIA, GREY, NUMBERS, OK, onThemeChange, SHELL_STRING, SHELL_VAR, SIZES, SLATE, SPENT, TIMES, TOKENS, WARN, WHITE } from './lib/palette.js';
 /* rmSync throws on a missing file, os.remove did not */
 const removeFile = path => rmSync(path, { force: true });
 
@@ -1095,10 +1095,12 @@ function paneLinesNow(width, height) {
   return statusPane(width);
 }
 
-/* the status pane's colours come from the theme: times amber, sizes and counts cyan, files as in the transcript */
+/* the status pane uses the highlight roles of the theme (TIMES, SIZES, TOKENS, NUMBERS, FILE), as the transcript does */
 const tint = (hex, text) => `${fgSgr(hex)}${text}\x1b[0m`;
-const time = text => tint(WARN, text);
-const size = text => tint(CYAN, text);
+const time = text => tint(TIMES, text);
+const size = text => tint(SIZES, text);
+const num = text => tint(NUMBERS, text);
+const toks = text => tint(TOKENS, text);
 const head = (glyph, title) => `\x1b[1m${fgSgr(ACCENT)}${glyph} ${title}\x1b[0m`;
 
 /* context window and session totals for the status pane: the meter, the messages, the requests so far */
@@ -1113,15 +1115,15 @@ function contextLines(width, kv) {
   const used = last?.usage ? (last.usage.prompt ?? 0) + (last.usage.completion ?? 0) : Math.round(totalChars(msgs) / 4);
   const out = [head('▤', 'context')];
 
-  out.push(win ? kv('window', `${meter(used / win, Math.max(10, Math.min(28, width - 34)))} ${tint(WARN, `${Math.round((100 * used) / win)}%`)} ${size(fmtNum(used))}\x1b[2m/${fmtNum(win)}\x1b[0m`) : kv('window', `${last?.usage ? '' : '~'}${size(fmtNum(used))} tok \x1b[2m(window ?)\x1b[0m`));
-  out.push(kv('messages', `${size(msgs.length)} \x1b[2m(~${fmtNum(estimateTokens(msgs))} tok next request)\x1b[0m`));
-  if(win && paneOpts?.compactAt) out.push(kv('compact', `at ${tint(WARN, `${paneOpts.compactAt}%`)} \x1b[2m(${fmtNum(Math.round((win * paneOpts.compactAt) / 100))} tok)\x1b[0m`));
+  out.push(win ? kv('window', `${meter(used / win, Math.max(10, Math.min(28, width - 34)))} ${num(`${Math.round((100 * used) / win)}%`)} ${toks(fmtNum(used))}\x1b[2m/${fmtNum(win)}\x1b[0m`) : kv('window', `${last?.usage ? '' : '~'}${toks(fmtNum(used))} tok \x1b[2m(window ?)\x1b[0m`));
+  out.push(kv('messages', `${num(msgs.length)} \x1b[2m(~${fmtNum(estimateTokens(msgs))} tok next request)\x1b[0m`));
+  if(win && paneOpts?.compactAt) out.push(kv('compact', `at ${num(`${paneOpts.compactAt}%`)} \x1b[2m(${fmtNum(Math.round((win * paneOpts.compactAt) / 100))} tok)\x1b[0m`));
 
   out.push('', head('◈', 'session'));
   out.push(kv('name', `\x1b[1m${paneOpts?.name ?? usageSession ?? '-'}\x1b[0m`));
   out.push(kv('up', time(fmtMs(Date.now() - SESSION_T0))));
-  out.push(kv('requests', `${size(t.requests)}${t.failed ? ` ${tint(ERROR, `(${t.failed} failed)`)}` : ''}${t.fallbacks ? ` \x1b[2m${t.fallbacks} fallbacks\x1b[0m` : ''}`));
-  out.push(kv('tokens', `${tint(OK, `↑ ${fmtNum(t.prompt)}`)}  ${tint(CYAN, `↓ ${fmtNum(t.completion)}`)}${t.cached ? ` \x1b[2m${fmtNum(t.cached)} cached\x1b[0m` : ''}`));
+  out.push(kv('requests', `${num(t.requests)}${t.failed ? ` ${tint(ERROR, `(${t.failed} failed)`)}` : ''}${t.fallbacks ? ` \x1b[2m${t.fallbacks} fallbacks\x1b[0m` : ''}`));
+  out.push(kv('tokens', `${toks(`↑ ${fmtNum(t.prompt)}`)}  ${toks(`↓ ${fmtNum(t.completion)}`)}${t.cached ? ` \x1b[2m${fmtNum(t.cached)} cached\x1b[0m` : ''}`));
   return out;
 }
 
@@ -1167,14 +1169,14 @@ function statusPane(width) {
   const m = phase.meta;
   const p = processInfo();
   const color = { idle: '2', you: '33', tool: '35' }[phase.name] ?? '32';
-  const kv = (k, v) => `\x1b[38;2;45;212;191m${k.padEnd(10)}\x1b[0m ${v}`;
+  const kv = (k, v) => `${fgSgr(ACCENT)}${k.padEnd(10)}\x1b[0m ${v}`;
   const sgr = phase.name === 'sub-agent' ? `\x1b[1m${fgSgr(getColor('PANEL.net.sub'))}` : `\x1b[1;${color}m`;
   const glyph = phase.name === 'idle' ? '◌' : phase.name === 'you' ? '✎' : phase.name === 'tool' ? '⚒' : '◉';
   const out = [`${sgr}${glyph} ${phaseText() ?? 'idle'}\x1b[0m`, kv('⏱ for', time(fmtMs(Date.now() - phase.since))), ''];
 
   if(m) {
     out.push(kv('⇄ request', `\x1b[1m${m.requested ?? '?'}\x1b[0m${m.routedVia ? ` ${tint(ARROWS, '→')} ${m.routedVia}` : ''}`));
-    out.push(kv('⇅ traffic', `${tint(OK, `↑ ${fmtBytes(m.bytesOut)}`)}  ${tint(CYAN, `↓ ${fmtBytes(m.bytesIn)}`)}  \x1b[2m${m.chunks ?? 0} chunks\x1b[0m`));
+    out.push(kv('⇅ traffic', `${size(`↑ ${fmtBytes(m.bytesOut)}`)}  ${size(`↓ ${fmtBytes(m.bytesIn)}`)}  \x1b[2m${m.chunks ?? 0} chunks\x1b[0m`));
     if(m.ttfbMs != null) out.push(kv('⚡ headers', `after ${time(fmtMs(m.ttfbMs))}${m.firstTokenMs != null ? `, first token ${time(fmtMs(m.firstTokenMs))}` : ''}`));
     if(m.proxied != null) out.push(kv('⛨ proxy', m.proxied ? `${tint(OK, 'yes')}${proxyInfo.probe?.overhead != null ? `, ${time(signedMs(proxyInfo.probe.overhead))} measured` : ''}` : tint(GREY, 'no')));
     out.push('');
@@ -1186,14 +1188,14 @@ function statusPane(width) {
     out.push(head('⚙', 'local work'));
     for(const r of jobs) {
       const k = kindOf(/:(\d+)/.exec(r.meta.url ?? '')?.[1], r.label);
-      out.push(`${fgSgr(getColor(`PANEL.net.${k}`))}● \x1b[1m${r.label}\x1b[0m ${r.phase ?? 'waiting'} ${size(r.meta.requested ?? '?')} ${time(fmtMs(Date.now() - r.t0))}`);
+      out.push(`${fgSgr(getColor(`PANEL.net.${k}`))}● \x1b[1m${r.label}\x1b[0m ${r.phase ?? 'waiting'} \x1b[1m${r.meta.requested ?? '?'}\x1b[0m ${time(fmtMs(Date.now() - r.t0))}`);
       if(r.meta.subject) out.push(...paintMarks(wrapTask(relPaths(r.meta.subject, true), width - 4, 2), `\x1b[22;${fgSgr(FILE).slice(2, -1)}m`, '\x1b[39;2m').map(l => `  \x1b[2m↑ ${l}\x1b[0m`));
     }
     out.push('');
   }
 
   out.push(...contextLines(width, kv), ...subAgentLines(kv, width));
-  out.push('', head('▦', 'process'), kv('memory', size(p.rssKB ? fmtBytes(p.rssKB * 1024) : '-')), kv('fds', size(p.fds ?? '-')));
+  out.push('', head('▦', 'process'), kv('memory', size(p.rssKB ? fmtBytes(p.rssKB * 1024) : '-')), kv('fds', num(p.fds ?? '-')));
   return out;
 }
 

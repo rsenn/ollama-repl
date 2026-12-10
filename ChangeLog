@@ -16,6 +16,8 @@
 	the status pane in theme colours: times amber, sizes cyan, files as in
 	the transcript, kind colour on local work, glyph headers, a wider
 	window meter.
+	* repl.js (statusPane): the highlight roles TIMES, SIZES, TOKENS, NUMBERS
+	of the theme instead of WARN/CYAN; labels in ACCENT.
 	* lib/agent/inspect.js, web/app.js (ansiHtml): the web status keeps the
 	colours (SGR to HTML). tests/test-inspect.js follows.
 	* doc/PLAN.md (C6, G6, H7): Alt-5, the local-work spinner and pane
