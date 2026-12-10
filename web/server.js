@@ -487,8 +487,10 @@ const server = Bun.serve({
     }
 
     try {
-      const body = fs.readFileSync(`${dir}/${name}`, 'utf8');
-      log('  200', `${dir}/${name}`, body.length, 'chars');
+      /* quips.js is shared with the TUI: in the source tree it lives in lib/tui, an install puts a copy next to the page */
+      const file = name == 'quips.js' && !fs.existsSync(`${dir}/${name}`) ? `${dir}/../lib/tui/quips.js` : `${dir}/${name}`;
+      const body = fs.readFileSync(file, 'utf8');
+      log('  200', file, body.length, 'chars');
       return new Response(body, { headers: { 'content-type': types[name.split('.').pop()] + '; charset=utf-8' } });
     } catch(e) {
       log('  404', e.message ?? e);

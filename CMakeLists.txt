@@ -163,6 +163,7 @@ install(CODE "execute_process(COMMAND git -C \"${CMAKE_CURRENT_SOURCE_DIR}\" des
 file(WRITE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/phalanx/BUILD_ID\" \"\${_id}\\n\")")
 install(PROGRAMS tools/triage.js DESTINATION "share/phalanx")   # run by /triage
 install(DIRECTORY web/ DESTINATION "share/phalanx/web" FILES_MATCHING PATTERN "*.html" PATTERN "*.js" PATTERN "*.css")
+install(FILES lib/tui/quips.js DESTINATION "share/phalanx/web")   # the web console's spinner quips (served next to the page)
 
 if(PHALANXD_SERVICE_DIR)
   find_program(PHALANXD_QJSM qjsm HINTS "${CMAKE_INSTALL_PREFIX}/bin" REQUIRED)

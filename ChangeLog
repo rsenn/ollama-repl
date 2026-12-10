@@ -1,5 +1,24 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* web/app.js (spin, activity): a spinner line under the transcript of
+	the shown session (frame, quip per phase held 4 s, elapsed seconds),
+	and the quip "Made it so in 3.2s" in place of "done in 3.2s".
+	* web/console.html, web/style.css: #spinner.
+	* web/server.js: quips.js is served from lib/tui/ in the source tree.
+	* CMakeLists.txt: install lib/tui/quips.js next to the web page.
+	* TODO.md: reorganized; every open task has a <letter><number>
+	designator (new letters R, P, T, W, X, S, Y; plan IDs kept), done
+	entries (token-waste measurement, delegation re-checks, tier list
+	duplicates) removed, in-progress detours first.
+	* repl.js (withDelegateNote): a custom /system text gets the model's
+	profile note (work style) after DELEGATE_NOTES while delegation is on;
+	takes the model as 2nd argument, strips both before re-adding.
+	* TODO.md: "Why agnes does not delegate" item closed; (d) was stale,
+	delegates.json holds one model and no junk keys.
+	* lib/tui/chat-repl.js (pipeDrain): at piped EOF, once the last line
+	has settled and the base class ran the cleanup handlers, flush the
+	state and exit; the process used to stay alive on its timers.
+	* BUGS: piped-eof-does-not-end-session removed.
 	* lib/clients/timeouts.js: New. METADATA_TIMEOUT_MS (10 s).
 	* lib/clients/ollama-client.js (#post, #awaitResponse, canThink),
 	lib/clients/openai-client.js (#awaitResponse, fetchJSON, listModels):

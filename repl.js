@@ -1849,14 +1849,15 @@ const formatSystemPrompt = root => SYSTEM_PROMPT.replace('[INSERT_ROOT_HERE]', r
 const isDefaultSystem = (m, root) => m?.role === 'system' && m.content.startsWith(formatSystemPrompt(root)) && ![QJS_NOTES, SELF_NOTES(), DELEGATE_NOTES, DELEGATE_REQUIRED, ...PROFILE_NOTES].reduce((rest, n) => rest.replace(n, ''), m.content.slice(formatSystemPrompt(root).length).split(SKILL_NOTES_HEAD)[0]).trim();
 
 /**
- * A custom /system text replaces the built-in prompt, and with it the note that a sub-agent may take a job (DELEGATE_NOTES):
- * the model then does everything itself. While delegation is on, the note follows a custom text too (once); off removes it.
+ * A custom /system text replaces the built-in prompt, and with it the note that a sub-agent may take a job (DELEGATE_NOTES)
+ * and the model's profile note (work style): the model then does everything itself.
+ * While delegation is on, both follow a custom text (once); off removes them.
  */
-const withDelegateNote = text => {
-  const note = delegateNotesOn && delegates.enabled ? delegateNote() : '';
-  const bare = String(text ?? '').replace(DELEGATE_REQUIRED, '').replace(DELEGATE_NOTES, '');
+const withDelegateNote = (text, model) => {
+  const on = delegateNotesOn && delegates.enabled;
+  const bare = [DELEGATE_REQUIRED, DELEGATE_NOTES, ...PROFILE_NOTES].reduce((t, n) => t.replace(n, ''), String(text ?? ''));
 
-  return note ? `${bare.trimEnd()}${note}` : bare;
+  return on ? `${bare.trimEnd()}${delegateNote()}${profileFor(model)?.notes ?? ''}` : bare;
 };
 
 /** the delegation note: the permission, plus the rule when a delegate was set by hand */
@@ -4780,7 +4781,7 @@ async function main() {
          restarted session was never told it may delegate and spawn_agent ran on the primary) */
       delegateNotesOn = delegationApplies(opts);
       skillNotesOn = skillsApply(opts);
-      if(agent.messages[0]?.role === 'system' && !isDefaultSystem(agent.messages[0], opts.root)) agent.messages[0].content = withDelegateNote(agent.messages[0].content);
+      if(agent.messages[0]?.role === 'system' && !isDefaultSystem(agent.messages[0], opts.root)) agent.messages[0].content = withDelegateNote(agent.messages[0].content, opts.model);
 
       console.log(note(`resumed session from ${opts.resume}: ${agent.messages.length} messages`, 'resume'));
       
@@ -4798,7 +4799,7 @@ async function main() {
     agent.messages = saved ? saved.messages : opts.failsafe || opts.noSystem ? [] : [{ role: 'system', content: opts.noTools ? NOTOOLS_PROMPT : opts.label === 'bridge' ? BRIDGE_PROMPT : formatSystemPrompt(opts.root) }];
     agent.baseMessageCount = saved ? saved.baseMessageCount : agent.messages.length;
     /* a resumed session carries the system prompt of the run that saved it; a custom one gets the delegation note too */
-    if(saved && agent.messages[0]?.role === 'system' && !isDefaultSystem(agent.messages[0], opts.root)) agent.messages[0].content = withDelegateNote(agent.messages[0].content);
+    if(saved && agent.messages[0]?.role === 'system' && !isDefaultSystem(agent.messages[0], opts.root)) agent.messages[0].content = withDelegateNote(agent.messages[0].content, opts.model);
     if(opts.noSystem && agent.messages[0]?.role === 'system') {
       agent.messages.shift();
       if(saved) saved.baseMessageCount = Math.max(0, saved.baseMessageCount - 1);
@@ -6081,7 +6082,7 @@ async function main() {
       const plain = id => id.replace(/^[a-z]+:/, '');
       const refreshPrompt = () => {
         if(isDefaultSystem(agent.messages[0], opts.root)) agent.messages[0].content = formatSystemPrompt(opts.root) + systemNotes(opts.root, opts.model);
-        else if(agent.messages[0]?.role === 'system') agent.messages[0].content = withDelegateNote(agent.messages[0].content);
+        else if(agent.messages[0]?.role === 'system') agent.messages[0].content = withDelegateNote(agent.messages[0].content, opts.model);
       };
 
       if(verb === 'on' || verb === 'off') {
@@ -6328,7 +6329,7 @@ async function main() {
       } else if(arg.startsWith('+')) text = (has ? agent.messages[0].content + '\n' : '') + arg.slice(1).trim();
       else text = arg;
 
-      if(text !== null && !/^default\b/.test(arg)) text = withDelegateNote(text);
+      if(text !== null && !/^default\b/.test(arg)) text = withDelegateNote(text, opts.model);
 
       if(has) {
         if(text === null) {

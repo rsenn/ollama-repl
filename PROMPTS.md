@@ -584,3 +584,23 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 11:40 - roman
 
 > fix the bugs startup-blocks-on-unanswered-connection, stream-dropped-in-long-reasoning, lws-context-destroyed-on-retry, openai-stream-test-conn-refused
+
+## 2026-12-10 11:25 - roman
+
+> fix piped-eof-does-not-end-session
+
+## 2026-12-10 11:31 - roman
+
+> do we know the cause of: loadavailability-stalls-the-loop, stream-dropped-in-long-reasoning, piped-prompt-syscallerror, smoke-start-too-slow-under-load ?
+
+## 2026-12-10 12:05 - roman
+
+> implement this: proposal: append DELEGATE_NOTES and the profile notes after a custom system text while delegation is on; (d) `delegates.json` holds junk (...); check whether both are still true.
+
+## 2026-12-10 12:20 - roman
+
+> clean up and reorganize TODO.md, remove tasks that are done, the remaining tasks all get a <letter><number> designator...
+
+## 2026-12-10 12:30 - roman
+
+> in the web-console we also should have quips and a spinner...

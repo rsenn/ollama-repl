@@ -25,8 +25,3 @@
 - smoke-start-too-slow-under-load (smoke.sh:72): the REPL start in the pty takes longer than the fixed sleep and the 60 s timeout when the machine is loaded (load average 20 on 2026-12-10), so "repl never printed ready" and status 124 appear at random, also on a clean checkout; one run in two failed.
 
     sh smoke.sh repl.js   (with the load average above 15)
-
-
-- piped-eof-does-not-end-session (repl.js, qjs-modules repl piped mode): a session started with its stdin from a pipe stays at the prompt after the last line instead of ending, README says EOF ends it; `printf '/status\n' | qjsm repl.js --provider ollama --no-tui` is still running after 30 s, also on the commit before 2026-12-10, so a piped run that hit an error never ends either.
-
-    printf '/status\n' | timeout 30 qjsm repl.js --provider ollama --no-tui; echo $?   (124)

@@ -1265,6 +1265,8 @@ promise; the TUI dialog is only one view of it.
   write cards, asks), `#pane-execution` (the rest); `PANE_OF` in `web/app.js` routes a block by its class.
 - Clients: `web/app.js` draws an `ask` card in the Monitor view (`ask_open`), sends `ask_reply` through
   `web/server.js` (`by:'web'`) and locks the card on `ask_resolved`; the old `\x1e` AST modal closes with it.
+  `spin()` draws the spinner line (`#spinner`) of the shown session from `activity` phases, with the quips of
+  `lib/tui/quips.js`, which the server serves to the page (an install copies it next to `console.html`).
   `phalanx-ctl asks` lists, `phalanx-ctl reply ID ANSWER` answers (`by:'ctl'`). Sessions started before an install
   do not send these events; `web/server.js` needs a restart.
 - Disconnects: nothing is registered per client, so a client leaving

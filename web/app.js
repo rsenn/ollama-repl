@@ -115,6 +115,30 @@ function scroll() {
   $('term').scrollTop = $('term').scrollHeight;
 }
 
+/* ---- spinner and quips (lib/tui/quips.js, the same lines as the TUI) ---- */
+
+const SPIN_FRAMES = ['\u2598', '\u259d', '\u2597', '\u2596'];
+const SPIN_PHASE = { request: 'waiting', reasoning: 'reasoning', answer: 'streaming', toolcall: 'tool', toolresult: 'thinking' };
+let quips = null;   // the module of lib/tui/quips.js, null until loaded (the spinner then shows plain "working")
+
+import('./quips.js').then(m => { quips = m; }, () => {});
+
+/* one 120 ms ticker draws the shown session's spinner: frame, a quip that holds for 4 s per phase, elapsed seconds */
+function spin() {
+  const v = views.get(shown);
+  const el = $('spinner');
+
+  el.hidden = !v?.busy || !v.t0;
+  if(el.hidden) return;
+
+  const elapsed = Date.now() - v.t0;
+  v.nextQuip ??= quips?.slotQuip();
+
+  el.textContent = `${SPIN_FRAMES[Math.floor(elapsed / 120) % SPIN_FRAMES.length]} ${v.nextQuip?.(SPIN_PHASE[v.phase] ?? 'thinking', elapsed) ?? 'working'}\u2026 ${(elapsed / 1000).toFixed(0)}s`;
+}
+
+setInterval(spin, 120);
+
 /* ---- raw stream ---- */
 
 function term(v, text) {
@@ -243,6 +267,7 @@ function activity(v, ev) {
   const { phase } = ev;
 
   v.busy = phase != 'idle';
+  v.phase = phase;
   if(v.busy && !v.t0) { v.t0 = Date.now(); v.reqs = 0; }   // attached mid-turn: time from the first event seen
   renderSessions();
 
@@ -287,8 +312,9 @@ function activity(v, ev) {
       if(v.t0) {
         const secs = ((Date.now() - v.t0) / 1000).toFixed(1);
         const seen = v.reqs ? ` - <span class="model">${esc(v.model ?? '')}</span>, <span class="tok">${v.reqs}</span> request${v.reqs == 1 ? '' : 's'}` : '';
-        mon(v, 'timing', `done in <span class="t">${secs}s</span>${seen}`);
+        mon(v, 'timing', `${quips ? esc(quips.done(secs)) : `done in <span class="t">${secs}s</span>`}${seen}`);
         v.t0 = null;
+        v.nextQuip = null;
       } else mon(v, 'idle', '— idle');
       break;
     default: mon(v, 'idle', esc(`-- ${phase}`));
