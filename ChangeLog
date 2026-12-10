@@ -1,5 +1,49 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* web/style.css: flat square scrollbars in the theme colours (Chromium:
+	8 px, thumb --mute, --tool-color on hover; Firefox: thin, the same
+	two colours).
+
+	* web/app.js (renderSessions, paint): the session list and the
+	dropdown are only rewritten when their markup changed (the open
+	dropdown jittered on every activity event).
+	* web/style.css: no horizontal scroll on the log pane; a unicode art
+	block is clipped to the pane.
+
+	* lib/tui/tui.js (paneFrac, paneWidthFor, setPaneFrac, dividerCol,
+	dragPane, dropPane, cancelDragPane): the split can be resized, kept
+	within 30 columns for the pane and 40 for the transcript; mouse mode
+	1002 so motion with a button held is reported.
+	* lib/tui/chat-repl.js (handleMouse, handleKey): drag the divider, a
+	marker line follows the pointer and the panes are drawn when the
+	button is released; Ctrl-X then < or > moves it 2 columns.
+	* lib/tui/pager.js, lib/tui/theme-editor.js: restore mode 1002.
+	* repl.js (/split): `/split [VIEW] %N` sets the pane's share.
+	* lib/tui/keys-help.js, README.md, tests/test-pane-drag.js.
+
+	* lib/rel-path.js (relPaths, setDisplayHome): paths under the session
+	directory are shown as ./rel, under the home directory as ~/rel.
+	* repl.js (/brief): its lines go through relPaths.
+	* tests/test-rel-path.js.
+
+	* lib/tui/chat-repl.js (handleMouse, handleKey, SCROLL_KEYS): Alt+wheel
+	scrolls a page, Ctrl+wheel one line; Ctrl-PgUp/PgDn half a page,
+	Alt-PgUp/PgDn to the top / the end; the pane scrolls with Ctrl-X then
+	PgUp/PgDn (Alt-PgUp/PgDn no longer scroll it).
+	* lib/tui/keys-help.js, README.md, tests/test-scroll-modifiers.js.
+
+	* lib/tui/tui.js (start, close): alternate scroll (DEC 1007) is saved
+	and switched off for the session, so a terminal does not turn the
+	wheel into Up/Down keys (history next/previous in the line editor).
+
+	* lib/tui/context-pane.js (contextPaneLines): the role/name column is
+	as wide as the longest entry, so sizes and previews line up; the size
+	in the TOKENS colour.
+
+	* lib/tui/context-pane.js (contextPaneLines): a message's index in
+	the NUMBERS colour, a tool's name in its log colour.
+	* tests/test-context-pane.js.
+
 	* lib/tui/chat-repl.js (handleCmd): /restart force goes first and
 	cancels the running request, like Ctrl-X Ctrl-S.
 	* repl.js (prepareRestart, runLine, completeArgs, HELP_TEXT): force

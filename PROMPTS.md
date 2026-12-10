@@ -723,3 +723,47 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 23:50 - roman
 
 > and make a "/restart force" command which immediately restarts, without waiting for the model (but persisting state and the session)
+
+## 2026-12-10 23:59 - roman
+
+> in the context sidepane, color tool-call names like "run_command" the same way you color them in the log... (pink in this case) .. also color the numbers on the leftmost column
+
+## 2026-12-11 00:10 - roman
+
+> and color the message size after the message type.. can you horizontally align the message-sizes and the messages  itself?
+
+## 2026-12-11 00:25 - roman
+
+> can we have the mouse scrollwheel scrolling when we're either over the sidepane or on the scrollable area left?
+
+## 2026-12-11 00:50 - roman
+
+> and for scrollwheel and page up/down we should support 2 modifier keys (like shift, alt or control), one of them should do coarser scrolling and one finer... which ones would you suggest?
+> and the mouse-scrollwheel should newer history-next/previous on the line-editor in TUI...
+
+## 2026-12-11 01:05 - roman
+
+> yes, do it as you suggested in the table
+
+## 2026-12-11 01:20 - roman
+
+> (pasted /brief output with /home/roman/... paths in the progress lines)  <- homedir should always be abbreviated by ~ ..... and in case the path is in the current working directory, make it a relative one beginning with ./
+
+## 2026-12-11 01:40 - roman
+
+> could we make the vertical division line (when sidepane is active) draggable so we can resize/move the split horizontally? would you do it using a modifier key?
+> do the draggable divider, but limit it within resonable bounds.. during dragging only indicate where it is taken to, only when the mouse key is released the side and main panes are redrawed...
+
+## 2026-12-11 02:00 - roman
+
+> and yes, add the keyboard fallback ... and add a syntax to specify it on the split command "/split <pane-name> %42" or so...
+
+## 2026-12-11 02:40 - roman
+
+> scrollwheel still browses the history / in xfce4-terminal and in kitty likewise / it happens in every terminal: konsole, gnome-terminal etc.
+> [Image #22] if there is activity on the Web UI, the session selection dropdown is jittery.... fix that
+> why do we have a horizontal scrollbar here? [Image #23]  disable horizontal scrolling on the log pane
+
+## 2026-12-11 03:00 - roman
+
+> in the Web UI instead of system-scrollbars i want custom ones which are minimal brutalist-styled and which match the theme

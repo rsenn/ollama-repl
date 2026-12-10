@@ -2937,7 +2937,7 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /exit, /quit    - quit
 /help           - this text
 /keys, /shortcuts [WORD] - the keyboard shortcuts; a word shows only the sections whose title contains it (split, theme, input ...)
-/split [diff|git|status|net|quota|context|off|next|prev] - (keys: F2 next view, Shift-F2 previous, Alt-1..6 diff/git/status/net/quota/context, Alt-0 off, Alt-\\ on/off; Ctrl-X then d g s n q c o or Tab) a pane right of the transcript: this session's file changes as diffs (default), git diff of the project, the live status (what happens now, the request, sockets with their traffic, memory), net: a box per TCP connection (also to local models) with state, traffic rates, the request on it, its progress and a peek at what flows, or quota: the gateway's month budget and a meter per model and limit window. /split alone toggles
+/split [diff|git|status|net|quota|context|off|next|prev] [%N] - (%N: the pane takes N percent of the terminal, 30 columns at least and 40 left for the transcript, /split %30 alone resizes; drag the divider with the mouse, Ctrl-X then < or > moves it 2 columns; keys: F2 next view, Shift-F2 previous, Alt-1..6 diff/git/status/net/quota/context, Alt-0 off, Alt-\\ on/off; Ctrl-X then d g s n q c o or Tab) a pane right of the transcript: this session's file changes as diffs (default), git diff of the project, the live status (what happens now, the request, sockets with their traffic, memory), net: a box per TCP connection (also to local models) with state, traffic rates, the request on it, its progress and a peek at what flows, or quota: the gateway's month budget and a meter per model and limit window. /split alone toggles
 /proxy [on|off|auto [on|off]|probe|exit|keyless [apply|clear|fix]] - the socks proxy the gateway sends upstream requests through: settings, latency it adds (probe measures direct vs proxied, 3 runs each), time to first byte per platform; on/off switches it for the gateway's upstream requests (the URL stays saved); exit asks for a new exit (tor-change-exitnode.sh) and measures again; keyless lists the keyless providers (quotas counted per IP address) that are limited now and could work again through another address, keyless apply sends their keys through the anonymizing socks proxy (127.0.0.1:9050, asks first, can clear their cooldowns), keyless fix does the whole round (proxy their keys, NEWNYM on the control port 127.0.0.1:9051, probe that the exit address really changed, clear cooldowns, one request per provider to see it answers again, a second address if not), keyless clear takes them off the proxy
 /view [N]       - panel N (the last one) full-screen in a pager: arrows, PgUp/PgDn, Home/End, mouse wheel, q back
 /mouse [on|off] - the mouse wheel scrolls the transcript (on, the default: select text with Shift-drag) or the terminal handles the mouse (off)
@@ -5364,12 +5364,19 @@ async function main() {
     if(prompt === '/split' || prompt.startsWith('/split ')) {
       if(!tui?.active) return void console.log(note('the split needs the TUI'));
 
-      let arg = prompt.slice('/split'.length).trim() || (split.mode ? 'off' : 'diff');
+      /* %N anywhere in the arguments: the pane takes N percent of the terminal (kept inside the bounds; /split %30 alone
+         resizes an open pane, or opens the diff pane at that size) */
+      const pct = /(?:^|\s)%(\d+(?:\.\d+)?)(?=\s|$)/.exec(prompt);
+      const rest = prompt.slice('/split'.length).replace(/(?:^|\s)%\d+(?:\.\d+)?(?=\s|$)/, ' ').trim();
+      if(pct) tui.setPaneFrac(+pct[1] / 100);
+
+      let arg = rest || (pct && split.mode ? split.mode : split.mode ? 'off' : 'diff');
+      if(pct && arg === 'off') return;
       if(arg === 'next' || arg === 'prev') {
         const views = ['off', 'diff', 'git', 'status', 'net', 'quota', 'context'];
         arg = views[(views.indexOf(split.mode ?? 'off') + (arg === 'next' ? 1 : views.length - 1)) % views.length];
       }
-      if(!['diff', 'git', 'status', 'net', 'quota', 'context', 'off'].includes(arg)) return void console.log('usage: /split [diff|git|status|net|quota|context|off|next|prev]');
+      if(!['diff', 'git', 'status', 'net', 'quota', 'context', 'off'].includes(arg)) return void console.log('usage: /split [diff|git|status|net|quota|context|off|next|prev] [%N]');
 
       clearTimeout(split.timer);
       split.timer = null;
@@ -6428,7 +6435,7 @@ async function main() {
       const sizeArg = fromM ? (fromM[2] ?? '') : explore ? arg.slice('explore'.length).trim() : arg;
       const chars = /^\d+$/.test(sizeArg) ? +sizeArg : briefSize(ctxWindowNow ?? opts.numCtx);
       const model = opts.handoffModel ?? HANDOFF_MODEL;
-      console.log(waveNote(`brief: ${chars} chars for ${opts.model}${/^\d+$/.test(sizeArg) ? '' : ` (a ${fmtNum(ctxWindowNow ?? opts.numCtx)}-token window)`}, ${explore ? 'explored' : fromFile ? `from the files named in ${fromFile}, condensed` : 'condensed'} by ${model} ...`));
+      console.log(waveNote(`brief: ${chars} chars for ${opts.model}${/^\d+$/.test(sizeArg) ? '' : ` (a ${fmtNum(ctxWindowNow ?? opts.numCtx)}-token window)`}, ${explore ? 'explored' : fromFile ? `from the files named in ${relPaths(fromFile)}, condensed` : 'condensed'} by ${model} ...`));
 
       let cancelled = false;
       agent.abortRef.current = () => {
@@ -6443,11 +6450,11 @@ async function main() {
       let steps = null;
       try {
         steps = stepLog();
-        const watch = { onError: e => (briefError = e), onProgress: l => console.log(dim(l)), onStep: steps.onStep, register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') };
+        const watch = { onError: e => (briefError = e), onProgress: l => console.log(dim(relPaths(l))), onStep: ev => steps.onStep(ev.text ? { ...ev, text: relPaths(ev.text) } : ev), register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') };
         if(fromFile) {
           const x = await briefFrom(fromFile, { size: chars, model, host: opts.host, port: opts.port, cwd: opts.root, ...watch });
-          if(x?.missing.length) console.log(note(`not found or not a doc: ${x.missing.slice(0, 8).join(', ')}${x.missing.length > 8 ? ` (+${x.missing.length - 8})` : ''}`));
-          if(x && !x.brief) return void console.log(note(`${fromFile} names no readable doc files`));
+          if(x?.missing.length) console.log(note(`not found or not a doc: ${relPaths(x.missing.slice(0, 8).join(', '))}${x.missing.length > 8 ? ` (+${x.missing.length - 8})` : ''}`));
+          if(x && !x.brief) return void console.log(note(`${relPaths(fromFile)} names no readable doc files`));
           if(x) {
             storeBrief(opts.root, x.brief, model);
             r = { brief: x.brief, files: x.files, by: model };
