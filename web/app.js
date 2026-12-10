@@ -90,7 +90,7 @@ function view(id) {
     transcript.hidden = true;
     $('term').appendChild(raw);
     $('transcript').appendChild(transcript);
-    v = { id, transcript, raw, cur: null, pending: '', verbose: webVerbose, panels: new Map(), block: null, busy: false, attn: false, insp: {}, net: null, quota: null };
+    v = { id, transcript, raw, cur: null, pending: '', verbose: webVerbose, panels: new Map(), block: null, busy: false, attn: false, insp: {}, net: null, quota: null, load: null, q: Promise.resolve() };
     views.set(id, v);
   }
 
@@ -98,6 +98,40 @@ function view(id) {
 }
 
 const isShown = v => v.id == shown;
+
+/* ---- load bar: the overall progress of what a session is loading, the input is locked until 100% ---- */
+
+/* runs `fn` after everything queued before it for this session; a throw does not stop the queue */
+const queue = (v, fn) => (v.q = v.q.then(fn).catch(err => console.error(err)));
+const nextFrame = () => new Promise(r => setTimeout(r, 0));
+
+function paintLoad(v) {
+  const on = !!v?.load;
+  const bar = $('loadbar');
+
+  bar.hidden = !on;
+  $('inputbar').classList.toggle('loading', on);
+  $('input').disabled = on;
+  if(!on) return;
+
+  bar.querySelector('i').style.width = `${v.load.pct}%`;
+  bar.querySelector('span').textContent = `${v.load.label ? `${v.load.label}\u2026 ` : ''}${Math.floor(v.load.pct)}%`;
+  bar.setAttribute('aria-valuenow', String(Math.floor(v.load.pct)));
+}
+
+/* progress of session `v` to `pct`; 100 ends it. Never goes backwards; a load without an end unlocks after 30 s */
+function setLoad(v, pct, label) {
+  if(pct >= 100) {
+    clearTimeout(v.loadTimer);
+    v.load = null;
+  } else {
+    v.load = { pct: Math.max(pct, v.load?.pct ?? 0), label: label ?? v.load?.label ?? '' };
+    clearTimeout(v.loadTimer);
+    v.loadTimer = setTimeout(() => setLoad(v, 100), 30000);
+  }
+
+  if(isShown(v)) paintLoad(v);
+}
 
 /* the page follows new output only while the reader is at the bottom (data-away on #middle) */
 $('middle').addEventListener('scroll', e => {
@@ -495,7 +529,7 @@ function fold(text, max = 8) {
 
 /* the same blocks the live events make: system message, user line, answer, tool call, tool result, and between them
    the panels and notes of the TUI log (transcript.jsonl: reasoning, /brief steps, reports) at the place they were printed */
-function history(v, h) {
+async function history(v, h) {
   const log = [...(h.log ?? [])].sort((a, b) => (a.n ?? 0) - (b.n ?? 0) || (a.at ?? 0) - (b.at ?? 0));
   let li = 0;
 
@@ -512,7 +546,12 @@ function history(v, h) {
     term(v, `... ${h.total - h.data.length} earlier messages not shown\n`);
   }
 
-  for(const m of h.data) {
+  for(const [k, m] of h.data.entries()) {
+    if(k && k % 25 == 0) {
+      setLoad(v, 40 + (55 * k) / h.data.length);   // a frame between chunks, so the bar paints
+      await nextFrame();
+    }
+
     const text = textOf(m.content);
 
     upto(m.i ?? 0);
@@ -641,8 +680,11 @@ function select(id) {
 
   if(!v.attached && id != 'demo') {
     v.attached = true;
+    setLoad(v, 5, 'loading');
     sendMsg({ type: 'attach', session_id: id });
   }
+
+  paintLoad(v);
 
   /* nothing of the session shown before stays: every tab is drawn from this session's own state */
   netPrev.clear();
@@ -1001,9 +1043,11 @@ function connect() {
         if(first && sessions.length) select(sessions.find(s => s.id == savedSession())?.id ?? sessions[0].id);
         break;
       }
-      case 'output': v.mirror = !!m.llm; feed(v, m.data); break;   // llm: text of the gateway proxy, not a session's own output
-      case 'history': history(v, m); break;
-      case 'event': sessionEvent(v, m.data); break;
+      /* the messages of one session are handled in order: history draws in chunks, what follows waits for it */
+      case 'output': queue(v, () => { v.mirror = !!m.llm; feed(v, m.data); }); break;   // llm: text of the gateway proxy, not a session's own output
+      case 'history': queue(v, () => history(v, m)); break;
+      case 'event': queue(v, () => sessionEvent(v, m.data)); break;
+      case 'load': queue(v, () => setLoad(v, m.pct, m.label)); break;
       case 'telemetry': updateTelemetry(v, m.data); break;
       case 'net_state': v.net = m.data; v.netReq = m.requests ?? []; v.netCards = m.cards; if(isShown(v)) { updateNet(m.data, v.netReq, v.netCards); renderOverview(v); } renderSessions(); break;
       case 'theme': applyTheme(m.data); break;

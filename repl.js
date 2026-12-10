@@ -1332,12 +1332,16 @@ function leftCell(id, now = Date.now()) {
  */
 const likelyModels = (...args) => timed('likelyModels', () => likelyModelsNow(...args));
 function likelyModelsNow(list, limit = 8, now = Date.now(), all = false) {
+  const capCache = loadModalities();
+
   return list
     .map(m => {
       const e = exploration?.get(m.name);
       const warm = standbyReady() && standby.id === m.name && !standby.bad.has(m.name);
       const seenAt = e?.ok ? (e.live?.servedAt ?? e.at) : 0;
-      return { m, e, warm, rating: rateOf(m.name), seenAt, recent: !!seenAt && now - seenAt < 24 * 3600e3 };
+      const info = modelInfo(m.name);
+      const caps = [...(e?.toolOk || m.tools === true || info.tools === true ? ['tools'] : []), ...capabilitiesOf(capCache, m.name).filter(t => t === 'img' || t === 'aud')];
+      return { m, e, warm, caps, ctx: m.inputTokens || info.ctx, rating: rateOf(m.name), seenAt, recent: !!seenAt && now - seenAt < 24 * 3600e3 };
     })
     .filter(x => all || x.warm || x.recent || (x.rating ?? 0) >= 55)
     .sort((a, b) => b.warm - a.warm || (b.rating ?? -1) - (a.rating ?? -1) || a.m.name.localeCompare(b.m.name))
@@ -1348,11 +1352,13 @@ function likelyModelsNow(list, limit = 8, now = Date.now(), all = false) {
       cells: [
         `\x1b[1m${fgHex(strengthColor(x.m.strength), x.m.name)}\x1b[0m`,
         x.rating != null ? ratingCell(x.rating) : '',
-        x.warm ? fgHex(ACCENT, 'warm standby') : x.seenAt ? fgHex(OK, `verified ${fgHex(WARN, fmtAgo(now - x.seenAt))}\x1b[38;2;74;222;128m ago${x.e.toolOk ? ', tools' : ''}`) : fgHex(SPENT, 'not verified'),
+        x.warm ? fgHex(ACCENT, 'warm standby') : x.seenAt ? fgHex(OK, `verified ${fgHex(WARN, fmtAgo(now - x.seenAt))}\x1b[38;2;74;222;128m ago`) : fgHex(SPENT, 'not verified'),
         leftCell(x.m.name, now),
-        x.m.inputTokens ? dim(`ctx ${fmtNum(x.m.inputTokens)}`) : '',
+        x.ctx ? dim(`ctx ${fmtNum(x.ctx)}`) : '',
         /* the providers that serve it, the first column to go when the terminal is narrow */
         dim((availability?.byModel.get(x.m.name)?.platforms ?? []).join(',') || '-'),
+        /* what it can do besides text, the last column: tools (declared or seen working), img, aud */
+        fgHex(ACCENT, x.caps.join(' ')),
       ],
       /* the name in its strength colour (the rainbow of /model list), the rating by its level, verified green, not verified orange */
       label: [
@@ -1361,7 +1367,8 @@ function likelyModelsNow(list, limit = 8, now = Date.now(), all = false) {
         x.warm ? fgHex(ACCENT, 'warm standby') : '',
         x.seenAt ? fgHex(OK, `verified ${fgHex(WARN, fmtAgo(now - x.seenAt))}\x1b[38;2;74;222;128m ago${x.e.toolOk ? ', tools' : ''}`) : fgHex(SPENT, 'not verified'),
         leftCell(x.m.name, now),
-        x.m.inputTokens ? dim(`ctx ${fmtNum(x.m.inputTokens)}`) : '',
+        x.ctx ? dim(`ctx ${fmtNum(x.ctx)}`) : '',
+        x.caps.length ? fgHex(ACCENT, x.caps.join(' ')) : '',
       ].filter(Boolean).join(dim(' · ')),
     }));
 }
@@ -3862,7 +3869,7 @@ async function main() {
   adoptLegacySession(opts);
   const cacheKey = sessionKey({ ...opts, name: givenName });
   const savedState = loadSessionState(cacheKey);
-  const restored = applySettings(opts, savedState.settings, opts.given).filter(k => k !== 'verbose'); /* verbose is the UI's: below */
+  const restored = applySettings(opts, savedState.settings, opts.given).filter(k => k !== 'verbose' && k !== 'paneFrac'); /* verbose is the UI's: below, paneFrac is applied when the TUI starts */
 
   /* the environment the provider needs: what the shell lacks comes from the session's record (a set variable wins) */
   const envNames = relevantEnv(opts);
@@ -4997,7 +5004,7 @@ async function main() {
     for(const [name, info] of skippedModels) if(info.until > now) skipped.push({ name, until: info.until, reason: info.reason });
 
     const first = agent.messages.find(m => m.role === 'user' && typeof m.content === 'string' && !m.content.startsWith('(automatic project scan'));
-    const patch = { name: opts.name, provider: opts.label ?? opts.provider, model: opts.model, root: realRoot(opts.root), startRoot, roots: agent.rootsList, messages: agent.messages.length, settings: pickSettings(opts, { verbose: ui.verbose }), skippedModels: skipped };
+    const patch = { name: opts.name, provider: opts.label ?? opts.provider, model: opts.model, root: realRoot(opts.root), startRoot, roots: agent.rootsList, messages: agent.messages.length, settings: pickSettings(opts, { verbose: ui.verbose, paneFrac: tui ? Math.round(tui.paneFrac * 1000) / 1000 : opts.paneFrac }), skippedModels: skipped };
     if(first) patch.title = first.content.replace(/\s+/g, ' ').trim().slice(0, 60);
 
     /* the environment the run uses: the values go to env.json (0600), state.json only has the names */
@@ -5059,6 +5066,8 @@ async function main() {
       onResize: cols => repl && ((repl.columns = cols), repl.render()),
     });
     tui.verbose = ui.verbose;
+    if(opts.paneFrac > 0 && opts.paneFrac < 1) tui.paneFrac = opts.paneFrac;   /* the width of the side pane, as the session left it */
+    tui.onPaneFrac = () => persistState();
     tui.start();
   }
 
@@ -5984,7 +5993,7 @@ async function main() {
         const cands = likelyModels(usable, 60, Date.now(), true);
         if(!cands.length) return void console.log(note('no model is rated well and verified enough to suggest: /model list shows them all', 'warn'));
 
-        const i = piped ? 0 : await repl.choose('Switch to which model?', [...cands.map(c => c.cells), `none: stay on ${opts.model}`], { drop: [5, 4] });
+        const i = piped ? 0 : await repl.choose('Switch to which model?', [...cands.map(c => c.cells), `none: stay on ${opts.model}`], { drop: [5, 3] });
         if(i === cands.length) return void console.log(note(`staying on ${opts.model}`));
 
         const to = cands[i].name;
@@ -6059,7 +6068,7 @@ async function main() {
         if(manual && usableNext.length > 1 && !piped) {
           const cands = likelyModels(usableNext, 60, Date.now(), true);
           if(cands.length > 1) {
-            const i = await repl.choose(`${opts.model} is skipped - which model next?`, [...cands.map(c => c.cells), `none: stay on ${opts.model}`], { drop: [5, 4] });
+            const i = await repl.choose(`${opts.model} is skipped - which model next?`, [...cands.map(c => c.cells), `none: stay on ${opts.model}`], { drop: [5, 3] });
             if(i === cands.length) return void console.log(note(`staying on ${opts.model} (it stays marked as skipped for 10 minutes)`));
             next = usableNext.find(m => m.name === cands[i].name) ?? next;
           }
@@ -6883,7 +6892,11 @@ async function main() {
     } catch(e) {}
   };
   const kept = (loadFile(suggestFile) ?? '').trim();
-  if(kept) repl.setPrefill(kept);
+  /* no saved suggestion (the yield came before they were saved): the last turn ended in yield_control, take its prompt */
+  const lastMsg = agent.messages.at(-1);
+  const yieldCall = lastMsg?.role === 'tool' && lastMsg.name === 'yield_control' ? agent.messages.findLast(m => m.role === 'assistant' && (m.toolCalls ?? m.tool_calls ?? []).some(tc => tc.id === lastMsg.toolCallId)) : null;
+  const fromYield = String((yieldCall?.toolCalls ?? yieldCall?.tool_calls ?? []).find(tc => tc.id === lastMsg.toolCallId)?.args?.suggested_next_prompt ?? '').trim();
+  if(kept || fromYield) repl.setPrefill(kept || fromYield);
   repl.onAttachPath = path => keep(readAttachmentFile(path), path.split('/').pop());
 
   /* the model of the last /model command of this session, unless --model names one now (an uninstalled ollama model is dropped) */
@@ -6983,15 +6996,21 @@ async function main() {
       const base = msgs === agent.messages ? agent.baseMessageCount : msgs[0]?.role === 'system' ? 1 : 0;
       const before = totalChars(msgs);
       const model = opts.handoffModel ?? HANDOFF_MODEL;
-      if(!opts.quiet) console.log(waveNote(`compacting: ~${fmtNum(used)} tokens${ctxWindowNow ? ` of ${fmtNum(ctxWindowNow)}` : ''}, summarizing older turns with ${model} ...`));
-
       const hopts = { model, host: opts.host, port: opts.port, reason: 'compact', clipAlone: false };
       let keep = keepTurns ?? opts.handoffTurns ?? 3;
-      let h = await buildHandoff(msgs, base, { ...hopts, keepTurns: keep });
+      const steps = opts.quiet ? { onStep() {}, close() {} } : stepLog('compact');
+      let h;
+      try {
+        /* the one summarizing call is the step; the bar follows the chars to condense */
+        steps.onStep({ type: 'begin', text: `compacting: ~${fmtNum(used)} tokens${ctxWindowNow ? ` of ${fmtNum(ctxWindowNow)}` : ''}, summarizing older turns with ${model}`, weight: before });
+        h = await buildHandoff(msgs, base, { ...hopts, keepTurns: keep });
 
-      /* with fewer user turns than `keep` nothing is older than the kept tail, so nothing is summarized and the
-         conversation stays as big (and as stale) as it was: keep fewer turns until something is summarized */
-      while((!h || !h.cut) && keep > 1) h = await buildHandoff(msgs, base, { ...hopts, keepTurns: --keep });
+        /* with fewer user turns than `keep` nothing is older than the kept tail, so nothing is summarized and the
+           conversation stays as big (and as stale) as it was: keep fewer turns until something is summarized */
+        while((!h || !h.cut) && keep > 1) h = await buildHandoff(msgs, base, { ...hopts, keepTurns: --keep });
+      } finally {
+        steps.close();
+      }
 
       if(!h) {
         if(force) console.log(waveNote('nothing to compact'));
@@ -7105,10 +7124,12 @@ async function main() {
         };
 
         let r;
+        const steps = stepLog('handoff');
         try {
-          r = await buildKnowledge(msgs, base, { focus: text || undefined, instructions: text || undefined, size, model, host: opts.host, port: opts.port, onProgress: line => steps.add(line), register: fn => (stop = fn) });
+          r = await buildKnowledge(msgs, base, { focus: text || undefined, instructions: text || undefined, size, model, host: opts.host, port: opts.port, onProgress: line => steps.add(line), onStep: steps.onStep, register: fn => (stop = fn) });
         } finally {
           agent.abortRef.current = null;
+          steps.close();
         }
 
         if(cancelled || r?.cancelled) return void console.log(waveNote('handoff cancelled'));

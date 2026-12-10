@@ -813,3 +813,27 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-11 07:20 - roman
 
 > [Image #37] why is there still no suggested prompt shown? what does yield_control mean?
+
+## 2026-12-11 07:45 - roman
+
+> [Image #38] it still doesn't land in the line edit...
+
+## 2026-12-11 08:00 - roman
+
+> "compacting: ~89k tokens of 105k, summarizing older turns with qwen3:4b-instruct" also should show a progress bar, like /brief, and /handoff too
+
+## 2026-12-11 08:20 - roman
+
+> when we change the session and it has to load alot (or on other occasions when things need to be loaded that last >1-2seconds) the Web UI should show a progress bar (overall progress, at 100% the UI is useable again) [Image #39] i marked it in light green where the progress bar should be (in the header bar next to the session selector)
+
+## 2026-12-11 08:50 - roman
+
+> persist the TUI side-pane width across restarts
+
+## 2026-12-11 09:10 - roman
+
+> the "/model next" chooser should also show the models context size, and - if any - tool-calling/image/audio capabilities (put them to the last column... )
+
+## 2026-12-11 09:25 - roman
+
+> also the "/model next" chooser should scroll as soon as the highlighted row is below the last displayed one (it currently doesn't)

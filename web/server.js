@@ -198,18 +198,23 @@ async function attach(ws, id) {
   const info = scanSessions().find(s => s.id == id);
 
   if(!info) {
-    if(id != 'local') return tell(ws, id, { type: 'output', data: `[session ${id} not found]\n` });
+    if(id != 'local') return (tell(ws, id, { type: 'output', data: `[session ${id} not found]\n` }), tell(ws, id, { type: 'load', pct: 100 }));
     st.mock = true;
     tell(ws, id, { type: 'output', data: 'local mock session (no phalanx --listen found)\ntry: rm -rf /   or   /verbose on\nlocal:~ $ ' });
+    tell(ws, id, { type: 'load', pct: 100 });
     return tell(ws, id, { type: 'telemetry', data: MOCK_TELEMETRY });
   }
 
   if(typeof Bun.connect != 'function')
-    return tell(ws, id, { type: 'output', data: '[Bun.connect is not available on this runtime]\n' });
+    return (tell(ws, id, { type: 'output', data: '[Bun.connect is not available on this runtime]\n' }), tell(ws, id, { type: 'load', pct: 100 }));
+
+  tell(ws, id, { type: 'load', pct: 15 });   // the page locks the input until 100 (doc/ARCHITECTURE.md, "Web UI load bar")
 
   const past = loadHistory(info);
 
   if(past) tell(ws, id, { type: 'history', ...past });   // before the live events: the socket opens after this
+
+  tell(ws, id, { type: 'load', pct: 40 });
 
   const dec = new TextDecoder();
   let buf = '';
@@ -220,7 +225,7 @@ async function attach(ws, id) {
     const sock = await Bun.connect({
       unix: info.sock,
       socket: {
-        open() { log('attached', info.name, info.sock); tell(ws, id, { type: 'output', data: `[attached to ${info.name}]\n` }); },
+        open() { log('attached', info.name, info.sock); tell(ws, id, { type: 'output', data: `[attached to ${info.name}]\n` }); tell(ws, id, { type: 'load', pct: 100 }); },
         data(_s, bytes) {
           buf += dec.decode(bytes, { stream: true });
 
@@ -240,6 +245,7 @@ async function attach(ws, id) {
   } catch(e) {
     st.socks.delete(id);
     tell(ws, id, { type: 'output', data: `[cannot connect to ${info.sock}: ${e.message}]\n` });
+    tell(ws, id, { type: 'load', pct: 100 });
   }
 }
 

@@ -83,6 +83,8 @@ const none = readSession('nothing-here');
 check('no file', none.messages === null && none.size === 0 && none.big === false);
 
 /* the chain of working directories */
+check('pane width is a remembered setting', pickSettings({}, { paneFrac: 0.3 }).paneFrac === 0.3 && applySettings({}, { paneFrac: 0.3 }).join() === 'paneFrac');
+
 let chain = addRoot([], '/a', 'start', 't0');
 check('first entry', chain.length === 1 && chain[0].how === 'start' && chain[0].at === 't0');
 check('same directory twice is one entry', addRoot(chain, '/a', 'cd') === chain);

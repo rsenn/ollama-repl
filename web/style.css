@@ -43,7 +43,8 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 
 /* monitor: structured activity events coloured like the TUI */
 #viewtabs { display:flex; gap:6px; width:100%; text-transform:none; letter-spacing:0; }
-#viewtabs select { flex:1 1 auto; }
+#viewtabs select { flex:0 1 auto; }
+#viewtabs #verbose { margin-left:auto; }
 #viewtabs button { flex:0 0 auto; }
 #viewtabs button { padding:1px 8px; font-size:11px; color:var(--mute); }
 #viewtabs select { font:inherit; font-size:11px; background:#111; color:var(--fg); border:1px solid var(--line); border-radius:4px; max-width:140px; }
@@ -53,6 +54,12 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 #viewtabs button.on { color:#2a1800; border-color:#ffd24a; background:radial-gradient(ellipse at 50% 35%, #fff3b0 0%, #ffd24a 45%, #e29a12 100%); box-shadow:0 0 6px 1px rgba(255,200,60,.65), 0 0 16px 3px rgba(255,170,30,.35), inset 0 0 6px rgba(255,255,255,.55); text-shadow:0 0 2px rgba(255,255,255,.6); }
 #viewtabs button:active { filter:brightness(1.25); box-shadow:0 0 10px 2px rgba(255,210,80,.8), inset 0 2px 6px rgba(0,0,0,.45); }
 #viewtabs #verbose.on { color:#021a10; border-color:#7dffb4; background:radial-gradient(ellipse at 50% 35%, #e4fff0 0%, #6dfba8 45%, #1fbf6a 100%); box-shadow:0 0 6px 1px rgba(90,255,160,.6), 0 0 16px 3px rgba(40,220,120,.3), inset 0 0 6px rgba(255,255,255,.5); text-shadow:0 0 2px rgba(255,255,255,.6); }
+/* load bar: one overall progress of what the shown session is loading; the input is locked until 100% */
+#loadbar { position:relative; flex:1 1 90px; min-width:70px; height:14px; align-self:center; border:1px solid var(--line); border-radius:7px; overflow:hidden; background:#111; }
+#loadbar[hidden] { display:none; }
+#loadbar i { position:absolute; inset:0 auto 0 0; width:0; background:linear-gradient(90deg, #1fbf6a, #6dfba8); transition:width .2s ease-out; }
+#loadbar span { position:absolute; inset:0; font-size:10px; font-weight:600; line-height:12px; text-align:center; color:#fff; text-shadow:0 0 2px #000, 0 0 3px #000, 0 1px 1px #000; white-space:nowrap; }
+#inputbar.loading { opacity:.5; pointer-events:none; }
 #middle[data-view=raw] #transcript, #middle[data-view=monitor] #term { display:none; }
 #monitor > [hidden], #term > [hidden] { display:none; }
 #sessions li { cursor:pointer; }

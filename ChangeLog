@@ -1,8 +1,36 @@
 2026-12-11  Roman Senn  <roman.l.senn@gmail.com>
 
+	* repl.js (likelyModelsNow, /model next, /model skip): the chooser rows
+	show the context size (from the catalog when the model has no
+	inputTokens) and, in the last column, tools, img and aud; "tools" moved
+	from the verified cell to that column.
+	* lib/tui/choose-dialog.js (windowRows, scrollWindow, dialogKey): the
+	window holds at most half the terminal minus 4 lines, the size of the
+	input region, so a selection below the last shown row scrolls instead
+	of going off screen.
+
+	* lib/session/session-cache.js (SESSION_SETTINGS), lib/tui/tui.js
+	(setPaneFrac, onPaneFrac), repl.js (persistState, main): the side-pane
+	width (paneFrac) is saved in state.json settings on every change (drag,
+	/split %N, Ctrl-X < >) and restored when the TUI starts.
+
+	* web/server.js (attach), web/app.js (setLoad, history, queue),
+	web/console.html, web/style.css: opening a session shows an overall load
+	bar next to the session picker and locks the input until 100%; the
+	history is drawn in chunks of 25 messages so the bar paints.
+	* doc/ARCHITECTURE.md: "Web UI load bar".
+
+	* repl.js (compactHook, /handoff): compaction and the local-model notes
+	of /handoff run in a stepLog pane with the /brief progress bar; /handoff
+	used an undefined `steps` before.
+	* lib/failover/handoff.js (buildKnowledge): onStep begin/end around the
+	notes of each result.
+
 	* lib/tui/chat-repl.js (onPrefillChange), repl.js (main): the suggested
 	next prompt is kept in suggestion.txt of the session directory and
-	shown again after a /restart, until a prompt is sent or Tab takes it.
+	shown again after a /restart, until a prompt is sent or Tab takes it;
+	without that file a conversation that ends in yield_control gives its
+	suggested_next_prompt.
 	* lib/tui/chat-repl.js (#run): a slash command leaves the suggestion
 	standing, only a prompt to the model drops it.
 

@@ -31,12 +31,21 @@ check('Enter picks the visible one, mapped to its index', dialogKey(d, '\r').fin
 
 d = dialog(Array.from({ length: 40 }, (_, i) => `o${i}`));
 let rows = scrollWindow(d, 40, 30);
-check('the window is rows - 9 high', rows === 21 && d.top === 0);
+check('the window is half the rows minus 4 high', rows === 11 && d.top === 0);
 d.sel = 39;
 rows = scrollWindow(d, 40, 30);
-check('the window follows the selection', d.top === 19 && d.sel === 39);
+check('the window follows the selection', d.top === 29 && d.sel === 39);
 dialogKey(d, '\x1b[H');
 scrollWindow(d, 40, 30);
 check('Home returns to the top', d.sel === 0 && d.top === 0);
+
+{
+  /* 40 rows: the input region holds 20 lines, so 16 options show; the selection never leaves them */
+  const long = { options: Array.from({ length: 60 }, (_, i) => `m${i}`), plain: [], filter: '', filterable: false, sel: 0 };
+  let rows = scrollWindow(long, 60, 40);
+  check('window fits half the terminal', rows === 16);
+  for(let i = 0; i < 20; i++) (dialogKey(long, '\x1b[B', 40), (rows = scrollWindow(long, 60, 40)));
+  check('selection below the last row scrolls', long.sel === 20 && long.top === 5 && long.sel < long.top + rows);
+}
 
 console.log('test-choose-dialog: ok');

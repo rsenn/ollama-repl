@@ -1233,6 +1233,16 @@ type name written as `-` (`net.model` -> `--p-net-model-line`). `style.css` uses
 fallbacks, so a page without a session looks as before. Mapping: thinking -> reasoning entries, tool -> tool entries
 and code fences, error -> error cards, net.* -> the net pane cards (the web sees only model, cdp, http, tcp).
 
+### Web UI load bar (2026-12-11)
+
+Decision: opening a session in the web console that takes more than a moment (reading the saved conversation,
+drawing it) shows one overall progress bar in the header, right of the session picker (`#loadbar`), and the input
+is locked until it reaches 100%. `web/server.js` (`attach`) sends `{type:'load', session_id, pct}`: 15 before the
+history is read, 40 with the `history` message, 100 when the session socket is open (or the attach failed).
+`web/app.js` (`setLoad`) draws the history in chunks of 25 messages (`history`, 40 -> 95), so the bar can paint; the
+messages of one session are handled in order through `v.q`. A load that gets no 100 within 30 s unlocks anyway.
+Other slow work uses the same `setLoad(v, pct, label)`.
+
 ### Async prompts (2026-12-08)
 
 An approval or question (self-edit, write, run, AST filter, `ask_user`) is a
