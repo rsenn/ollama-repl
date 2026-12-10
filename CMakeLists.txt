@@ -162,7 +162,7 @@ set(PHALANXD_PORT "8099" CACHE STRING "port phalanxd listens on")
 install(CODE "execute_process(COMMAND git -C \"${CMAKE_CURRENT_SOURCE_DIR}\" describe --always --dirty OUTPUT_VARIABLE _id OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 file(WRITE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/phalanx/BUILD_ID\" \"\${_id}\\n\")")
 install(PROGRAMS tools/triage.js DESTINATION "share/phalanx")   # run by /triage
-install(DIRECTORY web/ DESTINATION "share/phalanx/web" FILES_MATCHING PATTERN "*.html" PATTERN "*.js" PATTERN "*.css")
+install(DIRECTORY web/ DESTINATION "share/phalanx/web" FILES_MATCHING PATTERN "*.html" PATTERN "*.js" PATTERN "*.css" PATTERN "*.webmanifest" PATTERN "*.svg" PATTERN "*.png")
 install(FILES lib/tui/quips.js DESTINATION "share/phalanx/web")   # the web console's spinner quips (served next to the page)
 
 if(PHALANXD_SERVICE_DIR)

@@ -1,5 +1,23 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* web/auth.js, web/login.html, web/server.js: login with a token
+	asked once; a year-long HttpOnly SameSite=Strict cookie, checked on
+	every request and on the websocket upgrade; --no-auth, --show-token.
+	* tests/test-web-auth.js: cookie parsing, safeEqual, cookiePath,
+	token file.
+	* web/sw.js: login.html in the cached shell.
+	* doc/ARCHITECTURE.md ("Web console login"), README.md: the design
+	and the token.
+
+	* web/manifest.webmanifest, web/sw.js, web/icon.svg, web/icon-*.png:
+	the web console is an installable app (standalone window, icon,
+	offline app shell; network-first, /ws untouched).
+	* web/console.html: manifest, icon and theme-color links, service
+	worker registration.
+	* web/server.js: serves .webmanifest, .svg and .png (binary read).
+	* CMakeLists.txt: install the new web file types.
+	* README.md: "Installable app" note (localhost or HTTPS only).
+
 	* web/app.js (spin, activity): a spinner line under the transcript of
 	the shown session (frame, quip per phase held 4 s, elapsed seconds),
 	and the quip "Made it so in 3.2s" in place of "done in 3.2s".

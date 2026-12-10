@@ -1964,6 +1964,22 @@ quip was picked from the phase of every frame, so the text jumped. Rules now:
 - `log/main` is created by the install: svlogd does not, and the log service restarts every second without it.
 - The run script sets `XDG_RUNTIME_DIR=/run/user/<uid>`: runsv has none, and the sessions' control sockets are there.
 
+### Web console login (decided 2026-12-10)
+
+The console can start and steer sessions, and nginx publishes it, so it needs a login that is asked once per browser.
+
+- One shared secret: `<configDir>/web-token` (64 hex chars, mode 0600), made from `/dev/urandom` at the first start.
+  `qjsm web/server.js --show-token` prints it; deleting the file and restarting rotates it and logs every browser out.
+- `POST login` (JSON `{token, path}`) with the right token sets the cookie `phalanx_auth=<token>`: `HttpOnly`,
+  `SameSite=Strict` (this also stops cross-site websocket hijacking), `Secure` when `X-Forwarded-Proto` is https,
+  `Max-Age` one year, `Path` = the directory the page is served from (so under nginx's `/phalanx/` the cookie is not sent
+  to other apps on the host). A wrong token waits 1 s and answers 401.
+- Every request except `login`, `login.html`, `sw.js`, the manifest and the icons needs the cookie (browsers fetch the
+  manifest and icons without credentials, so these stay public). Without it `/` answers 401 with the login page; the
+  websocket upgrade answers 401. An installed app and the browser share the cookie, so the PWA never asks again.
+- `--no-auth` switches it off (development, tests). `web/auth.js` holds the pure parts (`parseCookies`, `safeEqual`,
+  `cookiePath`), tested by `tests/test-web-auth.js`.
+
 ### Scrolling a panel with the wheel (decided 2026-12-09)
 
 A live panel (`livePanel` in repl.js: reasoning, tool, request) shows at most `max` lines and says "N more lines".

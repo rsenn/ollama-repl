@@ -1164,7 +1164,15 @@ sv restart phalanxd                             # after a change under web/
   (default roman; the sessions' sockets are his), `PHALANXD_HOST`, `PHALANXD_PORT`.
 - By hand, without the service: `qjsm web/server.js -H 127.0.0.1 -p 8099` (`--help` lists the options).
 - The log is `/var/service/phalanxd/log/main` (svlogd). In `ps` the process shows as `qjsm .../web/server.js`.
-- Design: `doc/ARCHITECTURE.md`, "phalanxd service".
+- Installable app (PWA): `manifest.webmanifest`, `sw.js` and the icons make the page installable (Chrome/Edge: install icon
+  in the address bar; Android: "Add to Home screen"). Browsers allow it only on `localhost` or over HTTPS: behind nginx
+  (`location ^~ /phalanx/` with the websocket upgrade headers) all URLs are relative, so it works under that prefix.
+  Offline it shows the cached shell (no sessions).
+- Login: the page asks for a token once, then keeps a year-long cookie (`HttpOnly`, `SameSite=Strict`, `Secure` behind
+  https), shared with the installed app. The token is `~/.config/phalanx/web-token`, made at the first start;
+  `qjsm web/server.js --show-token` prints it. Delete the file and `sv restart phalanxd` to log every browser out.
+  `--no-auth` turns the login off (development).
+- Design: `doc/ARCHITECTURE.md`, "phalanxd service", "Web console login".
 
 ## REPL commands
 

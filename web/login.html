@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0a0a">
+<title>phalanx login</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+html, body { margin:0; height:100%; background:#0a0a0a; color:#d0d0d0; font:14px system-ui, sans-serif; }
+body { display:flex; align-items:center; justify-content:center; }
+form { display:flex; flex-direction:column; gap:10px; width:min(320px, 90vw); }
+h1 { margin:0 0 6px; font-size:18px; color:#c2379d; }
+input, button { font:inherit; padding:9px 10px; border:1px solid #2a2a2a; border-radius:4px; background:#111; color:inherit; }
+button { background:#c2379d; border-color:#c2379d; color:#fff; cursor:pointer; }
+#err { color:#f85149; min-height:1.2em; }
+</style>
+</head>
+<body>
+<form id="f">
+  <h1>phalanx console</h1>
+  <input type="text" name="username" value="phalanx" autocomplete="username" hidden>
+  <input id="t" type="password" name="password" placeholder="token" autocomplete="current-password" autofocus required>
+  <button>Sign in</button>
+  <div id="err"></div>
+</form>
+<script>
+/* the cookie lasts a year; Path is the directory of this page, so it also works under a proxy prefix */
+const dir = location.pathname.replace(/[^/]*$/, '');
+
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = document.getElementById('err');
+  err.textContent = '';
+
+  try {
+    const r = await fetch('login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: document.getElementById('t').value.trim(), path: dir }) });
+
+    if(r.ok) location.href = dir;
+    else err.textContent = r.status == 401 ? 'wrong token' : `error ${r.status}`;
+  } catch(x) {
+    err.textContent = 'server not reachable';
+  }
+});
+</script>
+</body>
+</html>

@@ -604,3 +604,11 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 12:30 - roman
 
 > in the web-console we also should have quips and a spinner...
+
+## 2026-12-10 11:37 - roman
+
+> make the web console an installable app
+
+## 2026-12-10 11:45 - roman
+
+> can we have an auth mechanism which only needs credentials once and stores them in the browser?

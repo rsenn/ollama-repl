@@ -8,6 +8,7 @@
  */
 import fs from 'fs';
 import { loadHistory } from './history.js';
+import { COOKIE, parseCookies, safeEqual, cookiePath, loadToken } from './auth.js';
 
 const USAGE = `usage: server.js [options]
 
@@ -16,11 +17,13 @@ const USAGE = `usage: server.js [options]
   -p, --port PORT  port to listen on (default 8099)
   -d, --dev        development mode: log requests, ws events, files read
       --no-demo    do not start the mock UNIX socket session "demo"
+      --no-auth    no login (development, tests)
+      --show-token print the login token and exit
 `;
 
 /* --host H, --host=H, -H H; returns { host, port, dev } or exits */
 function parseArgs(argv) {
-  const opts = { host: '127.0.0.1', port: 8099, dev: false, demo: true };
+  const opts = { host: '127.0.0.1', port: 8099, dev: false, demo: true, auth: true, showToken: false };
   const fail = msg => {
     process.stderr.write(`server.js: ${msg}\n\n${USAGE}`);
     process.exit(2);
@@ -34,6 +37,8 @@ function parseArgs(argv) {
       case '-h': case '--help': process.stdout.write(USAGE); process.exit(0); break;
       case '-d': case '--dev': opts.dev = true; break;
       case '--no-demo': opts.demo = false; break;
+      case '--no-auth': opts.auth = false; break;
+      case '--show-token': opts.showToken = true; break;
       case '-H': case '--host': opts.host = need(); break;
       case '-p': case '--port':
         opts.port = +need();
@@ -46,10 +51,16 @@ function parseArgs(argv) {
   return opts;
 }
 
-const { host, port, dev, demo } = parseArgs(process.argv.slice(2));
+const { host, port, dev, demo, auth, showToken } = parseArgs(process.argv.slice(2));
+const cfgDir = `${process.env.XDG_CONFIG_HOME || `${process.env.HOME}/.config`}/phalanx`;
+const token = auth ? loadToken(cfgDir) : '';
+
+if(showToken) { console.log(token || '(auth is off)'); process.exit(0); }
+
 const log = (...a) => dev && console.log(new Date().toISOString().slice(11, 23), ...a);
 const dir = import.meta.dirname ?? import.meta.url.replace(/^file:\/\//, '').replace(/\/[^/]*$/, '');
-const types = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png' };
+const binary = new Set(['png']);
 /* a socket of a session can close after its browser left; qjsm throws on a closed ws, bun does not */
 const send = (ws, msg) => { try { ws.send(JSON.stringify(msg)); } catch {} };
 
@@ -445,6 +456,33 @@ function input(ws, id, data) {
   sock.write(`${data.replace(/\n+$/, '').replaceAll('\n', ' ')}\n`);
 }
 
+/* ---- login (doc/ARCHITECTURE.md, "Web console login") ---- */
+
+/* reachable without the cookie: the login page and what a browser fetches without credentials */
+const PUBLIC = /^\/(login\.html|sw\.js|manifest\.webmanifest|icon[\w.-]*\.(svg|png))$/;
+
+function page(name, status = 200) {
+  return new Response(fs.readFileSync(`${dir}/${name}`, 'utf8'), { status, headers: { 'content-type': 'text/html; charset=utf-8' } });
+}
+
+/* POST /login {token, path}: the right token sets the cookie for a year */
+async function login(req) {
+  let body = {};
+
+  try { body = await req.json(); } catch {}
+
+  if(!safeEqual(String(body.token ?? ''), token)) {
+    await new Promise(r => setTimeout(r, 1000));
+    log('  login refused');
+    return new Response('wrong token', { status: 401 });
+  }
+
+  const secure = req.headers.get('x-forwarded-proto') == 'https' ? '; Secure' : '';
+
+  log('  login ok');
+  return new Response('ok', { headers: { 'set-cookie': `${COOKIE}=${token}; Path=${cookiePath(body.path)}; Max-Age=31536000; HttpOnly; SameSite=Strict${secure}` } });
+}
+
 const server = Bun.serve({
   port,
   hostname: host,
@@ -472,16 +510,25 @@ const server = Bun.serve({
       log('ws close');
     },
   },
-  fetch(req, srv) {
+  async fetch(req, srv) {
     const path = new URL(req.url).pathname;
     log(req.method, path);
+
+    const authed = !auth || safeEqual(parseCookies(req.headers.get('cookie'))[COOKIE] ?? '', token);
+
+    if(req.method == 'POST' && path == '/login') return login(req);
+
+    if(!authed && !PUBLIC.test(path)) {
+      log('  401 (no valid cookie)');
+      return path == '/' ? page('login.html', 401) : new Response('unauthorized', { status: 401 });
+    }
 
     if(path == '/ws')
       return srv.upgrade(req, { data: { socks: new Map(), mock: false, confirming: false, verbose: false, pending: new Map(), asking: new Set() } }) ? undefined : new Response('upgrade failed', { status: 400 });
 
     const name = path == '/' ? 'console.html' : path.slice(1);
 
-    if(!/^[\w.-]+\.(html|js|css)$/.test(name)) {
+    if(!/^[\w.-]+\.(html|js|css|webmanifest|svg|png)$/.test(name)) {
       log('  404 (rejected name)', name);
       return new Response('not found', { status: 404 });
     }
@@ -489,9 +536,10 @@ const server = Bun.serve({
     try {
       /* quips.js is shared with the TUI: in the source tree it lives in lib/tui, an install puts a copy next to the page */
       const file = name == 'quips.js' && !fs.existsSync(`${dir}/${name}`) ? `${dir}/../lib/tui/quips.js` : `${dir}/${name}`;
-      const body = fs.readFileSync(file, 'utf8');
-      log('  200', file, body.length, 'chars');
-      return new Response(body, { headers: { 'content-type': types[name.split('.').pop()] + '; charset=utf-8' } });
+      const ext = name.split('.').pop();
+      const body = fs.readFileSync(file, binary.has(ext) ? undefined : 'utf8');
+      log('  200', file, body.length, binary.has(ext) ? 'bytes' : 'chars');
+      return new Response(body, { headers: { 'content-type': types[ext] + (binary.has(ext) ? '' : '; charset=utf-8') } });
     } catch(e) {
       log('  404', e.message ?? e);
       return new Response('not found', { status: 404 });

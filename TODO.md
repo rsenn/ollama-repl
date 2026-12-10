@@ -123,6 +123,7 @@ Open decisions (the user):
 - **W1** web remote-control console (`web/*`): (2) choosing the displayed session IN PROGRESS; (5) the real activity stream was only
   checked with synthetic events, watch a live turn; the verbose button can be stale (Ctrl-O sends no event); history older than 200
   messages and sessions without `--name` are not covered; no `Bun.listen` under qjsm. Do not write to `web/index.html` (older generated page).
+- **W5** (H, S) installable web console + token login built 2026-12-10 (manifest, `sw.js`, icons, `auth.js`): install, `sv restart phalanxd`, run `--show-token`, sign in once under /phalanx/ and check the cookie survives a restart of the browser, the install prompt and that a new release replaces the cached shell. Postponed: maskable icon with safe-zone padding, push notifications.
 - **W4** (H, S) spinner and quips in the web console built 2026-12-10 (`spin()` in `web/app.js`): look at it in a browser during a live turn; install (`quips.js` is copied next to the page) and check the 404-free load. Postponed: a spinner per session in the left list.
 - **W2** web inspector (right-pane tabs): live data needs `/restart`. Postponed: the Net tab shows sockets only; the Diff tab has no syntax colour.
 - **W3** async ask prompts (`phalanxd` restarted 2026-12-09). Postponed: a client `note` shows only in the transcript (not injected as a
