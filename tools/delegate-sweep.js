@@ -43,7 +43,7 @@ const EMBED_PATTERNS = [
 /** Query Ollama /api/tags via HTTP (no shell, no popen) */
 async function fetchOllamaTags(host = 'localhost', port = 11434) {
   const url = `http://${host}:${port}/api/tags`;
-  const { fetch } = await import('../../quickjs/qjs-lws/lib/fetch.js');
+  const { fetch } = await import('fetch.js');
   const resp = await fetch(url, { method: 'GET' });
   if (!resp.ok) {
     throw new Error(`Ollama /api/tags failed: ${resp.status} ${resp.statusText}`);

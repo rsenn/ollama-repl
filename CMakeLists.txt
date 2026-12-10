@@ -10,8 +10,8 @@
 # The nested qjs-lws finds or builds quickjs itself (its cmake/FindQuickJS.cmake + BuildQuickJS.cmake, the
 # quickjs-native-bindings layer); BUILD_QUICKJS, QUICKJS_ENGINE and QUICKJS_GIT_URL are passed through.
 #
-# lib/ imports qjs-lws by a source-tree path (../../../quickjs/qjs-lws/lib/...); installed, those modules sit in
-# the qjsm module dir ('lws/context.js', 'logger.js'), so the copies in lib/phalanx/ get that prefix stripped.
+# lib/ imports qjs-lws by its installed module name ('lws/context.js', 'logger.js'; qjsm module dir). The prefix
+# stripping below only rewrites old-style source-tree paths and is a no-op for current sources.
 # The installed scripts import './lib/x.js' as '../lib/phalanx/x.js' (relative to bin/).
 # Rewritten at configure time: re-run cmake after an edit under lib/, repl.js or ctl.js.
 cmake_minimum_required(VERSION 3.16)

@@ -1,5 +1,14 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/clients/openai-client.js, lib/clients/ollama-client.js,
+	lib/clients/gemini-client.js, lib/gateway/cdp-token.js,
+	lib/gateway/proxy-probe.js, tools/delegate-sweep.js: import qjs-lws
+	by its installed module name (lws/context.js, logger.js, fetch.js)
+	instead of the source-tree path, which no longer exists; in-tree and
+	installed runs now resolve the same files.
+	* CMakeLists.txt: comment follows.
+	* doc/ARCHITECTURE.md: the qjs-lws import rule.
+
 	* lib/agent-colors.js (AGENT_NAME), lib/tui/tui.js (#agentNames):
 	an agent-N right after an escape sequence is coloured too; markdown
 	paints a reply line first, so the "m" of that sequence hid the name.

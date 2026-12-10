@@ -568,3 +568,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 11:50 - roman
 
 > "the model's next call (run_command) was not run" <- it should display which one it was (or is it displayed in verbose mode?)  it should warn - using the warning color of the theme - when a tool call was not run)
+
+## 2026-12-10 10:26 - roman
+
+> (screenshot: tools/*.js fail with "could not load module .../qjs-lws/lib/lws/context.js") these scripts should work in-tree (assume qjs-lws deps are in /usr/local/lib/quickjs) and installed

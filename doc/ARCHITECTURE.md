@@ -130,6 +130,11 @@ need from `repl.js` is injected (`setRater`, `setNamer`, `setSink`, callbacks
 passed to `Exploration.run`, the `*Hook` objects below). `repl.js` is the only
 place that knows about all subsystems.
 
+qjs-lws rule (decided 2026-12-10): `lib/` and `tools/` import qjs-lws by its
+installed module name (`lws/context.js`, `logger.js`, `fetch.js`), never by
+a source-tree path (`../../../quickjs/qjs-lws/lib/...`). qjsm finds them in
+`/usr/local/lib/quickjs`, so a script runs the same in-tree and installed.
+
 ## 4. Source map (every file)
 
 ### Layout of `lib/` (decided 2026-11-26)
