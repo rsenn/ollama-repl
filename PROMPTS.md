@@ -628,3 +628,15 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 13:05 - roman
 
 > can we approximate a fluent progress bar for compaction/exploration/etc. (local model use) and use progressBar from ~/Sources/qjs-modules/lib/terminal/widgets.js: the progress bar would be in the main scrollback area, and the report log (which files are read) comes below it
+
+## 2026-12-10 13:20 - roman
+
+> the web UI should persist the selected session across reloads ... [Image #17] why doesn't the TUI network pane show the host:port of the ollama server and other status like the remote HTTP connections? [Image #18] the colors in the net pane should be the same in the browser as in the TUI
+
+## 2026-12-10 13:40 - roman
+
+> on /brief or any other local model usage we should see a spinner and quips too in the TUI.... and in the Web UI also
+
+## 2026-12-10 14:10 - roman
+
+> the alt+3 "status" sidepane should also show in-progress briefs/compactions that are in progress (but no progress bar there.. and in the Web UI , merge the info of "Status" [Image #20] and "Overview" [Image #21] into a single "Status" pane ... and in the TUI we'll have an additional "Context" pane (Alt+5) [Image #22]

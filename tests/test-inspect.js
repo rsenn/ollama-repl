@@ -20,7 +20,7 @@ const p = inspectPayload({
 });
 
 check('overview', p.overview.root === '/p' && p.overview.ctxPct > 0 && p.overview.gitStat === '1 file changed, 1 insertion(+), 1 deletion(-)');
-check('status without ANSI', p.status[0] === '● idle');
+check('status keeps its colours for the web', p.status[0] === '\x1b[1m● idle\x1b[0m');
 check('diff newest first, plain', p.diff[0].title === 'write_file b.js' && p.diff[1].text === '- a\n+ b');
 check('context rows have tokens and percent', p.context.rows.some(r => r.key === 'results' && r.tokens > 0 && r.percent > 0));
 check('messages with role and size', p.context.messages.length === 4 && p.context.messages[3].role === 'tool' && p.context.messages[3].chars === 700 && p.context.messages[0].base === true);

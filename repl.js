@@ -100,6 +100,7 @@ import { shouldAskAgain, withContinuation } from './lib/failover/continuation.js
 import { diagnose } from './lib/agent/diagnose.js';
 import { modelHeadroom, platformShares } from './lib/gateway/headroom.js';
 import { editRejection, isCommentOnly, repeatsChange } from './lib/agent/edit-check.js';
+import { contextPaneLines } from './lib/tui/context-pane.js';
 import { changedKeys, inspectPayload } from './lib/agent/inspect.js';
 import { PROFILE_NOTES, profileFor, toolLimits } from './lib/agent/model-profiles.js';
 import { COMPACT_HINT_TOKENS, CONTINUE_ROUNDS, continueStatus, createCoverage, createProgress, createReadStreak, createStopGate, isBareContinue, itemMissed, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from './lib/agent/loop-control.js';
@@ -122,7 +123,7 @@ import { backoffSecs, exploreOrder as exploreOrderOf, earliestReset, makeModelNa
 import { Ratings, setRater, setProviderRater, rateOf, ratingCell, sortByRating } from './lib/gateway/rating.js';
 import { ipProxyTargets, ipProxyReleases, ipLimitedPlatforms, routedAll, ANON_PROXY, ipCandidates, routedKeys, setKeyProxy, clearCooldowns, keylessExhausted, exhaustedPlatforms as exhaustedByAddress } from './lib/gateway/ip-fix.js';
 import { ipGroups, ipChangePanel, ipChangeParts } from './lib/tui/ip-pane.js';
-import { netPaneLines, annotateRates } from './lib/tui/net-pane.js';
+import { netPaneLines, netCards, annotateRates, kindOf } from './lib/tui/net-pane.js';
 import { SETTINGS, configDir, settingsPath, globalSettings, setSetting, unsetSetting, loadEnvFile, userSystemPrompt } from './lib/config.js';
 import { sessionKey, sessionFile, sessionDir, loadSessionState, saveSessionState, setLogName, readSession, addRoot, adoptLegacySession, listSavedSessions, pruneSessions, pickSettings, applySettings } from './lib/session/session-cache.js';
 import { findPeers, askPeer, peerAnswer } from './lib/agent/peer.js';
@@ -1024,9 +1025,23 @@ function watchNet(client, label) {
   }
   if('onPhase' in client) {
     const prev = client.onPhase;
+    const lend = new Map(); /* meta -> stop of the spinner this request started */
+    const own = !['main', 'sub-agent'].includes(label); /* the main client and sub-agents show their own phase and spinner */
     client.onPhase = (name, meta) => {
       prev?.(name, meta);
       net.phase(label, name, meta);
+
+      /* local-model work outside a turn (/brief, exploration, standby): the same spinner and quips as a turn */
+      if(own && tui?.active) {
+        if(name === 'idle') {
+          lend.get(meta)?.();
+          lend.delete(meta);
+          if(phase.meta === meta) setPhase('idle');
+        } else {
+          if(!lend.has(meta)) lend.set(meta, startSpinner());
+          if(phase.name === 'idle' || phase.meta === meta) setPhase(name, { meta });
+        }
+      }
       if(split.mode === 'net') tui?.drawPane();
     };
   } else net.wrap(client, label);
@@ -1070,10 +1085,21 @@ function paneLinesNow(width, height) {
 
   if(split.mode === 'git') return [head('git diff'), ...(split.git ? split.git.split('\n') : ['', '\x1b[2m(no changes)\x1b[0m'])];
 
+  if(split.mode === 'context' && paneAgent) {
+    const u = inspectPayload({ messages: paneAgent.messages, baseMessageCount: paneAgent.baseMessageCount, tools: TOOLS.filter(x => toolAllowed(paneOpts?.mode ?? opts.mode, x.name)), window: ctxWindowNow ?? 0, compactAt: paneOpts?.compactAt ?? opts.compactAt, last: paneAgent.stats?.last() });
+    return contextPaneLines(width, u.context);
+  }
+
   if(split.mode === 'net') return netPaneLines(width, split.sockets, net.records, Date.now(), netRoute);
 
   return statusPane(width);
 }
+
+/* the status pane's colours come from the theme: times amber, sizes and counts cyan, files as in the transcript */
+const tint = (hex, text) => `${fgSgr(hex)}${text}\x1b[0m`;
+const time = text => tint(WARN, text);
+const size = text => tint(CYAN, text);
+const head = (glyph, title) => `\x1b[1m${fgSgr(ACCENT)}${glyph} ${title}\x1b[0m`;
 
 /* context window and session totals for the status pane: the meter, the messages, the requests so far */
 function contextLines(width, kv) {
@@ -1085,17 +1111,17 @@ function contextLines(width, kv) {
   const msgs = paneAgent.messages ?? [];
   const win = ctxWindowNow ?? paneAgent.ctxWindow;
   const used = last?.usage ? (last.usage.prompt ?? 0) + (last.usage.completion ?? 0) : Math.round(totalChars(msgs) / 4);
-  const out = ['\x1b[1mcontext\x1b[0m'];
+  const out = [head('▤', 'context')];
 
-  out.push(win ? kv('window', `${meter(used / win, 10)} ${Math.round((100 * used) / win)}% \x1b[2m${fmtNum(used)}/${fmtNum(win)}\x1b[0m`) : kv('window', `${last?.usage ? '' : '~'}${fmtNum(used)} tok \x1b[2m(window ?)\x1b[0m`));
-  out.push(kv('messages', `${msgs.length} \x1b[2m(~${fmtNum(estimateTokens(msgs))} tok next request)\x1b[0m`));
-  if(win && paneOpts?.compactAt) out.push(kv('compact', `at ${paneOpts.compactAt}% \x1b[2m(${fmtNum(Math.round((win * paneOpts.compactAt) / 100))} tok)\x1b[0m`));
+  out.push(win ? kv('window', `${meter(used / win, Math.max(10, Math.min(28, width - 34)))} ${tint(WARN, `${Math.round((100 * used) / win)}%`)} ${size(fmtNum(used))}\x1b[2m/${fmtNum(win)}\x1b[0m`) : kv('window', `${last?.usage ? '' : '~'}${size(fmtNum(used))} tok \x1b[2m(window ?)\x1b[0m`));
+  out.push(kv('messages', `${size(msgs.length)} \x1b[2m(~${fmtNum(estimateTokens(msgs))} tok next request)\x1b[0m`));
+  if(win && paneOpts?.compactAt) out.push(kv('compact', `at ${tint(WARN, `${paneOpts.compactAt}%`)} \x1b[2m(${fmtNum(Math.round((win * paneOpts.compactAt) / 100))} tok)\x1b[0m`));
 
-  out.push('', '\x1b[1msession\x1b[0m');
-  out.push(kv('name', paneOpts?.name ?? usageSession ?? '-'));
-  out.push(kv('up', fmtMs(Date.now() - SESSION_T0)));
-  out.push(kv('requests', `${t.requests}${t.failed ? ` \x1b[31m(${t.failed} failed)\x1b[0m` : ''}${t.fallbacks ? ` \x1b[2m${t.fallbacks} fallbacks\x1b[0m` : ''}`));
-  out.push(kv('tokens', `↑ ${fmtNum(t.prompt)}  ↓ ${fmtNum(t.completion)}${t.cached ? ` \x1b[2m${fmtNum(t.cached)} cached\x1b[0m` : ''}`));
+  out.push('', head('◈', 'session'));
+  out.push(kv('name', `\x1b[1m${paneOpts?.name ?? usageSession ?? '-'}\x1b[0m`));
+  out.push(kv('up', time(fmtMs(Date.now() - SESSION_T0))));
+  out.push(kv('requests', `${size(t.requests)}${t.failed ? ` ${tint(ERROR, `(${t.failed} failed)`)}` : ''}${t.fallbacks ? ` \x1b[2m${t.fallbacks} fallbacks\x1b[0m` : ''}`));
+  out.push(kv('tokens', `${tint(OK, `↑ ${fmtNum(t.prompt)}`)}  ${tint(CYAN, `↓ ${fmtNum(t.completion)}`)}${t.cached ? ` \x1b[2m${fmtNum(t.cached)} cached\x1b[0m` : ''}`));
   return out;
 }
 
@@ -1123,7 +1149,7 @@ function subAgentLines(kv, width = 40) {
   const rows = bgAgents.list();
   if(!subAgentInfo && !rows.length) return [];
 
-  const out = ['', '\x1b[1msub-agents\x1b[0m'];
+  const out = ['', head('☍', 'sub-agents')];
   /* the colour of the sub-agent cards of the net pane (theme key net.sub), not the green of "running" below */
   if(subAgentInfo) out.push(`${fgSgr(getColor('PANEL.net.sub'))}● ${subAgentInfo}\x1b[0m`);
 
@@ -1142,19 +1168,32 @@ function statusPane(width) {
   const p = processInfo();
   const color = { idle: '2', you: '33', tool: '35' }[phase.name] ?? '32';
   const kv = (k, v) => `\x1b[38;2;45;212;191m${k.padEnd(10)}\x1b[0m ${v}`;
-  const head = phase.name === 'sub-agent' ? `\x1b[1m${fgSgr(getColor('PANEL.net.sub'))}` : `\x1b[1;${color}m`;
-  const out = [`${head}● ${phaseText() ?? 'idle'}\x1b[0m`, kv('for', fmtMs(Date.now() - phase.since)), ''];
+  const sgr = phase.name === 'sub-agent' ? `\x1b[1m${fgSgr(getColor('PANEL.net.sub'))}` : `\x1b[1;${color}m`;
+  const glyph = phase.name === 'idle' ? '◌' : phase.name === 'you' ? '✎' : phase.name === 'tool' ? '⚒' : '◉';
+  const out = [`${sgr}${glyph} ${phaseText() ?? 'idle'}\x1b[0m`, kv('⏱ for', time(fmtMs(Date.now() - phase.since))), ''];
 
   if(m) {
-    out.push(kv('request', `${m.requested ?? '?'}${m.routedVia ? ` → ${m.routedVia}` : ''}`));
-    out.push(kv('traffic', `↑ ${fmtBytes(m.bytesOut)}  ↓ ${fmtBytes(m.bytesIn)}  ${m.chunks ?? 0} chunks`));
-    if(m.ttfbMs != null) out.push(kv('headers', `after ${fmtMs(m.ttfbMs)}${m.firstTokenMs != null ? `, first token ${fmtMs(m.firstTokenMs)}` : ''}`));
-    if(m.proxied != null) out.push(kv('proxy', m.proxied ? `yes${proxyInfo.probe?.overhead != null ? `, ${signedMs(proxyInfo.probe.overhead)} measured` : ''}` : 'no'));
+    out.push(kv('⇄ request', `\x1b[1m${m.requested ?? '?'}\x1b[0m${m.routedVia ? ` ${tint(ARROWS, '→')} ${m.routedVia}` : ''}`));
+    out.push(kv('⇅ traffic', `${tint(OK, `↑ ${fmtBytes(m.bytesOut)}`)}  ${tint(CYAN, `↓ ${fmtBytes(m.bytesIn)}`)}  \x1b[2m${m.chunks ?? 0} chunks\x1b[0m`));
+    if(m.ttfbMs != null) out.push(kv('⚡ headers', `after ${time(fmtMs(m.ttfbMs))}${m.firstTokenMs != null ? `, first token ${time(fmtMs(m.firstTokenMs))}` : ''}`));
+    if(m.proxied != null) out.push(kv('⛨ proxy', m.proxied ? `${tint(OK, 'yes')}${proxyInfo.probe?.overhead != null ? `, ${time(signedMs(proxyInfo.probe.overhead))} measured` : ''}` : tint(GREY, 'no')));
+    out.push('');
+  }
+
+  /* local-model work in flight (/brief, compaction, exploration): what it is and how long, no bar */
+  const jobs = net.active.filter(r => !['main', 'sub-agent'].includes(r.label));
+  if(jobs.length) {
+    out.push(head('⚙', 'local work'));
+    for(const r of jobs) {
+      const k = kindOf(/:(\d+)/.exec(r.meta.url ?? '')?.[1], r.label);
+      out.push(`${fgSgr(getColor(`PANEL.net.${k}`))}● \x1b[1m${r.label}\x1b[0m ${r.phase ?? 'waiting'} ${size(r.meta.requested ?? '?')} ${time(fmtMs(Date.now() - r.t0))}`);
+      if(r.meta.subject) out.push(...paintMarks(wrapTask(relPaths(r.meta.subject, true), width - 4, 2), `\x1b[22;${fgSgr(FILE).slice(2, -1)}m`, '\x1b[39;2m').map(l => `  \x1b[2m↑ ${l}\x1b[0m`));
+    }
     out.push('');
   }
 
   out.push(...contextLines(width, kv), ...subAgentLines(kv, width));
-  out.push('', `\x1b[1mprocess\x1b[0m`, kv('memory', p.rssKB ? fmtBytes(p.rssKB * 1024) : '-'), kv('fds', p.fds ?? '-'));
+  out.push('', head('▦', 'process'), kv('memory', size(p.rssKB ? fmtBytes(p.rssKB * 1024) : '-')), kv('fds', size(p.fds ?? '-')));
   return out;
 }
 
@@ -2829,7 +2868,7 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /exit, /quit    - quit
 /help           - this text
 /keys, /shortcuts [WORD] - the keyboard shortcuts; a word shows only the sections whose title contains it (split, theme, input ...)
-/split [diff|git|status|net|off|next|prev] - (keys: F2 next view, Shift-F2 previous, Alt-1..4 diff/git/status/net, Alt-0 off, Alt-\\ on/off; Ctrl-X then d g s n o or Tab) a pane right of the transcript: this session's file changes as diffs (default), git diff of the project, the live status (what happens now, the request, sockets with their traffic, memory), or net: a box per TCP connection (also to local models) with state, traffic rates, the request on it, its progress and a peek at what flows. /split alone toggles
+/split [diff|git|status|net|context|off|next|prev] - (keys: F2 next view, Shift-F2 previous, Alt-1..5 diff/git/status/net/context, Alt-0 off, Alt-\\ on/off; Ctrl-X then d g s n o or Tab) a pane right of the transcript: this session's file changes as diffs (default), git diff of the project, the live status (what happens now, the request, sockets with their traffic, memory), or net: a box per TCP connection (also to local models) with state, traffic rates, the request on it, its progress and a peek at what flows. /split alone toggles
 /proxy [on|off|auto [on|off]|probe|exit|keyless [apply|clear|fix]] - the socks proxy the gateway sends upstream requests through: settings, latency it adds (probe measures direct vs proxied, 3 runs each), time to first byte per platform; on/off switches it for the gateway's upstream requests (the URL stays saved); exit asks for a new exit (tor-change-exitnode.sh) and measures again; keyless lists the keyless providers (quotas counted per IP address) that are limited now and could work again through another address, keyless apply sends their keys through the anonymizing socks proxy (127.0.0.1:9050, asks first, can clear their cooldowns), keyless fix does the whole round (proxy their keys, NEWNYM on the control port 127.0.0.1:9051, probe that the exit address really changed, clear cooldowns, one request per provider to see it answers again, a second address if not), keyless clear takes them off the proxy
 /view [N]       - panel N (the last one) full-screen in a pager: arrows, PgUp/PgDn, Home/End, mouse wheel, q back
 /mouse [on|off] - the mouse wheel scrolls the transcript (on, the default: select text with Shift-drag) or the terminal handles the mouse (off)
@@ -3401,7 +3440,7 @@ function completeArgs(cmd, args, word) {
       if(n === 0) return ['on', 'off', 'auto', 'probe', 'exit', 'keyless'];
       return n === 1 && args[0] === 'keyless' ? ['apply', 'clear', 'fix'] : n === 1 && args[0] === 'auto' ? ['on', 'off'] : [];
     case '/split':
-      return n === 0 ? ['diff', 'git', 'status', 'net', 'off'] : [];
+      return n === 0 ? ['diff', 'git', 'status', 'net', 'context', 'off'] : [];
     case '/provider':
       return n === 0 ? ['ollama', 'gemini', 'openai', 'freellm', 'bridge'] : [];
     case '/fallback':
@@ -5253,17 +5292,17 @@ async function main() {
 
       let arg = prompt.slice('/split'.length).trim() || (split.mode ? 'off' : 'diff');
       if(arg === 'next' || arg === 'prev') {
-        const views = ['off', 'diff', 'git', 'status', 'net'];
+        const views = ['off', 'diff', 'git', 'status', 'net', 'context'];
         arg = views[(views.indexOf(split.mode ?? 'off') + (arg === 'next' ? 1 : views.length - 1)) % views.length];
       }
-      if(!['diff', 'git', 'status', 'net', 'off'].includes(arg)) return void console.log('usage: /split [diff|git|status|net|off|next|prev]');
+      if(!['diff', 'git', 'status', 'net', 'context', 'off'].includes(arg)) return void console.log('usage: /split [diff|git|status|net|context|off|next|prev]');
 
       clearTimeout(split.timer);
       split.timer = null;
       split.mode = arg === 'off' ? null : arg;
 
       if(arg === 'git') await refreshGit();
-      if(arg === 'status' || arg === 'net') {
+      if(arg === 'status' || arg === 'net' || arg === 'context') {
         const poll = async () => {
           if(split.mode !== arg) return;
           if(arg === 'net') {
@@ -7070,10 +7109,11 @@ async function main() {
           const data = netState(socks);
           /* the requests of the TUI's network pane (running and just done), in what the browser needs */
           const requests = net.records.map(r => ({ label: r.label, phase: r.phase, done: r.done, t0: r.t0, endedAt: r.endedAt, model: r.meta.routedVia && r.meta.routedVia !== r.meta.requested ? `${r.meta.requested} → ${r.meta.routedVia}` : r.meta.requested, url: r.meta.url, status: r.meta.status, error: r.meta.error, subject: r.meta.subject, bytesIn: r.meta.bytesIn, bytesOut: r.meta.bytesOut, chunks: r.meta.chunks, tail: r.meta.tail?.slice(-120) }));
-          const json = JSON.stringify([data, requests]);
+          const cards = netCards(socks, net.records, Date.now(), netRoute);
+          const json = JSON.stringify([data, requests, cards]);
           if(json !== lastNet) {
             lastNet = json;
-            control.event({ type: 'net_state', data, requests });
+            control.event({ type: 'net_state', data, requests, cards });
           }
 
           /* the other tabs of the web inspector (lib/agent/inspect.js); the git diff is refreshed every 5 s */

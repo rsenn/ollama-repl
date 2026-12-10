@@ -485,13 +485,13 @@ last 1.4k+66 · session 2 req 3.0k tok · req/min ██·· 3/10 · gateway █
   (its size), waiting for the model, waiting for the first token,
   receiving or streaming the reply (chunks, rate, bytes), receiving a tool
   call, running a tool, waiting for you.
-- `/split [diff|git|status|off]` opens a pane right of the transcript
+- `/split [diff|git|status|net|context|off]` opens a pane right of the transcript
   (80 columns at least): `diff` this session's file changes, newest first,
   as numbered diffs; `git` the project's `git diff`, refreshed after each
   turn; `status` the live state - the phase, the current request (route,
   bytes out and in, chunks, time to headers and first token, proxied),
   the TCP sockets of the process's lws contexts with the traffic over each (kernel TCP_INFO through lws.so, no `ss`), memory
-  and descriptors, refreshed every second while a request runs, every 3 s otherwise. `/split` alone toggles.
+  and descriptors, plus a `local work` section while a brief, compaction or exploration runs (no bar), refreshed every second while a request runs, every 3 s otherwise; `context` (Alt-5) where the window goes and the messages in it. `/split` alone toggles.
 - `/proxy` reports the socks proxy the gateway sends upstream requests
   through (here the anon service): its settings, bypassed platforms,
   per-key proxies, the latency it adds and the time to first byte per
@@ -925,11 +925,11 @@ contains the word. The table is generated from `lib/tui/keys-help.js`, so it can
 
 | Keys | What it does |
 | --- | --- |
-| `F2 / Shift-F2` | next / previous view (off, diff, git, status, net) |
-| `Alt-1`, `Alt-2`, `Alt-3`, `Alt-4` | diff, git, status, net |
+| `F2 / Shift-F2` | next / previous view (off, diff, git, status, net, context) |
+| `Alt-1`, `Alt-2`, `Alt-3`, `Alt-4`, `Alt-5` | diff, git, status, net, context |
 | `Alt-0 / Alt-\` | turn the pane off / on or off |
 | `Alt-PgUp`, `Alt-PgDn` | scroll the pane instead of the transcript |
-| `Ctrl-X then d, g, s, n, o, Tab` | diff, git, status, net, off, next view (where the terminal does not pass the keys above) |
+| `Ctrl-X then d, g, s, n, c, o, Tab` | diff, git, status, net, context, off, next view (where the terminal does not pass the keys above) |
 
 #### Questions (approvals, /model next ...)
 

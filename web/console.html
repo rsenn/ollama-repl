@@ -51,19 +51,17 @@
 
   <aside id="right" class="pane">
     <nav id="rtabs" role="tablist">
-      <button data-rtab="overview" class="on">Overview</button>
       <button data-rtab="diff">Diff</button>
       <button data-rtab="git">Git</button>
-      <button data-rtab="status">Status</button>
+      <button data-rtab="status" class="on">Status</button>
       <button data-rtab="net">Net</button>
       <button data-rtab="context">Context</button>
       <button data-rtab="ast">AST</button>
     </nav>
     <div id="rviews">
-      <div class="rview on" id="rv-overview">
-        <h2>Context</h2>
-        <div class="meter"><div id="ctx" style="width:0%"></div></div>
-        <div class="muted" id="ctxlabel">-</div>
+      <div class="rview" id="rv-diff"><pre id="rdiff" class="mono"></pre></div>
+      <div class="rview" id="rv-git"><pre id="rgit" class="mono"></pre></div>
+      <div class="rview on" id="rv-status"><pre id="rstatus" class="mono"></pre>
         <h2>Git diff</h2>
         <div id="gitdiff" class="mono muted">-</div>
         <h2>Sockets</h2>
@@ -74,9 +72,6 @@
           <li id="vfsroot">vfs -</li>
         </ul>
       </div>
-      <div class="rview" id="rv-diff"><pre id="rdiff" class="mono"></pre></div>
-      <div class="rview" id="rv-git"><pre id="rgit" class="mono"></pre></div>
-      <div class="rview" id="rv-status"><pre id="rstatus" class="mono"></pre></div>
       <div class="rview" id="rv-net"><div class="pane" id="pane-network"><div class="content mono muted">no sockets</div></div></div>
       <div class="rview" id="rv-context"><div id="rcontext"></div></div>
       <div class="rview" id="rv-ast">

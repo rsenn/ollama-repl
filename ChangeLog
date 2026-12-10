@@ -1,5 +1,30 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* web/app.js (select, savedSession): the shown session is kept in
+	localStorage and chosen again after a reload.
+	* lib/tui/net-pane.js (hostOf, netCards): requests show host:port;
+	netCards pairs sockets and requests as the TUI does (kind, route).
+	* repl.js (pushNet), web/app.js (cardHtml), web/style.css: the web
+	net pane draws those cards, so kinds, route chips and colours match.
+	* tests/test-net-cards.js.
+	* lib/tui/context-pane.js, tests/test-context-pane.js: the new
+	`/split context` pane (Alt-5, Ctrl-X c, F2 cycle).
+	* repl.js (statusPane, paneLines, /split), lib/tui/chat-repl.js,
+	lib/tui/keys-help.js, README.md: status pane lists local-model work
+	in flight (no bar); context mode wired in.
+	* repl.js (statusPane, contextLines, subAgentLines, tint/time/size/head):
+	the status pane in theme colours: times amber, sizes cyan, files as in
+	the transcript, kind colour on local work, glyph headers, a wider
+	window meter.
+	* lib/agent/inspect.js, web/app.js (ansiHtml): the web status keeps the
+	colours (SGR to HTML). tests/test-inspect.js follows.
+	* web/console.html, web/app.js: Overview merged into Status (status
+	text, git diff, sockets, vfs); Status is the first shown tab.
+	* lib/tui/tui.js (#paintDivider, #paneFrame): the pane divider column
+	is repainted on every pane draw and every rule draw.
+	* repl.js (watchNet), web/app.js (spin): local-model work outside a
+	turn (/brief, exploration, standby) shows the spinner and quips, in
+	the TUI and in the web console (from the running request).
 	* lib/tui/fluent-progress.js: Estimator (a step's expected time from
 	its size and a learned speed; the fraction rises asymptotically) and
 	barLine (the log line plus a terminal/widgets progressBar, % and ETA).

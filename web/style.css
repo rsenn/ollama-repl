@@ -290,3 +290,17 @@ table.msgs tr.base td { color:var(--mute); }
 }
 
 #spinner { color:var(--mute); font-size:12px; padding:4px 0; }
+
+/* every kind of the TUI (net.<kind>), the same colours; a chip of the legend wears them too */
+#pane-network .k-model { --k:var(--p-net-model-line, #444); --kf:var(--p-net-model-bg, #2a2a2a); }
+#pane-network .k-sub { --k:var(--p-net-sub-line, #444); --kf:var(--p-net-sub-bg, #2a2a2a); }
+#pane-network .k-standby { --k:var(--p-net-standby-line, #444); --kf:var(--p-net-standby-bg, #2a2a2a); }
+#pane-network .k-explore { --k:var(--p-net-explore-line, #444); --kf:var(--p-net-explore-bg, #2a2a2a); }
+#pane-network .k-compact { --k:var(--p-net-compact-line, #444); --kf:var(--p-net-compact-bg, #2a2a2a); }
+#pane-network .k-cdp { --k:var(--p-net-cdp-line, #444); --kf:var(--p-net-cdp-bg, #2a2a2a); }
+#pane-network .k-http { --k:var(--p-net-http-line, #444); --kf:var(--p-net-http-bg, #2a2a2a); }
+#pane-network .k-tcp { --k:var(--p-net-tcp-line, #444); --kf:var(--p-net-tcp-bg, #2a2a2a); }
+#pane-network .chip[class*="k-"] { background:var(--kf); color:var(--k); border:1px solid var(--k); font-weight:400; }
+#pane-network .chip.socks { background:#7c3aed; color:#fff; } #pane-network .chip.direct { background:#16a34a; color:#04130a; } #pane-network .chip.mixed { background:#d97706; color:#1a1100; }
+#pane-network .legend { margin-bottom:6px; } #pane-network .sock hr { border:0; border-top:1px solid rgba(255,255,255,.18); margin:4px 0; }
+#pane-network .up { color:#a3e635; } #pane-network .down { color:#7dd3fc; } #pane-network .subj { color:#fbbf24; } #pane-network .tail { color:#a3e635; } #pane-network .ok { color:#4ade80; }

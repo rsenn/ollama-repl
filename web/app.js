@@ -128,13 +128,16 @@ function spin() {
   const v = views.get(shown);
   const el = $('spinner');
 
-  el.hidden = !v?.busy || !v.t0;
+  /* a turn, else a request of local-model work (/brief, exploration) from the network pane's records */
+  const job = v?.busy && v.t0 ? null : v?.netReq?.find(r => !r.done);
+
+  el.hidden = !job && (!v?.busy || !v.t0);
   if(el.hidden) return;
 
-  const elapsed = Date.now() - v.t0;
+  const elapsed = Date.now() - (job ? job.t0 : v.t0);
   v.nextQuip ??= quips?.slotQuip();
 
-  el.textContent = `${SPIN_FRAMES[Math.floor(elapsed / 120) % SPIN_FRAMES.length]} ${v.nextQuip?.(SPIN_PHASE[v.phase] ?? 'thinking', elapsed) ?? 'working'}\u2026 ${(elapsed / 1000).toFixed(0)}s`;
+  el.textContent = `${SPIN_FRAMES[Math.floor(elapsed / 120) % SPIN_FRAMES.length]} ${v.nextQuip?.(SPIN_PHASE[job ? job.phase : v.phase] ?? 'thinking', elapsed) ?? 'working'}\u2026${job ? ` ${job.label}` : ''} ${(elapsed / 1000).toFixed(0)}s`;
 }
 
 setInterval(spin, 120);
@@ -539,12 +542,18 @@ function renderSessions() {
   $('sessionpick').innerHTML = sessions.map(s => `<option value="${esc(s.id)}"${s.id == shown ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
 }
 
+/* the session shown before the reload (kept per browser) */
+function savedSession() {
+  try { return localStorage.getItem('phalanx.session'); } catch(e) { return null; }
+}
+
 /* show session `id`: its buffers, its pending block, its verbose state */
 function select(id) {
   const v = view(id);
 
   shown = id;
   v.attn = false;
+  try { localStorage.setItem('phalanx.session', String(id)); } catch(e) {}
 
   for(const x of views.values()) {
     x.raw.hidden = x !== v;
@@ -558,7 +567,7 @@ function select(id) {
 
   /* nothing of the session shown before stays: every tab is drawn from this session's own state */
   netPrev.clear();
-  updateNet(v.net ?? [], v.netReq ?? []);
+  updateNet(v.net ?? [], v.netReq ?? [], v.netCards);
   renderInspect(v);
   paintQuota(v);
   setView(sessions.find(s => s.id == id)?.mock ? 'raw' : 'monitor');
@@ -570,8 +579,8 @@ function select(id) {
 
 /* ---- right pane: the inspector tabs, state per session (v.insp), see doc/ARCHITECTURE.md "Web inspector" ---- */
 
-const RTABS = ['overview', 'diff', 'git', 'status', 'net', 'context', 'ast'];
-let rtab = 'overview';
+const RTABS = ['diff', 'git', 'status', 'net', 'context', 'ast'];
+let rtab = 'status';
 
 function showRtab(name) {
   rtab = name;
@@ -600,9 +609,6 @@ const fmtK = n => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n ?? 0);
 
 function renderOverview(v) {
   const o = v.insp.overview ?? {};
-  const pct = o.ctxPct;
-  $('ctx').style.width = `${pct ?? 0}%`;
-  $('ctxlabel').textContent = pct == null ? '-' : `${pct}% of the window${v.insp.context?.window ? ` (${fmtK(v.insp.context.window)})` : ''}`;
   $('gitdiff').innerHTML = o.gitStat ? esc(o.gitStat).replace(/(\d+) insertions?\(\+\)/, '<span class="add">$&</span>').replace(/(\d+) deletions?\(-\)/, '<span class="del">$&</span>') : '-';
   $('sockcount').textContent = v.net ? `${v.net.length} open` : '-';
   $('vfsroot').textContent = `vfs ${o.root ?? '-'}`;
@@ -618,8 +624,43 @@ function renderGit(v) {
   $('rgit').innerHTML = g ? diffHtml(g) : '<span class="empty">(no changes)</span>';
 }
 
+/* text with SGR colours (the TUI's status pane) as HTML: bold, dim, 16 colours, 24-bit foreground and background */
+const BASIC = ['#000', '#e06c75', '#98c379', '#e5c07b', '#61afef', '#c678dd', '#56b6c2', '#ddd'];
+function ansiHtml(text) {
+  let out = '', st = {}, open = false;
+  const css = () => [st.fg && `color:${st.fg}`, st.bg && `background:${st.bg}`, st.bold && 'font-weight:700', st.dim && 'opacity:.6'].filter(Boolean).join(';');
+
+  for(const part of String(text).split(/(\x1b\[[0-9;]*[A-Za-z])/)) {
+    const m = /^\x1b\[([0-9;]*)([A-Za-z])$/.exec(part);
+    if(!m) { out += esc(part); continue; }
+    if(m[2] != 'm') continue;
+
+    const c = m[1] === '' ? [0] : m[1].split(';').map(Number);
+    for(let i = 0; i < c.length; i++) {
+      const n = c[i];
+      if(n == 0) st = {};
+      else if(n == 1) st.bold = true;
+      else if(n == 2) st.dim = true;
+      else if(n == 22) st.bold = st.dim = false;
+      else if(n >= 30 && n <= 37) st.fg = BASIC[n - 30];
+      else if(n >= 90 && n <= 97) st.fg = BASIC[n - 90];
+      else if(n == 39) st.fg = null;
+      else if(n == 49) st.bg = null;
+      else if(n == 38 || n == 48) {
+        if(c[i + 1] == 2) { st[n == 38 ? 'fg' : 'bg'] = `rgb(${c[i + 2]},${c[i + 3]},${c[i + 4]})`; i += 4; }
+        else if(c[i + 1] == 5) i += 2;
+      }
+    }
+    out += open ? '</span>' : '';
+    open = !!css();
+    if(open) out += `<span style="${css()}">`;
+  }
+
+  return out + (open ? '</span>' : '');
+}
+
 function renderStatus(v) {
-  $('rstatus').textContent = (v.insp.status ?? []).join('\n') || '(no data yet)';
+  $('rstatus').innerHTML = (v.insp.status ?? []).map(ansiHtml).join('\n') || '(no data yet)';
 }
 
 function renderContext(v) {
@@ -659,7 +700,7 @@ function renderAst(v) {
   $('asttree').innerHTML = astNode(a.ast, undefined, blocked);
 }
 
-const RENDER = { overview: renderOverview, diff: renderDiff, git: renderGit, status: renderStatus, context: renderContext, ast: renderAst };
+const RENDER = { diff: renderDiff, git: renderGit, status: renderStatus, context: renderContext, ast: renderAst };
 
 /* redraws the tabs that `keys` touch (all when omitted) from the state of session v */
 function renderInspect(v, keys) {
@@ -696,8 +737,48 @@ const netPrev = new Map();   // "local>peer" -> { t, sent, received }
 
 const fmtBytes = n => n == null ? '-' : n < 1024 ? `${Math.round(n)}B` : n < 1048576 ? `${(n / 1024).toFixed(1)}KB` : `${(n / 1048576).toFixed(1)}MB`;
 
-function updateNet(socks, reqs = []) {
+/* the kinds and routes of the TUI (lib/tui/net-pane.js TYPES, ROUTES) */
+const NET_KINDS = { model: 'model', sub: 'sub-agent', standby: 'standby', explore: 'exploration', compact: 'compaction', cdp: 'CDP', http: 'http', tcp: 'tcp' };
+const NET_ROUTES = { socks: 'SOCKS', direct: 'DIRECT', mixed: 'SOCKS/DIRECT' };
+
+/* one card as the TUI draws it: route chip, kind, state, addresses, traffic, then its requests */
+function cardHtml(c, now) {
+  const key = `${c.local}>${c.peer}`;
+  const p = netPrev.get(key);
+  const rate = (cur, was) => p && now > p.t ? Math.max(0, (cur - was) * 1000 / (now - p.t)) : 0;
+  const up = rate(c.sent, p?.sent), down = rate(c.received, p?.received);
+  const secs = ms => (ms < 10000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`);
+  const busy = c.requests.some(r => !r.done);
+  let h = `<div class="sock k-${c.kind}">${c.route ? `<span class="chip ${c.route}">${NET_ROUTES[c.route]}</span> ` : ''}<b>${NET_KINDS[c.kind]}${c.name && c.name != NET_KINDS[c.kind] ? ` · ${esc(c.name)}` : ''}${busy ? ' ●' : ''}</b>${c.state ? ` <span class="muted">${esc(c.state)}</span>` : ''}`;
+
+  if(c.local) {
+    h += `<br><span class="muted">${esc(c.local)} → ${esc(c.peer)}</span><br><span class="up">↑ ${fmtBytes(c.sent)}</span>${up ? ` <span class="muted">${fmtBytes(up)}/s</span>` : ''}  <span class="down">↓ ${fmtBytes(c.received)}</span>${down ? ` <span class="muted">${fmtBytes(down)}/s</span>` : ''}${c.rtt != null ? ` <span class="muted">rtt ${Number(c.rtt).toFixed(1)}ms</span>` : ''}`;
+    netPrev.set(key, { t: now, sent: c.sent, received: c.received });
+  }
+
+  for(const r of c.requests) {
+    const el = (r.endedAt ?? now) - r.t0;
+    const bad = r.error || (r.status && r.status >= 400);
+    const target = r.url ? `<br><span class="muted">${esc(r.done ? '' : 'POST ')}${esc(r.host)}${esc(r.url.replace(/^[a-z]+:\/\/[^/]+/, '') || '/')}${!r.done && r.status ? ` → ${esc(r.status)}` : ''}</span>` : '';
+    h += `<hr>${r.done ? `<span class="${bad ? 'err' : 'ok'}">${bad ? '✗' : '✔'}</span> ${esc(r.status ?? '')} ${secs(el)} <span class="muted">↓ ${fmtBytes(r.bytesIn ?? 0)}</span> ${esc(r.model ?? '?')}` : `<b>${esc(r.phase ?? 'waiting')}</b> <span class="muted">${esc(r.label)}</span> ${esc(r.model ?? '?')} ${secs(el)}${r.ttfbMs != null ? ` <span class="muted">headers ${secs(r.ttfbMs)}</span>` : ''}${r.chunks ? ` <span class="muted">${r.chunks} chunks</span>` : ''}`}${target}${r.error ? `<br><span class="err">${esc(r.error)}</span>` : ''}${r.subject ? `<br><span class="muted">↑</span> <span class="subj">${esc(r.subject)}${!r.done && r.bytesOut ? ` · ${fmtBytes(r.bytesOut)}` : ''}</span>` : ''}${!r.done && r.tail ? `<br><span class="muted">↓</span> <span class="tail">${esc(r.tail)}</span>` : ''}`;
+  }
+
+  return `${h}</div>`;
+}
+
+function updateNet(socks, reqs = [], cards = null) {
   const now = Date.now();
+
+  if(cards) {
+    const html = cards.map(c => cardHtml(c, now));
+    const kinds = [...new Set(cards.map(c => c.kind))];
+    const routes = [...new Set(cards.map(c => c.route).filter(Boolean))];
+    const live = new Set(cards.filter(c => c.local).map(c => `${c.local}>${c.peer}`));
+    for(const k of netPrev.keys()) if(!live.has(k)) netPrev.delete(k);
+    $('pane-network').querySelector('.content').innerHTML = cards.length ? `<div class="legend">${kinds.map(k => `<span class="chip k-${k}">${NET_KINDS[k]}</span>`).join(' ')} ${routes.map(r => `<span class="chip ${r}">${NET_ROUTES[r]}</span>`).join(' ')}</div>${html.join('')}` : 'no sockets';
+    return;
+  }
+
   const seen = new Set();
   const rows = [];
 
@@ -793,14 +874,14 @@ function connect() {
         const first = !sessions.length;
         sessions = m.data;
         renderSessions();
-        if(first && sessions.length) select(sessions[0].id);
+        if(first && sessions.length) select(sessions.find(s => s.id == savedSession())?.id ?? sessions[0].id);
         break;
       }
       case 'output': v.mirror = !!m.llm; feed(v, m.data); break;   // llm: text of the gateway proxy, not a session's own output
       case 'history': history(v, m); break;
       case 'event': sessionEvent(v, m.data); break;
       case 'telemetry': updateTelemetry(v, m.data); break;
-      case 'net_state': v.net = m.data; v.netReq = m.requests ?? []; if(isShown(v)) { updateNet(m.data, v.netReq); renderOverview(v); } break;
+      case 'net_state': v.net = m.data; v.netReq = m.requests ?? []; v.netCards = m.cards; if(isShown(v)) { updateNet(m.data, v.netReq, v.netCards); renderOverview(v); } break;
       case 'theme': applyTheme(m.data); break;
       case 'inspect': Object.assign(v.insp, m.data); if(isShown(v)) renderInspect(v, Object.keys(m.data)); break;
     }
@@ -883,6 +964,6 @@ connect();
 /* the elapsed time of a running request counts on, though no net_state arrives while nothing changes */
 setInterval(() => {
   const v = views.get(shown);
-  if(v?.netReq?.some(r => !r.done)) updateNet(v.net ?? [], v.netReq);
+  if(v?.netReq?.some(r => !r.done)) updateNet(v.net ?? [], v.netReq, v.netCards);
 }, 1000);
 setInterval(() => sendMsg({ type: 'list' }), 5000);   // sessions started later show up

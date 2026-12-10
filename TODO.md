@@ -29,6 +29,11 @@ scripts that talk to the gateway use `FREELLMAPI_URL` and `FREELLMAPI_KEY`, neve
 
 In progress (a detour from the one above it; postponed parts are named):
 
+- **W-net web persistence, net pane parity, spinner for local work, divider redraw** (built 2026-12-10, check in a real
+  session after install): web keeps the selected session (localStorage `phalanx.session`); net pane request lines show
+  host:port and the web draws the TUI's cards (`netCards`: kind, route, colours); spinner and quips during /brief and
+  other local-model calls (TUI `watchNet`, web from running requests); pane divider repainted on every rule draw.
+  Postponed: connections not owned by lws (plain `fetch`/curl) are not listed in either pane.
 - **S3 fluent progress bar for local-model work** (built 2026-12-10 for /brief and /brief explore; check in a real session, then remove): one bar in the transcript
   (a live panel, above the log lines) that fills 0-100% per step, e.g. per file condensed, with the estimate "~12s left";
   `progressBar` of `terminal/widgets`. The estimate is the step's chars over a learned chars/s (`lib/tui/fluent-progress.js`,
