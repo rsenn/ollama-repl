@@ -694,3 +694,20 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 21:10 - roman
 
 > [Image #18] i can't complete a run of /brief .... we need higher timeouts and failover/retry
+
+## 2026-12-10 21:40 - roman
+
+> [Image #19] when there is unicode art in some pane, use a fixed-width font ... "DejaVuSansM Nerd Font Regular" preferrably.. don't make the whole pane fixed-width, only the paragraph/block which is unicode drawing... try to match font sizes
+
+## 2026-12-10 22:00 - roman
+
+> also make a quota pane in the TUI...  Alt+5 ... move the Context sidepane to Alt+6
+
+## 2026-12-10 22:30 - roman
+
+> "Timeout: ... 600 s per call" -> so 10 minutes... can we make it higher? 20-30 minutes? will it be able to continue after a retry/reconnect? or does it have to start over?
+> "Stream the reply: stream it with a stall timeout, for example 120 s without data." <- yes, do this.... and also this: "Keep finished sections"
+
+## 2026-12-10 22:50 - roman
+
+> cache a failed brief, so when brief is called again with the same parameters after having failed mid-course it can be continued

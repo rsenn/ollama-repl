@@ -1,9 +1,29 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/project/project-brief.js (once): a step taken from brief-memo.json
+	is announced ("kept from an earlier run"); the final error says that
+	the finished steps are kept and /brief again continues.
+
+	* lib/project/project-brief.js (once, memoLoad, memoSet), lib/project/brief-from.js:
+	the condenser reply is streamed and the client gives up after 180 s
+	without data, not after a total time; finished calls are kept in
+	brief-memo.json (7 days, 150 entries), so a failed or repeated brief
+	only redoes what is missing.
+	* tests/test-brief-retry.js: retry and memo.
+
+	* lib/tui/quota-pane.js (quotaPaneLines): new, the quota pane.
+	* repl.js (paneLinesNow, /split), lib/tui/chat-repl.js, lib/tui/keys-help.js:
+	/split quota on Alt-5 and Ctrl-X q; the context pane moves to Alt-6.
+	* README.md, doc/ARCHITECTURE.md, tests/test-quota-pane.js.
+
+	* web/app.js (markArt, artHtml, ansiHtml, hl, resultText), web/style.css:
+	a paragraph or fence with unicode art (box drawing, blocks, braille)
+	is set in DejaVuSansM Nerd Font, the rest of the pane is unchanged.
+
 	* lib/project/project-brief.js (once, condense), lib/project/brief-from.js:
 	a condenser call that fails (timeout, dropped connection) is tried
 	again, 3 tries with a growing pause, and says so in the progress line;
-	a user abort is not retried. The client timeout is 600 s, not 240 s.
+	a user abort is not retried. The client timeout is raised (see the entry above).
 	condense returns null on an empty reply instead of calling an
 	undefined onError.
 
