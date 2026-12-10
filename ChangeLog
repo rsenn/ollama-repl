@@ -1,5 +1,49 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* repl.js (showModelList): /model list gets a quota column (share of
+	the monthly token budget left, green above 60%, yellow above 30,
+	orange above 10, red below) and the capabilities column of /model
+	health; the name column is as wide as 90% of the names need (18 to
+	34 cells, longer ids are cut) and probe may be 30 cells wide.
+
+	* lib/gateway/model-status.js (modelStatusTableNow): New Capabilities
+	column (img vid aud emb dec srch fus); Context is headed Ctx; the
+	Quota / Reset cell is the time back (or the reason cut to 15), no
+	longer "reason · time".
+	* lib/gateway/modalities.js (fromDashboard, capabilitiesOf): the
+	declared lists cover image generation, video, embeddings, decision,
+	search and fusion too; capabilitiesOf gives a model's tags, ids
+	matched without provider path and ":free".
+	* tools/modality-probe.js: also reads /api/embeddings, decisions,
+	search engines and the fusion setting.
+	* repl.js (model health): column indices for the new column.
+	* tests/test-modalities.js, tests/test-model-status.js: cover both.
+
+	* lib/attach/attachments.js, lib/attach/clipboard.js: New. Images and
+	audio on a user message: labels [Image #N] / [Audio #N], a store that
+	hands over the ones still named in the prompt, per-wire parts, the
+	clipboard (wl-paste, xclip) and files read as base64.
+	* lib/tui/chat-repl.js (handleKey, pasteChar): Ctrl-V attaches the
+	clipboard image, a pasted image/audio path attaches the file; the
+	label goes into the line.
+	* repl.js (runLineNow): the user message carries the attachments; a
+	note when the model is known not to take that kind.
+	* lib/clients/openai-client.js, gemini-client.js, ollama-client.js
+	(#toMessages, #toContents): send attachments as image_url/input_audio,
+	inlineData, images.
+	* lib/agent/context-trim.js (elideOldTurns), lib/session/session-store.js
+	(save): the data of attachments of old turns is dropped, and never
+	written to session.json.
+	* lib/tui/keys-help.js, README.md: Ctrl-V row. tests/test-attachments.js:
+	New.
+
+	* lib/gateway/modalities.js, lib/gateway/probe-assets.js: New. Which
+	gateway models take images and audio: the dashboard's supportsVision
+	and speech lists, plus a probe (known image and spoken sentence) for
+	chat models; verdicts cached in ~/.cache/phalanx/modalities.json.
+	* tools/modality-probe.js, tests/test-modalities.js, doc/MODALITIES.md:
+	New.
+
 	* lib/reply-trim.js (replyTrimmer): New. Cuts blank runs at the start
 	and end of a streamed reply.
 	* repl.js (chatRoundOnce): the reply text starts on the line of the

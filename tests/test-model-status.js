@@ -75,4 +75,9 @@ check('NEEDS_KEY model has Quota / Reset column', needsKeyRow && needsKeyRow[quo
 const needsKeyText = needsKeyRow[quotaCol];
 check('NEEDS_KEY model Quota / Reset is colored magenta', needsKeyText.includes('\x1b[35m') && needsKeyText.includes('\x1b[0m'));
 
+const capCol = header.indexOf('Capabilities');
+check('Capabilities column follows Quota / Reset', capCol === quotaCol + 1);
+check('Ctx header', header[3] === 'Ctx');
+check('Quota / Reset is short', rows.every(r => plain(r[quotaCol]).length <= 15));
+
 console.log('test-model-status: ok');

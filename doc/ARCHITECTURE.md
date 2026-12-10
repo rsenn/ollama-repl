@@ -198,6 +198,8 @@ restart snapshot of an installed copy keeps that shape: `snap/bin/phalanx`, `sna
 | `lib/gateway/skips.js` | `releaseRecovered`: a self-set skip ends early when a fresh availability says the model is usable again. |
 | `lib/gateway/routing-health.js` | `routingHealth`: the one-line "gateway running dry" status. |
 | `lib/gateway/latency.js` | `recordLatency`, `isDegraded`, `latencyReport`. |
+| `lib/attach/attachments.js`, `lib/attach/clipboard.js` | attachments on a user message: labels, store, per-wire parts; clipboard/file reading (Ctrl-V, pasted path). |
+| `lib/gateway/modalities.js` | which models take images/audio: dashboard `supportsVision`, speech lists, probe; cache `modalities.json` (`doc/MODALITIES.md`). |
 
 ### Model choice (gateway intelligence)
 
@@ -568,7 +570,7 @@ Per wire: Gemini has roles `user`/`model` only (a result is a `user` turn with a
 to a `functionCall` part that must be echoed back or the API answers HTTP 400, so keep the `toolCalls` objects
 as returned); Ollama has a real `tool` role (`tool_name`, string content, `arguments` not `args`); OpenAI uses
 `tool_calls[].function.arguments` (a JSON string) and `tool_call_id`. Tool calls arrive whole, never token by
-token, so `onToken` fires for text only. Not covered: multimodal parts (images, audio, PDFs).
+token, so `onToken` fires for text only. Multimodal: a user message may carry `attachments: [{ kind, mime, data, label }]` (images, audio; `lib/attach/`, `doc/MODALITIES.md`), mapped per wire; not covered: PDFs.
 
 **Cost estimate (`lib/clients/pricing.js`).** Endpoints that report no cost (Cerebras sends only
 rate-limit headers) get an estimate: a static table `PRICES[provider][model] = [input, output]`

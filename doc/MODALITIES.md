@@ -1,0 +1,94 @@
+# Which gateway models take images and audio
+
+The freellmapi `/v1/models` catalog has no modality field (only
+`supported_parameters`: sampling and tool options). The dashboard has
+more; a probe covers what it does not say.
+
+## Sources, in order
+
+1. Dashboard `GET /api/models` (needs `FREELLMAPI_DASHBOARD_TOKEN`):
+   `supportsVision` per row. A model id is "image: yes" when any row
+   with that `modelId` has it. Ids match `/v1/models` ids when equal
+   (110 of 240 do; the rest are provider-prefixed spellings).
+2. Dashboard `GET /api/media`: enabled entries per `modality`:
+   `transcription` (speech to text, `/v1/audio/transcriptions`) and
+   `audio` (text to speech, `/v1/audio/speech`). These are separate
+   endpoints, not chat models that accept audio.
+3. Probe (`--probe`, uses quota): the only way to learn whether a chat
+   model accepts `input_audio`. A model "understands" a modality when it
+   answers a question about a known input correctly, not when it merely
+   accepts the request.
+   - image: 64x64 PNG, left half red, right half blue; reply must name
+     both colours.
+   - audio: 2 s spoken "seven blue horses" (wav, 16 kHz, ffmpeg flite)
+     as `input_audio`; reply must contain "horses".
+   - candidates: `execution_status` ready and an id that looks
+     multimodal (vision, vl, omni, audio, gpt-4o, gemini, pixtral, ...);
+     `--match RE` or `--all` widens it; `auto` is never probed
+     (791 models x 2 requests would burn the free quota).
+   - verdict: `true` reply matched; `false` HTTP 400/404/415/422 or a
+     reply that does not match; not stored (retry later): 401/403/429/
+     5xx, timeout, empty reply.
+
+## Cache
+
+`~/.cache/phalanx/modalities.json`:
+`{ version: 1, declared: { at, image: [id], transcription: [id], speech: [id] }, models: { ID: { image?: V, audio?: V } } }`
+with `V = { ok, at, note? }`. `modalityOf(cache, id, kind)`: a probe
+verdict younger than 30 days wins, else `declared.image` for images,
+else undefined. Refreshed by running the tool, never automatically.
+
+## Code
+
+`lib/gateway/modalities.js`, `lib/gateway/probe-assets.js` (base64
+inputs), `tools/modality-probe.js`, `tests/test-modalities.js`. Not
+wired into sessions yet.
+
+## Pasting images and audio into the TUI (decided 2026-12-10)
+
+A terminal paste carries text only, so, like Claude Code:
+- **Ctrl-V** reads the clipboard image (`wl-paste --type image/png` on
+  Wayland, else `xclip -selection clipboard -t image/png -o`) and puts a
+  label `[Image #1]` in the input line at the cursor. No image in the
+  clipboard: a one-line note, nothing inserted.
+- **A pasted path** (one line, quotes and `file://` stripped, `~`
+  expanded) to an existing `.png .jpg .jpeg .webp .gif` or `.wav .mp3`
+  file is attached the same way, as `[Image #N]` / `[Audio #N]`.
+- Labels count up per session. Only labels still in the prompt text when
+  it is sent are attached: deleting the label drops the attachment.
+- Message shape: `{ role: 'user', content, attachments: [{ kind, mime,
+  data (base64), label }] }`. Limits: image 5 MB, audio 10 MB.
+- Wire: OpenAI `image_url` (data URL) and `input_audio {data, format}`;
+  Gemini `inlineData`; Ollama `images: [base64]` (audio dropped).
+- Old turns: `elideOldTurns` drops the `data` of attachments of turns
+  before the last (the label and the model's own reply stay), so a
+  picture is not resent every round. session.json never stores `data`.
+- Warning (not a block): if `modalityOf(cache, model, kind) === false`
+  for the current model, the prompt says so before it is sent.
+- Code: `lib/attach/attachments.js` (pure: labels, path kinds, store,
+  message parts), `lib/attach/clipboard.js` (clipboard, file reading).
+
+## Capabilities column of /model health (decided 2026-12-10)
+
+- A `Capabilities` column after `Quota / Reset`: tags `img vid aud emb
+  dec srch fus` (the dashboard's model tabs), `-` when none.
+  - `img`: vision input (`supportsVision`) or image generation;
+    `vid`: video generation; `aud`: speech in or out (transcription,
+    text to speech) or a probed `input_audio` yes; `emb` embeddings
+    family; `dec` decision model; `srch` search engine; `fus` named in
+    the fusion setting's `models`.
+  - Sources, all in the `declared` part of the cache (refreshed by
+    `tools/modality-probe.js`): `/api/models`, `/api/media`,
+    `/api/embeddings`, `/api/decisions/models`, `/api/search/engines`,
+    `/api/settings/fusion`.
+  - Ids match when equal after dropping a provider path and `:free`
+    (`meta/llama-3.2-11b-vision-instruct:free` = `llama-3.2-11b-vision-instruct`).
+    Most media, embedding and search entries are not chat ids, so their
+    tags rarely show in a chat-model table; they are there for ids that do match.
+- Narrower: `Context` is headed `Ctx`; `Quota / Reset` shows the time
+  back (`14h 34m · 19:46`) and no longer repeats the status word.
+
+## Open
+
+- Gateway ids vs dashboard `modelId` spellings: only exact matches count.
+- `/model` filter by modality; an `/attach PATH` command.

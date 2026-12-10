@@ -504,3 +504,31 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 07:15 - roman
 
 > (screenshot: reply mark "≈≈*" on its own line under a panel, the reply text, then the "Plundered in ..." line; annotations "move it up" on the mark, "less whitespace" between the text and the Plundered line) can you change the layout according to my light-green annotations?
+
+## 2026-12-10 07:40 - roman
+
+> do that probe, then cache which model understands image/audio
+
+## 2026-12-10 07:42 - roman
+
+> how can we solve pasting images and audio into TUI? how is it implemented in claude code?
+
+## 2026-12-10 08:05 - roman
+
+> respectively audio-capable models can be determined through this: (screenshot: dashboard /models/audio, Text to speech list)
+
+## 2026-12-10 08:20 - roman
+
+> start the paste work
+
+## 2026-12-10 09:10 - roman
+
+> (screenshots: model health table) make the "Quota / Reset" and the "Context" columns narrower, and then add a Capabilities column which indicates image/video/audio/embeddings/decision/search/fusion capabilities
+
+## 2026-12-10 09:35 - roman
+
+> (screenshot: /model list output) show this also in the /model list output.... and reformat the /model list output, dynamic column size, the name column should take only as much width as it needs, "probe" will be made wider... and if we can, we could add quota (% available, color it green when its much, yellow when less, orange when even less, red when depleted)
+
+## 2026-12-10 09:42 - roman
+
+> and /model list output will have the capabilities column too

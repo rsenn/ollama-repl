@@ -66,6 +66,9 @@ import { startShellUi } from './lib/tui/shell-ui-server.js';
 import { astDetail, harnessAvailable } from './lib/agent/shell-ast.js';
 import { directEdit } from './lib/agent/direct-edit.js';
 import { elideOldTurns, elideToBudget } from './lib/agent/context-trim.js';
+import { AttachStore } from './lib/attach/attachments.js';
+import { readClipboardImage, readAttachmentFile } from './lib/attach/clipboard.js';
+import { modalityOf, loadModalities, capabilitiesOf } from './lib/gateway/modalities.js';
 import { replayChunks } from './lib/session/replay.js';
 import { agentColor, AGENT_INK } from './lib/agent-colors.js';
 import { TOOLS, capLines, executeTool, resetJournal, undoJournal, writeCount } from './lib/agent/tool-requests.js';
@@ -3452,14 +3455,32 @@ async function showModelList(remote, known, provider, showAll = false) {
   const mark = m => (m.skipped ? `⏸ ${Math.ceil((m.skipUntil - Date.now()) / 60000)}m` : m.available ? '✓' : '✗');
   const caps = m => [m.inputTokens && `${m.inputTokens} in`, m.outputTokens && `${m.outputTokens} out`].filter(Boolean).join(' ');
 
+  /* the name column is as wide as 90% of the names need (at least 18, at most 34): a few very long ids are cut, not the whole column widened */
+  const lens = models.map(m => m.name.length).sort((a, b) => a - b);
+  const nameWidth = Math.max(18, Math.min(34, lens[Math.floor(lens.length * 0.9)] ?? 18));
+
+  /* what is left of the monthly token budget, in percent; null when the gateway knows no cap */
+  const leftPct = m => {
+    const i = modelInfo(m.name);
+    return i?.budget > 0 ? Math.max(0, Math.round(100 * (1 - (i.used ?? 0) / i.budget))) : null;
+  };
+  const capCache = loadModalities();
+  const capsOf = m => capabilitiesOf(capCache, m.name).join(' ');
+  const anyCaps = models.some(m => capsOf(m));
+  const anyQuota = models.some(m => leftPct(m) !== null);
+  /* green plenty, yellow less, orange little, red (nearly) depleted */
+  const leftColor = p => (p > 60 ? OK : p > 30 ? WARN : p > 10 ? SPENT : ERROR);
+
   /* narrow windows lose columns, strength first, then the provider; the name and the mark stay */
   const spec = [
     ['#', m => 0, 4, true],
-    ['name', m => m.name, 0, true],
+    ['name', m => m.name, nameWidth, true],
     ['provider', m => m.provider, 14, width >= 56],
     ['rate', m => (rateOf(m.name) != null ? String(rateOf(m.name)) : '-'), 5, width >= 64 && !!gatewayRef?.enabled],
     ['strength', m => m.strengthLabel, 14, width >= 72],
-    ['probe', m => probeBrief(exploration, m.name), 12, !!exploration?.any && width >= 84],
+    ['quota', m => (leftPct(m) !== null ? `${leftPct(m)}%` : '-'), 5, anyQuota && width >= 78],
+    ['capabilities', capsOf, 27, anyCaps && width >= 96],
+    ['probe', m => probeBrief(exploration, m.name), 30, !!exploration?.any && width >= 84],
     ['limits', caps, 16, hasCaps],
     ['', mark, 8, true],
   ].filter(c => c[3]);
@@ -3470,7 +3491,7 @@ async function showModelList(remote, known, provider, showAll = false) {
     width,
     idx,
     spec.map(c => c[2]),
-    (r, c, text) => (r === 0 ? `\x1b[1m${text}\x1b[0m` : c === idx ? fgHex(strengthColor(models[r - 1].strength), text) : spec[c][0] === '#' || spec[c][0] === 'provider' ? dim(text) : text),
+    (r, c, text) => (r === 0 ? `\x1b[1m${text}\x1b[0m` : c === idx ? fgHex(strengthColor(models[r - 1].strength), text) : spec[c][0] === '#' || spec[c][0] === 'provider' ? dim(text) : spec[c][0] === 'quota' ? (leftPct(models[r - 1]) === null ? dim(text) : fgHex(leftColor(leftPct(models[r - 1])), text)) : spec[c][0] === 'capabilities' ? fgHex(CYAN, text) : text),
   );
   for(const l of lines) console.log(l);
 
@@ -5681,16 +5702,16 @@ async function main() {
         const width = repl.tui ? repl.tui.cols : (ttyGetWinSize(1)?.[0] ?? 100);
         /* fits the terminal: Model never truncates; Says/Probe give up width first;
            on a narrow terminal Tokens/month, Context and Probe drop out before Model */
-        const hasProbe = header.length > 7;
+        const hasProbe = header.length > 8;
         /* flex: column index -> willingness to shrink (higher = give up width more easily).
            Model(0) has flex 0 so it resists truncation entirely.
            Rate(1)=5, Status(2)=6 moderate. Context(3)=8, Tokens/month(4)=7 drop before Model.
-           Providers(6)=8, Probe(7)=8, Says(8)=8 give up width first. */
-        const flex = hasProbe ? [0, 5, 6, 8, 7, 8, 8, 8, 8] : [0, 5, 6, 8, 8];
+           Quota/Reset(5), Capabilities(6), Providers(7), Probe(8), Says(9)=8 give up width first. */
+        const flex = hasProbe ? [0, 5, 6, 8, 7, 8, 8, 8, 8, 8] : [0, 5, 6, 8, 8];
         /* drop: columns removed entirely when width is insufficient (lower priority first).
-           Tokens/month(4), Context(3) drop before Probe(7) and Says(8).
+           Tokens/month(4), Context(3) drop before Probe(8) and Says(9).
            Model(0) is never dropped. */
-        const drop = hasProbe ? [4, 3, 8, 7] : [4, 3];
+        const drop = hasProbe ? [4, 3, 9, 8] : [4, 3];
         /* in the TUI the rows can be marked (a cursor and a box take 5 cells in front) */
         /* the header cells show the focused column (inverse) and the filters (amber) of the full-screen list */
         const headCell = (h, i, focus, filters) => {
@@ -6506,6 +6527,13 @@ async function main() {
     }
 
     const turnMsg = { role: 'user', content: finalText, request: effectivePrompt };
+    const attachments = attachStore.take(effectivePrompt);
+    if(attachments.length) {
+      turnMsg.attachments = attachments;
+      const cache = loadModalities();
+      for(const kind of new Set(attachments.map(a => a.kind)))
+        if(modalityOf(cache, opts.model, kind) === false) console.log(note(`${opts.model} is not known to take ${kind} input; sent anyway`, 'warn'));
+    }
     elideOldTurns(agent.messages);   // the results of turns before the last one are stubs from here on
     agent.messages.push(turnMsg);
 
@@ -6569,7 +6597,21 @@ async function main() {
   };
 
   prefillHook = text => repl.setPrefill(text);
+  /* images and audio for the next prompt: Ctrl-V and a pasted path put a label in the line (doc/MODALITIES.md) */
+  const attachStore = new AttachStore();
+  const keep = (a, what) => {
+    if(!a || a.error) {
+      console.log(note(a?.error ?? 'no image in the clipboard (wl-paste or xclip needed)', 'warn'));
+      return null;
+    }
+    const label = attachStore.add(a);
+    console.log(note(`attached ${label}${what ? ` ${what}` : ''}`, 'attach'));
+    return label;
+  };
+
   repl = new ChatREPL(opts.model, reportLine, opts.root, () => (agent.abortRef.current?.() ?? false) || abortSubAgents(), sessionFile(cacheKey, 'history'));
+  repl.onAttachClipboard = () => keep(readClipboardImage());
+  repl.onAttachPath = path => keep(readAttachmentFile(path), path.split('/').pop());
 
   /* the model of the last /model command of this session, unless --model names one now (an uninstalled ollama model is dropped) */
   const lastModel = loadSessionState(cacheKey).model;

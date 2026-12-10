@@ -208,6 +208,8 @@ Tier 8, lowest leverage:
 
 ## Uncommitted and open right now
 
+- **Modalities** (built 2026-12-10, `doc/MODALITIES.md`): `qjsm tools/modality-probe.js` caches the dashboard's vision/speech lists; `--probe --kind audio` still to run (uses quota; chat-model audio input is not declared anywhere). IN PROGRESS (asked 2026-12-10): paste images/audio into the TUI (Ctrl-V clipboard, path paste, `attachments` on the user message, parts in the three clients; decisions in the doc); the audio probe runs in the background (log in the scratchpad). Postponed: `/model` filter by modality, `/attach`.
+
 - **shish gaps (asked 2026-12-08; analysed 2026-12-09)**: the harness records what the model uses and shish lacks (`lib/shish-gaps.js`,
   `~/.cache/phalanx/shish-gaps.jsonl`, `qjsm lib/shish-gaps.js`). Checked against the current shish build: `grep -A`, `grep --version`,
   `sed -i` work now; the two `unexpected token` records were the model's own quoting errors (dash fails on them too); the 7 records left

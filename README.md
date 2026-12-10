@@ -891,6 +891,7 @@ contains the word. The table is generated from `lib/tui/keys-help.js`, so it can
 | `Ctrl-T / Alt-T` | swap two characters / two words |
 | `Alt-U / Alt-L` | upper / lower case the word |
 | `Ctrl-Q` | insert the next key as it is |
+| `Ctrl-V` | attach the clipboard image (wl-paste or xclip); pasting the path of an image or audio file attaches the file: `[Image #1]` / `[Audio #1]` goes into the line and is sent with the prompt; delete the label to drop it |
 | `Ctrl-D` | delete the character under the cursor; on an empty line quit |
 
 #### Running a request
