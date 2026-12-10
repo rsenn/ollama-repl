@@ -1432,6 +1432,23 @@ tool results, notes, `/agents` and the model's replies alike); a tail that may s
 is held back up to 40 ms because a streamed token ends anywhere. The status pane (Alt-3) lists the agents as chips,
 dark ink on the agent's colour; it no longer lists sockets (the net pane, Alt-4, does).
 
+Sub-agent lines in the transcript (decided 2026-12-10): what a sub-agent's tool loop prints is told from the main
+model's by a gutter, the main agent's lines stay as they are.
+
+```
+▎agent-2 ● read_file path=engine/zaltz.c     call line: bar, the name in the agent's colour
+▎  ⎿ not found: engine/zaltz.c - ...         result, warning, nudge, guard note: the bar only
+```
+
+- The bar `▎` is in `agentColor(N)`, on every line of the sub-agent: call, result, the tool warnings ("file not found",
+  `console.warn` in `tool-requests.js`), guard and nudge notes. The name goes on the call line only.
+- Piped or without colour each line starts with `[agent-N] `, so `phalanx-ctl` output and logs can be grepped.
+- Where: `agentLines(id, text, { tag })` and `agentConsole(id)` in `lib/agent-colors.js`. `runToolLoop` shadows `console`
+  with `agentConsole(opts.agentId)` when it runs a sub-agent (`opts.agentId`, set by `spawnAgentRun`), so no call site
+  changes and two agents at once cannot mix. `executeTool` gets `limits.agentId`; its warnings go through `warn()`, which
+  tags with it for the synchronous part of the call (all warning sites are in file tools that finish before their
+  first await).
+
 ### Session browser (decided 2026-11-26)
 
 `/sessions` in the TUI opens a full-screen browser (`lib/tui/session-browser.js`, hosted by `ChatREPL#openSessionBrowser`
@@ -1571,13 +1588,13 @@ Panels have two looks, and the theme editor chooses per panel **type** which one
   puts a one-row separator between such neighbours: a light horizontal line (`─`) in black on the colour of the kind, as wide
   as the cards. Cards of different kinds, and every card in border mode (they have their own border), get none.
 - Not in this version: a text colour per panel type, typing a hex value (see the list above), a per-type gradient.
-- **`/theme list` (piped listing, decided 2026-12-04, not built yet)**: a panel row shows its mode after the hex, `PANEL.thinking
+- **`/theme list` (piped listing, decided 2026-12-04, built 2026-12-10)**: a panel row shows its mode after the hex, `PANEL.thinking
   #e07a5f [border]`, and carries the `*` when the colour **or the mode** differs from the default: `*(default #e07a5f, border)`
   names the default mode with the default colour of the active mode. The line is `themeListLine(entry)` in `theme-editor.js`
   (the list row `rowText` and this line share the chip), so a test can read it.
-- **Open (2026-12-04)**: net card border mode and `legendChip` have no test (`tests/test-net-pane.js`); `look.js` `panel({ type })`
-  has no test of the drawn output, only `panelStyle()` is tested (`tests/test-panel-type.js`, a tty test); nothing has been tried in
-  a real terminal with live panels while the mode flips (`TODO.md`, theme editor 0).
+- **Tests (2026-12-10)**: net card border mode and `legendChip` in `tests/test-net-pane.js`; the drawn output of `look.js`
+  `panel({ type })` in `tests/test-panel-type.js` (a tty test; an unknown type draws a box like `info`); `themeListLine()` in
+  `tests/test-theme.js`. Open: nothing has been tried in a real terminal with live panels while the mode flips (`TODO.md`, theme editor 0).
 
 #### Theme editor: pick a colour from a preview (decided 2026-11-29, not built yet)
 

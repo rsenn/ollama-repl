@@ -2,8 +2,9 @@
  *
  *   browser <-- ws /ws --> this server <-- unix socket --> phalanx --listen
  *
- * runs on bun (Bun.connect for the sockets); without Bun.connect only the
- * mock "local" session works.
+ * runs on qjsm or bun (Bun.connect for the sockets); without Bun.connect only
+ * the mock "local" session works. Installed it is the runit service phalanxd
+ * (README "Web console", doc/ARCHITECTURE.md "phalanxd service").
  */
 import fs from 'fs';
 import { loadHistory } from './history.js';

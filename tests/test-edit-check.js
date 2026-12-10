@@ -79,7 +79,7 @@ try {
   r = await run('read_file', { path: 'e.txt', start: 1, end: 3 });
   check('first read has no note', !/overlaps/.test(r));
   r = await run('read_file', { path: 'e.txt', start: 2, end: 4 });
-  check('overlapping read keeps the lines and gets the note', /^\[Note: This range overlaps a previous read\./.test(r) && /\(lines 2-4 of 7\)\n2\n3\n4$/.test(r));
+  check('overlapping read keeps the lines and gets the note', /^\[Note: This range overlaps a previous read\./.test(r) && /\(lines 2-4 of 6\)\n2\n3\n4$/.test(r));
   r = await run('read_file', { path: 'e.txt', start: 5, end: 6 });
   check('a disjoint read has no note', !/overlaps/.test(r));
   await run('edit_file', { path: 'e.txt', old_string: '1\n', new_string: 'one\n' });

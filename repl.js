@@ -70,7 +70,7 @@ import { AttachStore } from './lib/attach/attachments.js';
 import { readClipboardImage, readAttachmentFile } from './lib/attach/clipboard.js';
 import { modalityOf, loadModalities, capabilitiesOf } from './lib/gateway/modalities.js';
 import { replayChunks } from './lib/session/replay.js';
-import { agentColor, AGENT_INK } from './lib/agent-colors.js';
+import { agentColor, agentConsole, agentLines, AGENT_INK } from './lib/agent-colors.js';
 import { TOOLS, capLines, executeTool, resetJournal, undoJournal, writeCount } from './lib/agent/tool-requests.js';
 import { looksLikeBindingPrompt, bindingContext } from './lib/project/binding-context.js';
 import { fileMode, SKIP_DIRS } from './lib/match.js';
@@ -154,7 +154,8 @@ import { keyValue, statusBar } from 'terminal/widgets';
 import { piped, dim, red, green, wrapHanging, bgSgr, fgSgr } from './lib/ansi.js';
 import { keySectionTitles, keysText } from './lib/tui/keys-help.js';
 
-import { ENTRIES as THEME_ENTRIES, defaultColor, getColor, loadTheme, panelTheme, saveTheme, ACCENT, ARROWS, CYAN, ERROR, FILE, FUCHSIA, GREY, OK, onThemeChange, SHELL_STRING, SHELL_VAR, SLATE, SPENT, WARN, WHITE } from './lib/palette.js';
+import { themeListLine } from './lib/tui/theme-editor.js';
+import { ENTRIES as THEME_ENTRIES, getColor, loadTheme, panelTheme, saveTheme, ACCENT, ARROWS, CYAN, ERROR, FILE, FUCHSIA, GREY, OK, onThemeChange, SHELL_STRING, SHELL_VAR, SLATE, SPENT, WARN, WHITE } from './lib/palette.js';
 /* rmSync throws on a missing file, os.remove did not */
 const removeFile = path => rmSync(path, { force: true });
 
@@ -239,6 +240,9 @@ const USAGE = [
   ['--name NAME', 'session name for --listen (default: the model name, made unique); phalanx-ctl -s NAME picks it among several.'],
   ['-x, --debug', 'log raw request/response JSON to ~/.cache/phalanx/logs/DATE-TIME-NAME-PROVIDER.log (same as setting DEBUG=1).'],
   ['-h, --help', 'show this help and exit.'],
+  '',
+  '@Web console (phalanxd, a separate program)',
+  ['phalanxd', 'the web page for the --listen sessions of one user: a runit service that runs web/server.js on qjsm (127.0.0.1:8099 by default; `sv status phalanxd`, `sv restart phalanxd`); installed with the harness, see README "Web console".'],
   '',
   '@Environment',
   ['DEBUG=1', 'same as --debug; also prints lws ERR/WARN/USER lines to the terminal.'],
@@ -820,6 +824,7 @@ const AUTO_SKIPS = 8;
 /* Esc three times (lib/tui/chat-repl.js): the whole turn stops. Every loop of the turn looks at this and ends; it is
    cleared when a turn starts and when it ends (doc/ARCHITECTURE.md, "Interrupting") */
 let stopRequested = false;
+let stopKeys = 'Esc ×3 or Ctrl-C ×2'; /* what ended the loop, for the closing line */
 
 /** throws the interrupt that ends a stopped turn (the turn says "stopped", not an error) */
 function checkStop() {
@@ -2322,6 +2327,11 @@ const ROUND_GRACE = 3;
  * @returns {Promise<string>} the final reply shown to the user
  */
 async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abortRef, forEach) {
+  /* a sub-agent's lines carry its gutter (agentConsole); this shadows the global console for the whole function, per call, so agents running at once do not mix */
+  const console = agentConsole(opts.agentId);
+  const callLine = text => (opts.agentId ? globalThis.console.log(agentLines(opts.agentId, text, { tag: true })) : console.log(text));
+  const tagWidth = opts.agentId ? String(opts.agentId).length + 3 : 0;
+
   if(opts.noTools) {
     /* chat-only model: one plain round, the reply carries File: blocks */
     const result = await chatRound(client, messages, opts, abortRef, {});
@@ -2498,9 +2508,9 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       if(!opts.quiet) {
         if(tui?.active) {
           toolPanel = livePanel(`⚙ ${tc.name} · running`, colorArgs(tc.args), { type: 'tool', kind: 1 });
-          inKind(2, () => console.log(toolCallLine(tc.name, tc.args, tui.width)));
+          inKind(2, () => callLine(toolCallLine(tc.name, tc.args, tui.width - tagWidth)));
         }
-        else console.log(toolLine(tc.name, tc.args ?? {}));
+        else callLine(toolLine(tc.name, tc.args ?? {}));
       }
 
       /* Handle special tools that need access to repl.js context */
@@ -2554,7 +2564,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
         try {
           if(tc.name === 'for_each') usedForEach = true;
           if(tc.name === 'shell_execute_harness') shellRun = shellUi?.begin(String(tc.args?.script ?? ''), shellLeft) ?? 0;
-          output = await executeTool(tc.name, tc.args, opts.root, confirmRun, askUser, forEach, confirmAst, { ...toolLimits(profileNow()), scope: messages });
+          output = await executeTool(tc.name, tc.args, opts.root, confirmRun, askUser, forEach, confirmAst, { ...toolLimits(profileNow()), scope: messages, agentId: opts.agentId });
           if(opts.lineCaps) output = capLines(tc.name, output, opts.lineCaps);
           if(tc.name === 'shell_execute_harness' && shellRun) shellUi.finish(shellRun, output);
           // cache the result for duplicate detection
@@ -3187,7 +3197,7 @@ function skipModel(name, reason = 'manual', ms = SKIP_COOLDOWN_MS) {
   const until = Date.now() + ms;
   if(skippedModels.get(name)?.until >= until) return;
   skippedModels.set(name, { until, reason, since: Date.now() });
-  emit('failover', `${name} skipped for ${Math.round(ms / 60000)} min: ${reason}`, 'warn');
+  emit('failover', `${name} skipped for ${Math.ceil(ms / 60000)} min: ${reason}`, 'warn');
 }
 
 /** how long a gateway error says to stay away, in ms (Retry-After header or the body's retryAtMs, plus a
@@ -5451,7 +5461,7 @@ async function main() {
 
       if(!arg && !piped && repl.openThemeEditor()) return;
 
-      return void console.log(THEME_ENTRIES.map(e => `${e.name.padEnd(26)} ${getColor(e.name)}${getColor(e.name) === defaultColor(e.name) ? '' : ` *(default ${defaultColor(e.name)})`}  ${e.desc}`).join('\n'));
+      return void console.log(THEME_ENTRIES.map(themeListLine).join('\n'));
     }
 
     if(prompt === '/rename' || prompt.startsWith('/rename ')) {
@@ -6562,7 +6572,7 @@ async function main() {
       if(direct && !opts.quiet) console.log(note(`direct edit task: ${direct.tools.length} tools, at most ${direct.opts.maxRounds} rounds`));
       reply = await runToolLoop(client, agent.messages, direct?.opts ?? (status ? { ...opts, maxRounds: Math.min(opts.maxRounds, CONTINUE_ROUNDS) } : opts), agent.log, confirmRun, askUser, agent.abortRef, forEach);
     } catch(e) {
-      if(e.stopped || stopRequested) console.log(note('stopped (Esc ×3 or Ctrl-C ×2): the loop was interrupted', 'warn'));
+      if(e.stopped || stopRequested) console.log(note(`stopped (${stopKeys}): the loop was interrupted`, 'warn'));
       else PrintError(e);
       /* a turn that changed files or ran commands keeps its finished rounds (the model must know), anything else goes whole */
       const ran = agent.messages.slice(Math.max(0, agent.messages.indexOf(turnMsg))).some(m => m.role === 'tool' && m.name === 'run_command');
@@ -7066,8 +7076,9 @@ async function main() {
     bridgeProc?.stop();
   });
 
-  repl.onStop = () => {
+  repl.onStop = keys => {
     stopRequested = true;
+    stopKeys = keys;
   };
   repl.pendingSubAgents = () => activeSubClients.size;
 

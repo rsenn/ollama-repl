@@ -117,7 +117,7 @@ driven in your own browser (`--provider bridge`).
   `~/.config/phalanx/theme.json` (only the colours that differ from the defaults), `u` goes back to the saved
   state, `q` closes. On a terminal of 112 columns or more a sample screen sits right of the list, the cells of the
   highlighted colour underlined: click a cell (or `Tab`/`p`, arrows, Enter) to pick the colour that draws it; the
-  wheel scrolls the list, a click on a slider row sets the channel. Every change shows at once in the whole TUI. `/theme list` prints the colours, `/theme reset`
+  wheel scrolls the list, a click on a slider row sets the channel. Every change shows at once in the whole TUI. `/theme list` prints the colours (a panel row with its `[mode]`, a `*` with the defaults when the colour or mode was changed), `/theme reset`
   puts the defaults back and saves. The group `panels` has one row per panel type (thinking, tool, request, error, warn,
   info and the eight net pane cards): `m` cycles it between a box with a border on the terminal background, a borderless
   panel on a background, and both (a box on a background); each side keeps its own colour, and in the last mode `b` switches
@@ -892,7 +892,7 @@ contains the word. The table is generated from `lib/tui/keys-help.js`, so it can
 | `Alt-U / Alt-L` | upper / lower case the word |
 | `Ctrl-Q` | insert the next key as it is |
 | `Ctrl-V` | attach the clipboard image (wl-paste or xclip); pasting the path of an image or audio file attaches the file: `[Image #1]` / `[Audio #1]` goes into the line and is sent with the prompt; delete the label to drop it |
-| `Ctrl-D` | delete the character under the cursor; on an empty line quit |
+| `Ctrl-D` | delete the character under the cursor; on an empty line quit (force quit at once while a request runs) |
 
 #### Running a request
 
@@ -1147,6 +1147,24 @@ the raw events.
 - Access is by file permissions only (same user): do not point `--listen` at a
   world-accessible path.
 - A remote line sent while you are typing discards your half-typed line.
+
+## Web console (`phalanxd`)
+
+`phalanxd` is a web page for the `--listen` sessions of one user: browser <-> websocket <-> the sessions' unix sockets.
+It is `web/server.js` run by qjsm (no Bun needed), as a runit service. Loopback only: `127.0.0.1:8099`.
+
+```sh
+cmake -S . -B build && cmake --install build   # puts the service in /var/service/phalanxd and the web files in share/phalanx/web
+sudo ln -s /var/service/phalanxd /etc/service/phalanxd   # enable it (runsvdir watches /etc/service)
+sv status phalanxd                              # state
+sv restart phalanxd                             # after a change under web/
+```
+
+- Options of the install (`cmake -D`): `PHALANXD_SERVICE_DIR` (empty: web files only, no service), `PHALANXD_USER`
+  (default roman; the sessions' sockets are his), `PHALANXD_HOST`, `PHALANXD_PORT`.
+- By hand, without the service: `qjsm web/server.js -H 127.0.0.1 -p 8099` (`--help` lists the options).
+- The log is `/var/service/phalanxd/log/main` (svlogd). In `ps` the process shows as `qjsm .../web/server.js`.
+- Design: `doc/ARCHITECTURE.md`, "phalanxd service".
 
 ## REPL commands
 

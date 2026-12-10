@@ -12,11 +12,6 @@
 
     note: a cut mid-body is now retried once on the same route (repl.js:chatRound), which hides the symptom, not the cause; the "asking once more" line in the transcript marks each occurrence
 
-- skip-duration-shown-two-ways (repl.js:5230, lib/gateway/availability.js:recordLocalFailure): after a limit skip the same event is reported as "skipped for 1 min" in the failover event and "skipped 2m" in the hop line, for a Retry-After of about 142 s (two roundings of one cooldown); seen in the C1 run of 2026-12-04, the shadow block shows "back in 29s" for an earlier skip of a 10 minute cooldown.
-
-    note: send a pinned model into a 429 with Retry-After, compare the hop line and /events
-
-
 - startup-blocks-on-unanswered-connection (repl.js:4322): the start does await updateCtxWindow() before anything is drawn, and for the ollama provider (and the gateway) that is an http request with no time limit; against a server that accepts the connection and never answers the screen stays blank for good (confirmed 2026-12-04 with a python socket server that accepts and holds, 8 s and more without a prompt), so no command, not even /theme or /exit, can be typed
 
     qjsm repl.js --provider ollama --host 127.0.0.1 --port 18555 --model x   (with something listening on 18555 that never replies)
@@ -29,14 +24,14 @@
 
 - lws-context-destroyed-on-retry (lib/clients/openai-client.js, qjs-lws lib/lws/protocols.js:270): after a gateway request dropped (13 bytes received) and "asking once more", the retry fails with "LWSContext internal lws_context has been destroyed" at clientConnect and the piped run does not end; seen in a nemotron-3-ultra-550b run, 2026-12-09.
 
-- read-file-line-count-includes-empty-last-line (lib/agent/tool-requests.js:readFile): the "(lines a-b of N)" header and the soft-read "N more" count split the text on \n, so a file that ends with a newline is reported with one line too many (60 lines: "of 61"); the slice itself is right.
-
-    printf 'a\nb\n' > /tmp/x.txt   # read_file path /tmp/x.txt start 1 end 2 reports "of 3"
-
-- stop-wording-after-slash-stop (repl.js:6288): after /stop the closing line still says "stopped (Esc x3 or Ctrl-C x2): the loop was interrupted"; it should name the command that was used. seen 2026-12-09 in a real terminal.
-
-    (run a long prompt, type /stop)
-
 - subagent-bare-readme-without-files (repl.js:spawnAgentRun): a spawn_agent whose task names a project directory ("Summarize the project at NAME") but passes no single-directory files entry still runs at the session root, so a small model reading a bare README.md gets a not-found; only the "exists in subdirectories" hint helps there. seen in the physical-modelling session, 17 misses.
 
     (spawn_agent kind summary, task "Summarize the project at aurora-synth ...", no files)
+
+- smoke-start-too-slow-under-load (smoke.sh:72): the REPL start in the pty takes longer than the fixed sleep and the 60 s timeout when the machine is loaded (load average 20 on 2026-12-10), so "repl never printed ready" and status 124 appear at random, also on a clean checkout; one run in two failed.
+
+    sh smoke.sh repl.js   (with the load average above 15)
+
+- openai-stream-test-conn-refused (tests/test-openai-stream.js:30): chatStream gets ECONNREFUSED from the python SSE server on 127.0.0.1 although the test starts it; fails every run on 2026-12-10 afternoon (also with the working tree stashed), while it passed in the morning; python servers of earlier runs stayed behind.
+
+    qjsm tests/test-openai-stream.js

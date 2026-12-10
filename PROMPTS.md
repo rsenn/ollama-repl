@@ -572,3 +572,11 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 10:26 - roman
 
 > (screenshot: tools/*.js fail with "could not load module .../qjs-lws/lib/lws/context.js") these scripts should work in-tree (assume qjs-lws deps are in /usr/local/lib/quickjs) and installed
+
+## 2026-12-10 10:45 - roman
+
+> do tasks 1-6
+
+## 2026-12-10 11:05 - roman
+
+> do 1, 2 & 3 (sub-agent indication)

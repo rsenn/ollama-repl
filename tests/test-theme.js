@@ -1,7 +1,7 @@
 /* test-theme.js: the mutable palette (override, save, load, listeners) and the theme editor's layout and picker keys (no terminal) */
 import { loadFile, open as fopen } from 'std';
 import { PANEL_TYPES, getPanelMode, panelStyle, setPanelMode, ACCENT, ENTRIES, FILE, STOPS, TOOL_COLORS, WARN, defaultColor, getColor, hexToRgb, loadTheme, normalizeHex, panelTheme, onThemeChange, readTheme, resetColor, rgbToHex, saveTheme, setColor, themeOverrides, themeVersion } from '../lib/palette.js';
-import { editorHeights, entryRows, pickerKey, rowOf, rowText, ThemeEditor } from '../lib/tui/theme-editor.js';
+import { editorHeights, entryRows, pickerKey, rowOf, rowText, themeListLine, ThemeEditor } from '../lib/tui/theme-editor.js';
 
 const check = (what, ok) => {
   if(!ok) throw new Error(`test-theme: ${what}`);
@@ -135,6 +135,16 @@ loadTheme({});
   /* the editor: a chip on the row, m flips the mode, only on a panel row */
   const at = n => ENTRIES.findIndex(e => e.name === n);
   const row = n => rowText(ENTRIES[at(n)]);
+  /* /theme list: the same chip, and a * with the defaults when the colour or the mode differs */
+  const line = n => themeListLine(ENTRIES[at(n)]);
+  check('list: a default panel row shows its mode, no *', /PANEL\.info +#\S+ \[border\]  /.test(line('PANEL.info')) && !line('PANEL.info').includes('*'));
+  check('list: a plain row has no chip', !/\[/.test(line('FILE').split('  ')[0]));
+  setPanelMode('info', 'fill');
+  check('list: a changed mode is marked with the default mode', /\[fill\] \*\(default #\S+, border\)/.test(line('PANEL.info')));
+  loadTheme({});
+  setColor('PANEL.info', '#abcdef');
+  check('list: a changed colour is marked, the mode is the default', /#abcdef \[border\] \*\(default #\S+, border\)/.test(line('PANEL.info')));
+  loadTheme({});
   check('chip on a panel row, none on another', row('PANEL.info').endsWith('[border]') && row('PANEL.net.tcp').endsWith('[fill]') && !/\[/.test(row('FILE')));
   ed.cursor = at('FILE');
   ed.key('m');

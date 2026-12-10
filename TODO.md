@@ -30,11 +30,8 @@ Checks and loose ends:
 - Side pane, built 2026-12-09 (not yet seen in a real terminal): no terminal scroll with a pane, stable net cards, 250 ms redraw. Install, `/restart`, open `/split net` while a reply streams; if it still flickers, look at the rows written per scrolled line and at the 1 s poll. Open: the panel frame (right border at the pane width) against text wrapped at the transcript width in `/view`-style entry panels (screenshot 2026-12-09 22:36); not investigated further.
 - Forced delegation built 2026-12-09 (`DELEGATE_REQUIRED`, prompt rule only): install, `/restart`, then `/delegate add ollama/qwen3:4b-instruct docs summary` and check agnes calls `spawn_agent` for a docs job. Postponed: a harness-side refusal when the primary writes docs itself.
 - Re-check the `docs` delegate record for qwen3 after a few real runs (`dsp-scan-delegated` is gone, no live session runs).
-- Ctrl-D while a request runs exits with status 0 and without the "force quit" line (the test showed `EXITED-0`): find which path
-  takes it (the base REPL's Ctrl-D probably bypasses `handleCmd(null)`), make it `#forceQuit`.
 - Agentic delegation (3ffe669): the physical-modelling summary run was never judged by quality (4B model ran 9 tool rounds, ~2.5k
   tokens each); read one real final answer.
-- Runit `phalanxd`: `--help` and README do not mention the service; the process is still `qjsm server.js`.
 - The `/stop` hint counts queued prompts and sub-agents only, not the turn's remaining tool rounds or delegated peer runs
   (`lib/tui/chat-repl.js:459-465`, `lib/tui/keys-help.js:51`).
 - Pending decision for the "Why agnes does not delegate" findings: (b) a pasted `/system ...` replaces the whole system prompt (no
@@ -44,7 +41,7 @@ Checks and loose ends:
 
 ## Real-terminal walk-through (started 2026-12-09, with the user, one check at a time)
 
-Order: 1 Ctrl-C and /stop (PASS; open: BUGS `stop-wording-after-slash-stop`), 2 `/brief explore` (PASS with notes, see the exploration
+Order: 1 Ctrl-C and /stop (PASS), 2 `/brief explore` (PASS with notes, see the exploration
 item), 3 token-waste measurement (done 2026-12-09, see below), 4 agentic delegation answer (PASS: `spawn_agent kind=summary`, the
 primary verified the sub-agent's 7 bullets against the files and cut them to 5; 4 requests, 46k tokens, 71 s), 5 C6 terminal pass
 (driven in tmux: net pane with live card, chips, `/split` on and off, Ctrl-O lamp, `/brief save`, `/model health` pager all fine;
@@ -245,14 +242,8 @@ Tier 8, lowest leverage:
   checked.
 - **Theme editor** (design in `doc/ARCHITECTURE.md` "Theme editor"). Open, in order:
   0. **Panel styles**: not tried in a real terminal, with the live panels (reasoning, tool call) and the net pane open while
-     flipping modes. Postponed: a text colour per type. Open, in order (each S):
-     a. `tests/test-net-pane.js`: a net card in border mode keeps its outer width and is one row taller than a filled card
-        (checked by hand: 30 columns, 6 rows against 5); `legendChip` is a background in fill mode, a foreground colour in border mode.
-     b. `tests/test-panel-type.js` (new, needs a tty like the sample test, skips itself when piped): `look.js` `panel({ type })`
-        draws `╭` in border mode, no box and a `48;2;` background in fill mode, and an explicit `border`, `background` or `kind`
-        wins over the type; find out what an unknown type draws (`panelStyle` gives `{}`, so `widgets.panel` falls back to its own defaults) and fix it to the `info` look if that is a bare box.
-     c. `/theme list` shows the mode of a panel row (`[border]` / `[fill]` after the hex) and marks a changed mode with `*`
-        (spec in the doc); the line moves into `themeListLine()` of `theme-editor.js` so a test covers it; README `/theme` line.
+     flipping modes. Postponed: a text colour per type. (The tests a to c are done: `test-net-pane.js`, `test-panel-type.js`,
+     `themeListLine()` in `test-theme.js`.)
   1. Look for a flicker of the prompt in a real terminal when the map is built (the prompt listener now sets the prompt once per turn).
   2. Typing a hex value in the picker.
   3. Named themes and light backgrounds (design in the doc first).

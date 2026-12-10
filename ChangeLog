@@ -1,5 +1,40 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent-colors.js (agentLines, agentConsole): New. A sub-agent's
+	lines carry a gutter bar in its colour ([agent-N] when piped); the
+	call line also names the agent.
+	* repl.js (runToolLoop): a sub-agent's loop prints through
+	agentConsole; callLine tags the call line; the call width leaves room
+	for the tag. executeTool gets the agent id.
+	* lib/agent/tool-requests.js (warn, executeTool): the file tools'
+	warnings ("file not found", ...) carry the gutter of the agent whose
+	call caused them.
+	* tests/test-agent-lines.js: New (piped and tty).
+	* doc/ARCHITECTURE.md: the rule, "Sub-agent lines in the transcript".
+
+	* lib/tui/chat-repl.js (#haltAll, controlD): onStop gets the keys
+	that stopped the loop; New controlD: Ctrl-D on an empty line while a
+	request runs force-quits (status 1, "force quit" line) instead of
+	leaving the loop with status 0.
+	* repl.js (stopKeys, onStop): the closing line names what stopped the
+	loop (/stop, Ctrl-C x2, Esc x3), not always the keys.
+	(skipModel): the failover event rounds the cooldown up, like the hop
+	line, so one skip shows one duration.
+	* lib/agent/tool-requests.js (readFile): a final newline ends a line,
+	it no longer counts as one more ("of 2" for "a\nb\n").
+	* tests/test-ctrl-d-busy.js, tests/test-read-final-newline.js: New.
+	* lib/palette.js (defaultPanelMode): New.
+	* lib/tui/theme-editor.js (themeListLine): New. One line of
+	/theme list: the mode of a panel row and a * with the defaults when
+	the colour or the mode differs; repl.js uses it.
+	* tests/test-net-pane.js, tests/test-panel-type.js (New),
+	tests/test-theme.js: border-mode cards and legend chip, the drawn
+	panel per mode, themeListLine.
+	* lib/tui/keys-help.js, README.md: Ctrl-D while a request runs.
+	* repl.js (HELP), README.md, web/server.js: phalanxd, the web console
+	service, is described (--help section, README "Web console").
+	* BUGS, TODO.md, doc/ARCHITECTURE.md: closed items removed.
+
 	* lib/clients/openai-client.js, lib/clients/ollama-client.js,
 	lib/clients/gemini-client.js, lib/gateway/cdp-token.js,
 	lib/gateway/proxy-probe.js, tools/delegate-sweep.js: import qjs-lws

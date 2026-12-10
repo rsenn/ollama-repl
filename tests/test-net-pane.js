@@ -1,5 +1,5 @@
 /* test-net-pane.js: cards of one kind one under the other are told apart by a black line in fill mode */
-import { netPaneLines, stackBlocks, stableOrder } from '../lib/tui/net-pane.js';
+import { block, legendChip, netPaneLines, stackBlocks, stableOrder } from '../lib/tui/net-pane.js';
 import { getColor, getPanelMode, setPanelMode } from '../lib/palette.js';
 
 const check = (what, ok) => {
@@ -34,5 +34,31 @@ const rec = ms => ({ t0: 1000, done: false, label: 'main', phase: 'waiting', met
 const at = ms => strip(netPaneLines(60, [sk('x:9')], [rec()], 1000 + ms).join('\n'));
 check('under a second reads <1s', at(73).includes('<1s'));
 check('the text is the same within one second', at(1100) === at(1900) && at(1900) !== at(2100));
+
+/* border mode: the card keeps its outer width and is one row taller than the filled one; the legend chip changes with the mode */
+{
+  const width = 30;
+  const rows = ['title', 'one line', 'another'];
+  const sgr = /\x1b\[[0-9;]*m/g;
+  const was = getPanelMode('net.model');
+
+  setPanelMode('net.model', 'fill');
+  const filled = block('model', rows, width);
+  const filledChip = legendChip('model');
+
+  setPanelMode('net.model', 'border');
+  const boxed = block('model', rows, width);
+  const boxedChip = legendChip('model');
+
+  check('border card is one row taller than the filled one', boxed.length === filled.length + 1);
+  check('both cards are as wide as the pane', [...filled, ...boxed].every(l => strip(l).length === width));
+  check('border mode draws a box', strip(boxed[0]).startsWith('╭') && strip(boxed[boxed.length - 1]).startsWith('╰'));
+  check('fill mode draws no box', !filled.some(l => /[╭╰│]/.test(strip(l))));
+  check('legend chip: background in fill mode', /\x1b\[[0-9;]*48;2;/.test(filledChip) && !/\x1b\[[0-9;]*38;2;/.test(filledChip));
+  check('legend chip: foreground colour in border mode', /\x1b\[[0-9;]*38;2;/.test(boxedChip) && !/\x1b\[[0-9;]*48;2;/.test(boxedChip));
+  check('the chip text is the same in both', boxedChip.replace(sgr, '') === filledChip.replace(sgr, ''));
+
+  setPanelMode('net.model', was);
+}
 
 console.log('test-net-pane: ok');
