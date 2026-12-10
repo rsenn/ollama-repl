@@ -1,5 +1,16 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* repl.js (model health): the table cuts only Says and Quota / Reset
+	when it is too wide (the flex list held column indices that no
+	longer matched); Model is shown up to 36 cells, Probe and Providers
+	keep their width.
+	* lib/gateway/model-status.js (modelStatusTableNow): Providers shows
+	the first two and a count ("blaze, google +2"); Status words are
+	shorter (LIMITED, NO_QUOTA, NO_KEY).
+
+	* repl.js (showModelList): provider column up to 28 cells, strength at
+	most 8; quota and capabilities have two cells of room after them.
+
 	* repl.js (showModelList): /model list gets a quota column (share of
 	the monthly token budget left, green above 60%, yellow above 30,
 	orange above 10, red below) and the capabilities column of /model

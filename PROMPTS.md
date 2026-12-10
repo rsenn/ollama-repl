@@ -532,3 +532,15 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 09:42 - roman
 
 > and /model list output will have the capabilities column too
+
+## 2026-12-10 09:55 - roman
+
+> (screenshot: /model list) widen the "provider" column in "/model list", narrow the "strength" column, widen "quota" a bit so it has padding, between capabilities table header and "quota" and "probe" there should be at least 2 whitespaces
+
+## 2026-12-10 10:05 - roman
+
+> (screenshot: model health) the model health table is not very good, widen the 1st ("Model") column, narrow "Status", widen "Providers" and "Probe"
+
+## 2026-12-10 10:20 - roman
+
+> (screenshot: reply mark line, blank line, reply text, three blank lines before the next tool line) the problem with the padding around the reply mark and the reply text hasn't been fixed yet... what were you gonna do against it?

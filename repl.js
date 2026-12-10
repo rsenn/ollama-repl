@@ -3475,11 +3475,12 @@ async function showModelList(remote, known, provider, showAll = false) {
   const spec = [
     ['#', m => 0, 4, true],
     ['name', m => m.name, nameWidth, true],
-    ['provider', m => m.provider, 14, width >= 56],
+    ['provider', m => m.provider, 28, width >= 56],
     ['rate', m => (rateOf(m.name) != null ? String(rateOf(m.name)) : '-'), 5, width >= 64 && !!gatewayRef?.enabled],
-    ['strength', m => m.strengthLabel, 14, width >= 72],
-    ['quota', m => (leftPct(m) !== null ? `${leftPct(m)}%` : '-'), 5, anyQuota && width >= 78],
-    ['capabilities', capsOf, 27, anyCaps && width >= 96],
+    ['strength', m => m.strengthLabel, 8, width >= 72],
+    /* two trailing blanks in the header make the column two cells wider than its title: room before the next one */
+    ['quota  ', m => (leftPct(m) !== null ? `${leftPct(m)}%` : '-'), 7, anyQuota && width >= 78],
+    ['capabilities  ', capsOf, 29, anyCaps && width >= 96],
     ['probe', m => probeBrief(exploration, m.name), 30, !!exploration?.any && width >= 84],
     ['limits', caps, 16, hasCaps],
     ['', mark, 8, true],
@@ -3491,7 +3492,7 @@ async function showModelList(remote, known, provider, showAll = false) {
     width,
     idx,
     spec.map(c => c[2]),
-    (r, c, text) => (r === 0 ? `\x1b[1m${text}\x1b[0m` : c === idx ? fgHex(strengthColor(models[r - 1].strength), text) : spec[c][0] === '#' || spec[c][0] === 'provider' ? dim(text) : spec[c][0] === 'quota' ? (leftPct(models[r - 1]) === null ? dim(text) : fgHex(leftColor(leftPct(models[r - 1])), text)) : spec[c][0] === 'capabilities' ? fgHex(CYAN, text) : text),
+    (r, c, text) => (r === 0 ? `\x1b[1m${text}\x1b[0m` : c === idx ? fgHex(strengthColor(models[r - 1].strength), text) : spec[c][0] === '#' || spec[c][0] === 'provider' ? dim(text) : spec[c][0] === 'quota  ' ? (leftPct(models[r - 1]) === null ? dim(text) : fgHex(leftColor(leftPct(models[r - 1])), text)) : spec[c][0] === 'capabilities  ' ? fgHex(CYAN, text) : text),
   );
   for(const l of lines) console.log(l);
 
@@ -5703,11 +5704,10 @@ async function main() {
         /* fits the terminal: Model never truncates; Says/Probe give up width first;
            on a narrow terminal Tokens/month, Context and Probe drop out before Model */
         const hasProbe = header.length > 8;
-        /* flex: column index -> willingness to shrink (higher = give up width more easily).
-           Model(0) has flex 0 so it resists truncation entirely.
-           Rate(1)=5, Status(2)=6 moderate. Context(3)=8, Tokens/month(4)=7 drop before Model.
-           Quota/Reset(5), Capabilities(6), Providers(7), Probe(8), Says(9)=8 give up width first. */
-        const flex = hasProbe ? [0, 5, 6, 8, 7, 8, 8, 8, 8, 8] : [0, 5, 6, 8, 8];
+        /* flex: the columns cut with an ellipsis when the table is too wide, the widest first: Says(9), the long
+           text, and Quota / Reset(5), whose rare long entries are dates; without probe also Providers(7).
+           Model, Status, Providers and Probe keep their width; what still does not fit is dropped (below). */
+        const flex = hasProbe ? [9, 5] : [5, 7];
         /* drop: columns removed entirely when width is insufficient (lower priority first).
            Tokens/month(4), Context(3) drop before Probe(8) and Says(9).
            Model(0) is never dropped. */
@@ -5719,7 +5719,7 @@ async function main() {
           const text = `${h}${f ? `⌕${f}` : ''}`;
           return focus === i ? `\x1b[7m ${text}▏\x1b[0m` : f ? `\x1b[1;33m${text}\x1b[0m` : `\x1b[1m${h}\x1b[0m`;
         };
-        const build = ({ rows: vis = rows.map((_, i) => i), focus = null, filters = null } = {}) => fitTable(repl.tui ? width - 7 : width - 2, () => [header.map((h, i) => headCell(h, i, focus, filters)), ...vis.map(r => rows[r])], flex, drop);
+        const build = ({ rows: vis = rows.map((_, i) => i), focus = null, filters = null } = {}) => fitTable(repl.tui ? width - 7 : width - 2, () => [header.map((h, i) => headCell(h, i, focus, filters)), ...vis.map(r => [rows[r][0].length > 36 ? `${rows[r][0].slice(0, 35)}…` : rows[r][0], ...rows[r].slice(1)])], flex, drop);
         const table = rows.length ? build() : '(no models with health data)';
         if (repl.tui) {
           repl.openPager('model health', table, rows.length ? {
