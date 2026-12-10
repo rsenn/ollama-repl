@@ -58,6 +58,8 @@ import { ProviderFallback, classify, isGone } from './lib/clients/provider-fallb
 import { buildHandoff, buildKnowledge, HANDOFF_MODEL } from './lib/failover/handoff.js';
 import { buildBrief, briefSize, lastBrief, storeBrief } from './lib/project/project-brief.js';
 import { exploreProject } from './lib/project/explore.js';
+import { briefFrom } from './lib/project/brief-from.js';
+import { Estimator, barLine } from './lib/tui/fluent-progress.js';
 import { startBridge, pickModel } from './lib/gateway/bridge-process.js';
 import { attachLimits, extractFileRefs, formatFileBlocks, formatFileRefs, SOURCE_EXT } from './lib/project/file-refs.js';
 import { saveAllBlocks } from './lib/project/file-blocks.js';
@@ -224,7 +226,7 @@ const USAGE = [
   '',
   '@Failover (when a chat model hits its limit)',
   ['--no-failover', 'stay on the chosen model instead of switching to another.'],
-['--local-model NAME', 'local Ollama model the last-resort failover uses when the endpoint refuses (bad key), is out of quota or down (default qwen3:4b-instruct if installed, else the first installed).'],
+['--local-model NAME', 'local Ollama model as the last-resort failover when the endpoint refuses (bad key), is out of quota or down. Without it a failure never falls back to a local model.'],
   ['--self-edit', 'let the model change phalanx\'s own files (when it runs from the source tree) without asking, even in auto mode; without it every such edit asks and is never remembered.'],
   ['--worker', 'run as a worker for other phalanx instances: listens (--listen), never delegates itself; a session on the same --root may hand it tasks (spawn_agent kind ..., /delegate), so jobs can run on another --provider'],
   ['--no-delegate', 'do not tell the model it may hand documentation, build wiring, summaries and repetitive jobs to weaker sub-agent models (/delegate)'],
@@ -934,6 +936,43 @@ const changes = [];
 /* the right-hand pane (/split): mode diff, git, status or net, and what it shows */
 const split = { mode: null, git: '', sockets: [], timer: null };
 
+/**
+ * the log of a long local-model job, one line per step (a file condensed, an explore round). In the TUI the running
+ * step's line ends in a bar that fills by an estimate (lib/tui/fluent-progress.js) and freezes into a plain line when
+ * the step ends. `onStep` goes to briefFrom, buildBrief, exploreProject; `close()` freezes the last line.
+ */
+function stepLog() {
+  const est = new Estimator({ rate: 400 });
+  let stop = () => {};
+
+  const onStep = ev => {
+    stop();
+    stop = () => {};
+
+    if(ev.type === 'end') return void est.end();
+    if(!tui?.active) return void console.log(dim(ev.text));
+
+    est.begin(ev.weight);
+    let live = true;
+    const render = () => (live ? barLine(ev.text, est, tui.width - 1, ARROWS) : dim(ev.text));
+    const id = tui.openPanel(render());
+    tui.onPanelWidth(id, render);
+
+    let timer = setTimeout(function tick() {
+      if(live) tui.updatePanel(id, render());
+      if(live) timer = setTimeout(tick, 250);
+    }, 250);
+
+    stop = () => {
+      live = false;
+      clearTimeout(timer);
+      tui.updatePanel(id, render());
+    };
+  };
+
+  return { onStep, close: () => (stop(), (stop = () => {})) };
+}
+
 /* the HTTP requests in flight or just done, for the network pane (/split net) */
 const net = new NetActivity();
 
@@ -1133,7 +1172,12 @@ function showPanel(title, text, { kind = 0, ...opts } = {}) {
   const n = keepPanel(title, text);
   /* no transcript to replay from outside the TUI: verbose-only panels print only while verbose is on */
   if(!tui?.active && kind === 1 && !ui.verbose) return;
-  inKind(kind, () => console.log(panel(title, text, tui.width, { max: Math.max(6, Math.floor(tui.rows / 2) - 4), more: k => `… ${k} more lines · /view ${n} shows all`, ...opts })));
+  const render = () => panel(title, text, tui.width, { max: Math.max(6, Math.floor(tui.rows / 2) - 4), more: k => `… ${k} more lines · /view ${n} shows all`, ...opts });
+
+  if(!tui?.active) return void inKind(kind, () => console.log(render()));
+
+  /* a live panel: drawn again at the new width when the side pane opens or the terminal resizes */
+  tui.onPanelWidth(tui.openPanel(render(), kind), render);
 }
 
 /**
@@ -1223,6 +1267,8 @@ function livePanel(title, text, { kind = 0, tail = false, ...opts } = {}) {
     return panel(t, [...above, ...lines.slice(top, top + m), ...below].join('\n'), tui.width, { max: Infinity, ...opts, ...o });
   };
   const id = tui.openPanel(render(title, text), kind);
+  /* the side pane or a resize changes the width: draw it again */
+  tui.onPanelWidth(id, () => render(...last));
 
   /* the wheel over the panel scrolls its lines; false at either end hands the wheel to the transcript */
   tui.onPanelScroll(id, d => {
@@ -2809,7 +2855,7 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /fallback [NAME|off] - show or set fallback model for auto-failover
 /route [list|smart|fast|cheap|reliable|balanced|auto|profile NAME|MODEL|new] - freellmapi routing: show what the gateway does with this session, pick a sort axis, a named chain or one pinned model; new restarts sticky routing
 /handoff-model [NAME|default] - show or set the local ollama model that writes the summaries of /handoff, /compact, /brief and the failover handoff (Tab completes the installed models)
-/brief [CHARS|refresh|show|save [FILE]|explore [CHARS]] - read CLAUDE.md, README, TODO, BUGS, doc/ and the tree, have the local model condense them to a size fit for this model's window (or CHARS) and make that the project context (explore: the local model explores the root with read_file, grep and list_directory instead of reading a fixed file list)
+/brief [CHARS|refresh|show|save [FILE]|explore [CHARS]|from FILE [CHARS]] - from FILE: only the doc files it names, never source - else read CLAUDE.md, README, TODO, BUGS, doc/ and the tree, have the local model condense them to a size fit for this model's window (or CHARS) and make that the project context (explore: the local model explores the root with read_file, grep and list_directory instead of reading a fixed file list)
 /handoff [--local] [--size N] [--replace] [TEXT] - the model in use writes a document for another assistant (a web chat, another model) from this conversation, reading more files first when the knowledge is not in it yet; TEXT says what to keep and is given to the reader as its instructions. Then copy it to the clipboard / save it. --local has the local summarizer take notes from the results already read instead. The conversation stays unless --replace swaps it for the document. Esc cancels
 /compact [N]    - summarize the older turns now with a local model and keep the last N (default 3) verbatim; also done automatically at --compact-at percent of the context window
 /standby [on|off|probe|switch|MODEL|auto] - the warm standby model: what the gateway would use next, probed with a tool call (--standby starts it on); switch takes it over, MODEL pins one, spawn_agent with model "standby" runs a sub-agent on it
@@ -4603,7 +4649,7 @@ async function main() {
   }
 
   /* provider failover: a route that refuses (bad key), is out of quota or down is cooled down and the request
-     retried on the next provider, finally the local Ollama model (chatRound, lib/clients/provider-fallback.js) */
+     retried on the next provider, finally the local Ollama model (only with --local-model) (chatRound, lib/clients/provider-fallback.js) */
   {
     let local = null; /* the local candidate, built on first use */
     const endpointOf = c => c.baseUrl ?? `ollama://${c.host}:${c.port}`;
@@ -4612,10 +4658,10 @@ async function main() {
     const localCandidate = () => {
       if(local !== null) return local;
       local = false;
-      if(opts.noFailover) return local;
+      /* opt-in: no local model unless --local-model NAME names one that is installed */
+      if(opts.noFailover || !opts.localModel) return local;
 
-      const have = ollamaModels() ?? [];
-      const model = [opts.localModel, 'qwen3:4b-instruct'].find(m => m && have.includes(m)) ?? have[0];
+      const model = (ollamaModels() ?? []).includes(opts.localModel) ? opts.localModel : null;
       if(!model) return local;
 
       const c = watchNet(new OllamaClient({ ...opts, model }), 'local fallback');
@@ -4847,6 +4893,12 @@ async function main() {
     return out || null;
   })();
   const aboutRows = () => aboutRowsOf({ opts, commit, endpoint, gateway, remote: !!control, root: shortPath(realpath(opts.root)[0] ?? opts.root), logPath: shortPath(agent.log.path), modeInfo: MODE_INFO, file });
+  /* the banner as a live panel: drawn again at the new width when the side pane opens or the terminal resizes */
+  const showBanner = () => {
+    const id = tui.openPanel(banner(aboutRows(), TIPS, tui.width));
+    tui.onPanelWidth(id, w => banner(aboutRows(), TIPS, w));
+    console.log('');
+  };
 
   /* the control socket (--listen, /remote-control), see startControl() */
   let startControl;
@@ -4874,7 +4926,7 @@ async function main() {
 
   const endpoint = opts.provider === 'gemini' ? 'generativelanguage.googleapis.com' : opts.provider === 'openai' ? client.baseUrl.replace(/^https?:\/\//, '').replace(/\/v1$/, '') : `${opts.host}:${opts.port}`;
   if(tui) {
-    console.log(banner(aboutRows(), TIPS, tui.width));
+    showBanner();
   } else {
     console.log(`phalanx: ${opts.provider}/${opts.model} @ ${endpoint}  (root: ${opts.root})${opts.failsafe ? '  [failsafe: no system prompt/project scan/tools]' : ''}`);
     if(gateway?.enabled) console.log(dim(gateway.isBridge ? '(chat-bridge: /gateway usage|providers|forecast|limits|limited, /model list shows the sites with their limits)' : '(freellmapi gateway: each reply names the model that served it, /usage /last /requests /gateway for the rest)'));
@@ -5312,7 +5364,7 @@ async function main() {
       return void repl.openPager(`#${n} ${p.title}`, p.text);
     }
 
-    if(prompt === '/about') return void console.log(tui?.active ? banner(aboutRows(), TIPS, tui.width) : keyValue(aboutRows()).join('\n'));
+    if(prompt === '/about') return void (tui?.active ? showBanner() : console.log(keyValue(aboutRows()).join('\n')));
 
     if(prompt === '/cd' || prompt.startsWith('/cd ')) {
       const arg = prompt.slice('/cd'.length).trim();
@@ -6252,11 +6304,15 @@ async function main() {
         return void console.log(`\x1b[32m✓ Brief saved to:\x1b[0m ${path} ${dim(`(${last.brief.length} chars)`)}`);
       }
 
+      /* /brief from FILE [CHARS]: only the doc files FILE names (and those name), no tree, no source */
+      const fromM = /^from\s+(\S.*?)(?:\s+(\d+))?$/.exec(arg);
+      if(/^from(\s|$)/.test(arg) && !fromM) return void console.log(note('usage: /brief from FILE [CHARS]'));
+      const fromFile = fromM ? expandHome(unquote(fromM[1])) : null;
       const explore = /^explore(\s|$)/.test(arg);
-      const sizeArg = explore ? arg.slice('explore'.length).trim() : arg;
+      const sizeArg = fromM ? (fromM[2] ?? '') : explore ? arg.slice('explore'.length).trim() : arg;
       const chars = /^\d+$/.test(sizeArg) ? +sizeArg : briefSize(ctxWindowNow ?? opts.numCtx);
       const model = opts.handoffModel ?? HANDOFF_MODEL;
-      console.log(waveNote(`brief: ${chars} chars for ${opts.model}${/^\d+$/.test(sizeArg) ? '' : ` (a ${fmtNum(ctxWindowNow ?? opts.numCtx)}-token window)`}, ${explore ? 'explored' : 'condensed'} by ${model} ...`));
+      console.log(waveNote(`brief: ${chars} chars for ${opts.model}${/^\d+$/.test(sizeArg) ? '' : ` (a ${fmtNum(ctxWindowNow ?? opts.numCtx)}-token window)`}, ${explore ? 'explored' : fromFile ? `from the files named in ${fromFile}, condensed` : 'condensed'} by ${model} ...`));
 
       let cancelled = false;
       agent.abortRef.current = () => {
@@ -6267,8 +6323,19 @@ async function main() {
       let stopBrief = null;
 
       let r;
+      let steps = null;
       try {
-        const watch = { onProgress: l => console.log(dim(l)), register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') };
+        steps = stepLog();
+        const watch = { onProgress: l => console.log(dim(l)), onStep: steps.onStep, register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') };
+        if(fromFile) {
+          const x = await briefFrom(fromFile, { size: chars, model, host: opts.host, port: opts.port, cwd: opts.root, ...watch });
+          if(x?.missing.length) console.log(note(`not found or not a doc: ${x.missing.slice(0, 8).join(', ')}${x.missing.length > 8 ? ` (+${x.missing.length - 8})` : ''}`));
+          if(x && !x.brief) return void console.log(note(`${fromFile} names no readable doc files`));
+          if(x) {
+            storeBrief(opts.root, x.brief, model);
+            r = { brief: x.brief, files: x.files, by: model };
+          }
+        }
         if(explore) {
           const x = await exploreProject(opts.root, { size: chars, model, host: opts.host, port: opts.port, ...watch });
           if(x) {
@@ -6276,8 +6343,9 @@ async function main() {
             r = { brief: x.brief, files: x.reads, by: model, explored: x };
           } else if(!cancelled) console.log(note('explore failed, condensing the documents instead'));
         }
-        if(!cancelled) r ??= await buildBrief(opts.root, { size: chars, model, host: opts.host, port: opts.port, refresh: arg === 'refresh', onProgress: line => console.log(dim(line)), register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') });
+        if(!cancelled && !fromFile) r ??= await buildBrief(opts.root, { size: chars, model, host: opts.host, port: opts.port, refresh: arg === 'refresh', onProgress: line => console.log(dim(line)), onStep: steps.onStep, register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') });
       } finally {
+        steps?.close();
         agent.abortRef.current = null;
       }
 
@@ -7000,10 +7068,12 @@ async function main() {
         try {
           const socks = ownSockets();
           const data = netState(socks);
-          const json = JSON.stringify(data);
+          /* the requests of the TUI's network pane (running and just done), in what the browser needs */
+          const requests = net.records.map(r => ({ label: r.label, phase: r.phase, done: r.done, t0: r.t0, endedAt: r.endedAt, model: r.meta.routedVia && r.meta.routedVia !== r.meta.requested ? `${r.meta.requested} → ${r.meta.routedVia}` : r.meta.requested, url: r.meta.url, status: r.meta.status, error: r.meta.error, subject: r.meta.subject, bytesIn: r.meta.bytesIn, bytesOut: r.meta.bytesOut, chunks: r.meta.chunks, tail: r.meta.tail?.slice(-120) }));
+          const json = JSON.stringify([data, requests]);
           if(json !== lastNet) {
             lastNet = json;
-            control.event({ type: 'net_state', data });
+            control.event({ type: 'net_state', data, requests });
           }
 
           /* the other tabs of the web inspector (lib/agent/inspect.js); the git diff is refreshed every 5 s */

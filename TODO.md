@@ -29,6 +29,16 @@ scripts that talk to the gateway use `FREELLMAPI_URL` and `FREELLMAPI_KEY`, neve
 
 In progress (a detour from the one above it; postponed parts are named):
 
+- **S3 fluent progress bar for local-model work** (built 2026-12-10 for /brief and /brief explore; check in a real session, then remove): one bar in the transcript
+  (a live panel, above the log lines) that fills 0-100% per step, e.g. per file condensed, with the estimate "~12s left";
+  `progressBar` of `terminal/widgets`. The estimate is the step's chars over a learned chars/s (`lib/tui/fluent-progress.js`,
+  asymptotic so the bar never stops), steps reported by `onStep` of `briefFrom`, `buildBrief`, `exploreProject` (a round).
+  Postponed: compaction (`/compact`, `/handoff`) uses the same `Estimator`, wire it after the brief; web console bar.
+- **S2 `/brief from FILE`** (IN PROGRESS, asked 2026-12-10): FILE names other files; the harness extracts the paths (no model),
+  keeps existing doc files (md/txt/rst, named docs; never source code), follows references inside them to depth 2, and the local
+  model condenses each; nothing else of the project is read. Files: `lib/project/brief-from.js`, `/brief` in `repl.js`,
+  `tests/test-brief-from.js`, README, ARCHITECTURE. Postponed: `phalanx-ctl` cannot switch a running session's provider
+  (the gateway/ollama question from the same prompt); big files are cut to 40000 chars, not sliced.
 - **J1 / H3 step 3** (IN PROGRESS, asked 2026-12-09; J3, J5, J6, J7 built). Steps: (1) `doc/J1-STATE.md` sorts every local of
   `main()` and every module-level global into per-agent or shared (DONE; decision: pass an explicit `ctx`, not a current-agent
   pointer, confirm it), (2) H3 pure parts out of `main()` into `lib/` with tests (started: `aboutRows`), (3) the `Agent` class

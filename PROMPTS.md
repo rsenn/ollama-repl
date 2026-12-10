@@ -612,3 +612,19 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 11:45 - roman
 
 > can we have an auth mechanism which only needs credentials once and stores them in the browser?
+
+## 2026-12-10 11:58 - roman
+
+> is phalanx able to do this: "use phalanx-ctl -s shish (and tool-registry skill) to summarize all doc files referenced in ~/Desktop/shish+wasm-design-docs.txt and condense and structure the info in it using a local ollama model (delegate / spawn_agent)"? i would want /brief to have the capability to read from a file that references other files, then explore from there... (and not explore any source code, ONLY the files referenced in the given textfile)
+
+## 2026-12-10 11:58 - roman
+
+> fallback shouldn't go to local ollama model
+
+## 2026-12-10 12:50 - roman
+
+> the TUI and the web interface don't show the same network connections
+
+## 2026-12-10 13:05 - roman
+
+> can we approximate a fluent progress bar for compaction/exploration/etc. (local model use) and use progressBar from ~/Sources/qjs-modules/lib/terminal/widgets.js: the progress bar would be in the main scrollback area, and the report log (which files are read) comes below it

@@ -1,5 +1,70 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/tui/fluent-progress.js: Estimator (a step's expected time from
+	its size and a learned speed; the fraction rises asymptotically) and
+	barLine (the log line plus a terminal/widgets progressBar, % and ETA).
+	* lib/project/brief-from.js, lib/project/project-brief.js,
+	lib/project/explore.js: onStep ({begin, text, weight} / {end}) around
+	each file or round; it replaces the onProgress line.
+	* repl.js (stepLog, /brief): the running step's line carries the bar,
+	frozen to a plain line when it ends; plain output outside the TUI.
+	* tests/test-fluent-progress.js, README.md, doc/ARCHITECTURE.md.
+
+2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
+
+	* repl.js (pushNet), web/server.js, web/app.js (updateNet): the web
+	console's Net tab shows the requests of the TUI network pane
+	(running and done: phase, model, elapsed, subject, tail), not only
+	the sockets; net_state carries a `requests` list. A 1 s tick keeps
+	running times moving.
+	* web/sw.js: shell cache version 2.
+
+2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
+
+	* lib/project/brief-from.js (briefFrom): the budget per document
+	follows the square root of its length (no 2500 cap), documents are
+	read up to 250000 chars, a body is condensed again only above 1.5
+	times the size; a big brief (60000) keeps its detail.
+
+2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
+
+	* repl.js (showPanel): in the TUI the panel is opened as a live
+	panel with a width callback (request/response traces of /brief and
+	the like were wrapped into garbage when the side pane opened).
+
+2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
+
+	* repl.js (livePanel): registers its render with Tui#onPanelWidth, so
+	request and reasoning panels are drawn again when the side pane
+	opens (they stayed at the old width and wrapped into the pane).
+
+2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
+
+	* repl.js (localCandidate): the local Ollama last resort is opt-in:
+	only with --local-model NAME (installed); no more default
+	qwen3:4b-instruct or first installed model. Help text.
+	* README.md: the failover paragraph says so.
+
+2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
+
+	* lib/tui/tui.js (onPanelWidth, #rewrapHistory): a panel can give a
+	function that draws it at a width; called again when the transcript
+	width changes (side pane on or off, resize).
+	* repl.js (showBanner): the startup banner and /about are such a
+	panel, so the about box no longer breaks when the side pane opens.
+	* tests/test-tui-panels.js: width callback after setPane.
+
+2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
+
+	* lib/project/brief-from.js: `/brief from FILE`: the harness extracts
+	the paths a text names, follows doc files one level (depth 1; more with the depth option), the local
+	model condenses them; no source code, no tree.
+	* repl.js (/brief): the `from FILE [CHARS]` form, help text.
+	* tests/test-brief-from.js: paths, depth, source skipped, missing.
+	* README.md, doc/ARCHITECTURE.md, TODO.md (S2): documented.
+
+2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
+
 	* web/auth.js, web/login.html, web/server.js: login with a token
 	asked once; a year-long HttpOnly SameSite=Strict cookie, checked on
 	every request and on the websocket upgrade; --no-auth, --show-token.

@@ -273,7 +273,7 @@ restart snapshot of an installed copy keeps that shape: `snap/bin/phalanx`, `sna
 | `lib/config.js` | `SETTINGS`, `globalSettings`, `setSetting`, `loadEnvFile`, `userSystemPrompt`, `writeConfigFile` (atomic write). |
 | `lib/session/persist.js` | `appendUsage`, `readUsage`, `saveQuota`, `loadQuota`, `flushPersist`, `trimLogs`. |
 | `lib/project/file-refs.js`, `lib/project/file-blocks.js`, `lib/project/file-exchange.js`, `lib/project/sent-files.js` | File names/globs in a prompt are attached; `File: path` blocks in a reply are written; diffs of what was exchanged. |
-| `lib/project/project-brief.js`, `lib/project/explore.js` (`/brief explore`), `lib/project/reference-files.js`, `lib/project/binding-context.js`, `lib/project/imports.js` | Project scan, reference docs for QuickJS projects. |
+| `lib/project/project-brief.js`, `lib/project/explore.js` (`/brief explore`), `lib/tui/fluent-progress.js` (`Estimator`, `barLine`: the bar on the running step's log line, see `stepLog` in `repl.js`), `lib/project/brief-from.js` (`/brief from FILE`: paths extracted by the harness, doc files only, depth 1), `lib/project/reference-files.js`, `lib/project/binding-context.js`, `lib/project/imports.js` | Project scan, reference docs for QuickJS projects. |
 | `lib/agent/skills.js` | `/skill`: instruction files loaded into the conversation; `skillNotes` (system-prompt list) and `loadSkillResult` (the `load_skill` tool). |
 | `lib/agent/agent.js` | `Agent`: the per-conversation state moved out of `main()` so far (J1 step 3, `doc/J1-STATE.md`); `main()` holds one `agent`. |
 | `lib/session/about-rows.js` | `aboutRows`: the rows of the banner and `/about`. |

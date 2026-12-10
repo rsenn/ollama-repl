@@ -36,5 +36,16 @@ check('unknown panel', tui.updatePanel(9999, 'x') === false && !tui.hasPanel(999
 for(let i = 0; i < 10100; i++) tui.write(`line ${i}\n`);
 check('a panel cut off the history is gone, not an error', tui.updatePanel(id, 'z') === false && !tui.hasPanel(id));
 
+/* a panel with a width callback is drawn again when the transcript width changes (side pane on) */
+const t2 = new Tui({ status: () => 'status', out, mouse: false });
+t2.start();
+const wid = t2.openPanel('w=' + t2.width);
+t2.onPanelWidth(wid, w => `w=${w}`);
+const w0 = t2.width;
+t2.setPane((w, h) => ['pane']);
+check('pane narrows the transcript', t2.width < w0 || t2.cols < 80);
+check('panel redrawn at the new width', t2.transcript.map(plain).some(l => l === `w=${t2.width}`));
+t2.close();
+
 tui.close();
 console.log('test-tui-panels: ok');

@@ -558,7 +558,7 @@ function select(id) {
 
   /* nothing of the session shown before stays: every tab is drawn from this session's own state */
   netPrev.clear();
-  updateNet(v.net ?? []);
+  updateNet(v.net ?? [], v.netReq ?? []);
   renderInspect(v);
   paintQuota(v);
   setView(sessions.find(s => s.id == id)?.mock ? 'raw' : 'monitor');
@@ -696,7 +696,7 @@ const netPrev = new Map();   // "local>peer" -> { t, sent, received }
 
 const fmtBytes = n => n == null ? '-' : n < 1024 ? `${Math.round(n)}B` : n < 1048576 ? `${(n / 1024).toFixed(1)}KB` : `${(n / 1048576).toFixed(1)}MB`;
 
-function updateNet(socks) {
+function updateNet(socks, reqs = []) {
   const now = Date.now();
   const seen = new Set();
   const rows = [];
@@ -717,7 +717,15 @@ function updateNet(socks) {
   }
 
   for(const k of netPrev.keys()) if(!seen.has(k)) netPrev.delete(k);
-  $('pane-network').querySelector('.content').innerHTML = rows.join('') + (socks.length > NET_MAX ? `<div class="muted">+${socks.length - NET_MAX} more</div>` : '') || 'no sockets';
+  /* the requests, as in the TUI network pane: running ones first, then the finished, newest first */
+  const secs = ms => (ms < 10000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`);
+  const reqRows = [...reqs].sort((a, b) => (a.done - b.done) || ((b.endedAt ?? now) - (a.endedAt ?? now))).slice(0, 8).map(r => {
+    const el = (r.endedAt ?? now) - r.t0;
+    const bad = r.error || (r.status && r.status >= 400);
+    const head = r.done ? `<span class="${bad ? 'err' : 'ok'}">${bad ? '✗' : '✔'}</span> ${esc(r.status ?? '')} ${secs(el)} ↓${fmtBytes(r.bytesIn ?? 0)} ${esc(r.model ?? '?')}` : `<b>${esc(r.phase ?? 'waiting')}</b> <span class="muted">${esc(r.label)}</span> ${esc(r.model ?? '?')} ${secs(el)}${r.chunks ? ` · ${r.chunks} chunks` : ''}`;
+    return `<div class="sock k-model">${head}${r.error ? `<br><span class="err">${esc(r.error)}</span>` : ''}${r.subject ? `<br><span class="up">↑ ${esc(r.subject)}</span>` : ''}${!r.done && r.tail ? `<br><span class="down">↓ ${esc(r.tail)}</span>` : ''}</div>`;
+  });
+  $('pane-network').querySelector('.content').innerHTML = rows.join('') + (socks.length > NET_MAX ? `<div class="muted">+${socks.length - NET_MAX} more</div>` : '') + reqRows.join('') || 'no sockets';
 }
 
 function setView(v) {
@@ -792,7 +800,7 @@ function connect() {
       case 'history': history(v, m); break;
       case 'event': sessionEvent(v, m.data); break;
       case 'telemetry': updateTelemetry(v, m.data); break;
-      case 'net_state': v.net = m.data; if(isShown(v)) { updateNet(m.data); renderOverview(v); } break;
+      case 'net_state': v.net = m.data; v.netReq = m.requests ?? []; if(isShown(v)) { updateNet(m.data, v.netReq); renderOverview(v); } break;
       case 'theme': applyTheme(m.data); break;
       case 'inspect': Object.assign(v.insp, m.data); if(isShown(v)) renderInspect(v, Object.keys(m.data)); break;
     }
@@ -872,4 +880,9 @@ if(new URLSearchParams(location.search).has('demo')) {
 }
 
 connect();
+/* the elapsed time of a running request counts on, though no net_state arrives while nothing changes */
+setInterval(() => {
+  const v = views.get(shown);
+  if(v?.netReq?.some(r => !r.done)) updateNet(v.net ?? [], v.netReq);
+}, 1000);
 setInterval(() => sendMsg({ type: 'list' }), 5000);   // sessions started later show up
