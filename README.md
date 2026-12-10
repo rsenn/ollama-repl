@@ -785,7 +785,7 @@ last 1.4k+66 · session 2 req 3.0k tok · req/min ██·· 3/10 · gateway █
   and a model that fails three times in a row for a kind is left out of it
   for a day. `/delegate` shows the ranking per kind and the memory.
   `background: true` starts the sub-agent without waiting: its result comes
-  back as a message (`/agents` lists them), two write jobs never get the
+  back as a message (`/agents` lists them, `/agents show agent-N` prints one's task and result; it runs at once, even while the model works), two write jobs never get the
   same files, and the notes of a docs or summary run are checked for cited
   files that do not exist. The system prompt also names the skills; the
   model loads one with `load_skill` (the same text as `/skill NAME`).

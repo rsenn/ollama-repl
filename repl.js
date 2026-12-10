@@ -141,6 +141,7 @@ import { PORT_NAMES, netState, ownSockets, pollDelay, processInfo } from './lib/
 import { MarkdownStream } from './lib/tui/markdown.js';
 import { isHarnessError } from './lib/agent/harness-error.js';
 import { done as doneQuip, slotQuip } from './lib/tui/quips.js';
+import { setDisplayRoot, relPaths } from './lib/rel-path.js';
 import { colorArgs, colorContent, colorJson, colorMeta, colorReasoning, lastLines, fg, HEADER, HINT, THEME } from './lib/tui/rawcolor.js';
 import { quotaPanel, file, highlight, note, card, controlNote, remoteText, replyMark, remoteMark, waveNote, banner, gradientRule, helpPanel, numberedDiff, toolLine, toolCallLine, toolResult, meter, pctCell, modeBadge, panel, reportPanel, shortPath } from './lib/look.js';
 import { stripAnsi } from 'terminal';
@@ -1053,8 +1054,24 @@ function contextLines(width, kv) {
 /** an agent's id on its own colour, as a chip: agent-3 in dark ink on the agent's pastel */
 const agentChip = id => `${bgSgr(agentColor(/\d+/.exec(id)?.[0]))}${fgSgr(AGENT_INK)} ${id} \x1b[0m`;
 
+/** task text wrapped at word breaks to `w` columns, at most `max` lines, the last ending in … when cut */
+function wrapTask(text, w, max) {
+  const lines = [];
+  let line = '';
+  for(const word of text.split(/\s+/).filter(Boolean)) {
+    if(line && line.length + 1 + word.length > w) lines.push(line), (line = '');
+    line = line ? `${line} ${word}` : word;
+    while(line.length > w) lines.push(line.slice(0, w)), (line = line.slice(w));
+  }
+  if(line) lines.push(line);
+  if(lines.length <= max) return lines;
+  const cut = lines.slice(0, max);
+  cut[max - 1] = `${cut[max - 1].slice(0, w - 1)}…`;
+  return cut;
+}
+
 /* sub-agents for the status pane: the one running in the foreground, then the background ones (newest 5) */
-function subAgentLines(kv) {
+function subAgentLines(kv, width = 40) {
   const rows = bgAgents.list();
   if(!subAgentInfo && !rows.length) return [];
 
@@ -1062,8 +1079,8 @@ function subAgentLines(kv) {
   if(subAgentInfo) out.push(`\x1b[32m● ${subAgentInfo}\x1b[0m`);
 
   for(const r of rows.slice(-5).reverse()) {
-    const state = r.state === 'running' ? '\x1b[32m● running\x1b[0m' : r.ok ? '\x1b[2m✓ done\x1b[0m' : '\x1b[31m✗ failed\x1b[0m';
-    out.push(`${agentChip(r.id)} \x1b[2m${r.kind}\x1b[0m ${state} \x1b[2m${fmtMs(r.ms)}\x1b[0m`, `  \x1b[2m${r.task.replace(/\s+/g, ' ').slice(0, 60)}\x1b[0m`);
+    const state = r.state === 'running' ? '\x1b[32m● running\x1b[0m' : r.ok ? '\x1b[32m✓\x1b[0m \x1b[2mdone\x1b[0m' : '\x1b[31m✗ failed\x1b[0m';
+    out.push(`${agentChip(r.id)} \x1b[2m${r.kind}\x1b[0m ${state} \x1b[38;2;251;191;36m${fmtMs(r.ms)}\x1b[0m`, ...wrapTask(relPaths(r.task), width - 2, 2).map(l => `  \x1b[2m${l}\x1b[0m`));
   }
 
   if(rows.length > 5) out.push(`\x1b[2m(${rows.length - 5} older: /agents)\x1b[0m`);
@@ -1086,7 +1103,7 @@ function statusPane(width) {
     out.push('');
   }
 
-  out.push(...contextLines(width, kv), ...subAgentLines(kv));
+  out.push(...contextLines(width, kv), ...subAgentLines(kv, width));
   out.push('', `\x1b[1mprocess\x1b[0m`, kv('memory', p.rssKB ? fmtBytes(p.rssKB * 1024) : '-'), kv('fds', p.fds ?? '-'));
   return out;
 }
@@ -1690,6 +1707,7 @@ function initHarness(root) {
 
 /** also called after /cd: the tree the edits and restarts concern */
 function retargetHarness(root) {
+  setDisplayRoot(root, realpath(root)[0]);
   harness.target = harness.source ? harness.dir : findSourceTree(root);
 }
 
@@ -2035,8 +2053,21 @@ function abortSubAgents() {
   for(const c of activeSubClients) any = c.abort?.() || any;
 
   activeSubClients.clear();
-  return any;
+
+  /* the background agents end now, whatever they wait on (a request, a command, a confirmation): their locks are freed
+     and a loop still running behind them stops at its next round */
+  const ended = bgAgents.stopAll();
+  for(const id of ended) {
+    stoppedAgents.add(id);
+    delegateLocks.release(id);
+  }
+
+  if(ended.length) subAgentInfo = '';
+  return any || ended.length > 0;
 }
+
+/** ids of sub-agents that /stop ended; their loops look here at every round */
+const stoppedAgents = new Set();
 
 /** puts the results of finished background sub-agents into the conversation as one user message; true when it added one */
 function deliverBackground(messages, spawnable, opts) {
@@ -2063,13 +2094,13 @@ const notesCheck = (kind, text, root) => (kind === 'docs' || kind === 'summary' 
 const delegateLocks = new DelegateLocks();
 /** sub-agents started with `background: true`; their results reach the parent as a message (runToolLoop) */
 const bgAgents = new BackgroundAgents();
-let agentSeq = 0;
 
 /** a write-capable sub-agent owns its `files` (or the whole project) while it runs; another one that would touch them is refused */
 async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, askUser, abortRef, forEach, args) {
   if(args.read_only === true) return spawnAgentRun(parentClient, parentMessages, opts, log, confirmRun, askUser, abortRef, forEach, args);
 
-  const id = `agent-${++agentSeq}`;
+  const id = args.agentId ?? bgAgents.nextId();
+  args = { ...args, agentId: id };
   const hit = delegateLocks.claim(id, Array.isArray(args.files) ? args.files.filter(p => typeof p === 'string') : []);
   if(hit) return `Sub-agent not run: ${hit.id} is still changing ${hit.path} - wait for it, give this task other files, or do it yourself.`;
 
@@ -2178,6 +2209,7 @@ async function spawnAgentRun(parentClient, parentMessages, opts, log, confirmRun
   const subOpts = { 
     ...opts, 
     maxRounds: max_turns,
+    agentId: args.agentId,
     /* a small model drowns in a long result: list_directory is cut at 100 lines, run_command at 50 */
     lineCaps: SUB_LINE_CAPS,
     /* a sub-agent never spawns agents or restarts the harness itself */
@@ -2293,6 +2325,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
 
   for(let round = 0; ; round++) {
     checkStop();
+    if(opts.agentId && stoppedAgents.has(opts.agentId)) throw Object.assign(new Error('interrupted'), { stopped: true });
     deliverBackground(messages, spawnable, opts);
     /* a takeover candidate is being assessed (considerTakeover): the running model pauses at this step */
     await takeoverHook?.hold(messages);
@@ -2413,7 +2446,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
         if(!toolPanel) return;
         const text = String(out ?? '');
         const bad = /^(error|\(declined)/.test(text);
-        toolPanel.update(`⚙ ${tc.name} · ${bad ? '✗' : '✔'} ${text.split('\n').length} lines, ${text.length} chars · ${fmtMs(Date.now() - toolT0)}`, `${colorArgs(tc.args)}\n${dim('─'.repeat(20))}\n${text ? colorContent(text, { code: tc.name === 'read_file' }) : '(empty)'}`, { border: bad ? ERROR : SHELL_VAR });
+        toolPanel.update(`⚙ ${tc.name} · ${bad ? '✗' : '✔'} ${text.split('\n').length} lines, ${text.length} chars · ${fmtMs(Date.now() - toolT0)}`, `${colorArgs(tc.args)}\n${dim('─'.repeat(20))}\n${text ? colorContent(tc.name === 'read_file' ? text : relPaths(text), { code: tc.name === 'read_file' }) : '(empty)'}`, { border: bad ? ERROR : SHELL_VAR });
         toolPanel = null;
       };
 
@@ -2439,7 +2472,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
         setPhase('tool', { tool: tc.name });
         if(tc.args.background === true) {
           const args = { ...tc.args, background: false };
-          const id = bgAgents.start(String(args.task ?? ''), KINDS.includes(args.kind) ? args.kind : 'other', () => spawnAgent(client, messages, opts, log, confirmRun, askUser, abortRef, forEach, args));
+          const id = bgAgents.start(String(args.task ?? ''), KINDS.includes(args.kind) ? args.kind : 'other', id => spawnAgent(client, messages, opts, log, confirmRun, askUser, abortRef, forEach, { ...args, agentId: id }));
           output = `${id} started in the background; its result arrives as a message when it is done. Keep working on something else, do not poll for it. Your answer waits until it has finished.`;
           finishTool(output);
           progress.result(output);
@@ -2513,7 +2546,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       }
 
       if(toolPanel) finishTool(output);
-      else if(!opts.quiet && tui?.active) showPanel(`⎿ ${tc.name} result · ${output.split('\n').length} lines, ${output.length} chars`, output ? colorContent(output, { code: tc.name === 'read_file' }) : '(empty)', { type: /^error/.test(output) ? 'error' : 'tool', kind: 1 });
+      else if(!opts.quiet && tui?.active) showPanel(`⎿ ${tc.name} result · ${output.split('\n').length} lines, ${output.length} chars`, output ? colorContent(tc.name === 'read_file' ? output : relPaths(output), { code: tc.name === 'read_file' }) : '(empty)', { type: /^error/.test(output) ? 'error' : 'tool', kind: 1 });
       else if(ui.verbose && !opts.quiet) {
         const lines = output.split('\n');
         const shown = lines.slice(0, 200).join('\n');
@@ -2726,7 +2759,7 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /standby [on|off|probe|switch|MODEL|auto] - the warm standby model: what the gateway would use next, probed with a tool call (--standby starts it on); switch takes it over, MODEL pins one, spawn_agent with model "standby" runs a sub-agent on it
 /config [set KEY VALUE|unset KEY] - the global settings in ~/.config/phalanx/settings.json: defaults for options (provider, model, mode, compactAt, standby, ...), a command-line option wins; without arguments shows saved and current values
 /skill [NAME [request]|off [NAME]|loaded] - load a skill (SKILL.md from ~/.config/phalanx/skills/ or ~/.claude/skills/) into the conversation, then answer the request if one follows; without arguments lists the skills; off unloads one (or all)
-/agents - list the sub-agents started with spawn_agent background: true, running or finished
+/agents [list [running|done|failed]|show ID] - the sub-agents started with spawn_agent background: true: list (default, optionally one state) or show one's task and result; runs at once, never queued
 /delegate [on|off|add MODEL [KIND..]|remove MODEL|pin KIND [MODEL]|ban MODEL|unban MODEL|good|bad|forget] - sub-agent delegation: the model is told it may hand docs, build wiring, summaries and repetitive jobs to weaker models; the harness discovers candidates (gateway or Ollama), picks per kind by what worked before and remembers it; good/bad rates the last delegated run
 /restart        - restart the harness with current session state (serializes to temp file and re-execs)
 /events [KIND|WORD] [N] - the recent background events: exploration results, what the gateway inspection saw change (limited, back, quota thresholds, unreachable), skips and switches, standby, takeover, failing models, proxy; in verbose mode (Ctrl+O) they also appear as one line each as they happen
@@ -3284,6 +3317,11 @@ function completeArgs(cmd, args, word) {
       return [];
     case '/standby':
       return n === 0 ? ['on', 'off', 'probe', 'switch', 'auto', ...completionModels()] : [];
+    case '/agents':
+      if(n === 0) return ['list', 'show'];
+      if(n === 1 && args[0] === 'list') return ['running', 'done', 'failed'];
+      if(n === 1 && args[0] === 'show') return bgAgents.list().map(r => r.id);
+      return [];
     case '/delegate':
       if(n === 0) return ['on', 'off', 'add', 'remove', 'pin', 'ban', 'unban', 'good', 'bad', 'forget'];
       if(n === 1 && ['add', 'remove', 'ban', 'unban', 'good', 'bad'].includes(args[0])) return completionModels();
@@ -5941,11 +5979,24 @@ async function main() {
       return void console.log(`${waveNote(`config  ${configDir()}`)}\n${formatTable([['setting', 'saved', 'now'], ...rows])}\n${dim('settings.json holds defaults for the options, delegates.json what the sub-agent models did')}`);
     }
 
-    if(prompt === '/agents') {
+    if(prompt === '/agents' || prompt.startsWith('/agents ')) {
+      const [verb = 'list', arg] = prompt.slice('/agents'.length).trim().split(/\s+/).filter(Boolean);
       const rows = bgAgents.list();
-      if(!rows.length) return void console.log(note('no background sub-agents (spawn_agent with background: true starts one)'));
 
-      return void console.log(formatTable([['id', 'kind', 'state', 's', 'task'], ...rows.map(r => [r.id, r.kind, r.state === 'running' ? 'running' : r.ok ? 'done' : 'failed', String((r.ms / 1000).toFixed(0)), r.task.slice(0, 60)])]));
+      if(verb === 'show') {
+        const r = arg && bgAgents.get(arg);
+        if(!r) return void console.log(arg ? red(`error: no sub-agent ${arg}`) : 'usage: /agents show ID');
+        return void console.log(`${r.id}  ${r.kind}  ${r.state === 'running' ? 'running' : r.ok ? 'done' : 'failed'}  ${(r.ms / 1000).toFixed(0)} s\n${dim('task')}  ${r.task}\n${r.state === 'running' ? dim('no result yet') : r.text}`);
+      }
+
+      const states = { running: r => r.state === 'running', done: r => r.state !== 'running' && r.ok, failed: r => r.state !== 'running' && !r.ok };
+      const pick = verb === 'list' ? states[arg] : null;
+      if(verb !== 'list' || (arg && !pick)) return void console.log('usage: /agents [list [running|done|failed]|show ID]');
+
+      const shown = pick ? rows.filter(pick) : rows;
+      if(!shown.length) return void console.log(note(rows.length ? `no ${arg} sub-agents` : 'no background sub-agents (spawn_agent with background: true starts one)'));
+
+      return void console.log(formatTable([['id', 'kind', 'state', 's', 'task'], ...shown.map(r => [r.id, r.kind, r.state === 'running' ? 'running' : r.ok ? 'done' : 'failed', String((r.ms / 1000).toFixed(0)), r.task.slice(0, 60)])]));
     }
 
     if(prompt === '/delegate' || prompt.startsWith('/delegate ')) {
@@ -6517,7 +6568,7 @@ async function main() {
      captures stdout and would swallow the streamed reply). Piped input keeps its order. */
   if(!piped) {
     const GATEWAY_VIEW = /^\/gateway(\s+(usage|providers|keys|forecast|quota|limits|limited|models))?(\s|$)/;
-    const INSTANT = [GATEWAY_VIEW, /^\/budget(\s|$)/, /^\/usage\s+history(\s|$)/, /^\/events(\s|$)/, /^\/verbose(\s|$)/, /^\/split(\s|$)/, /^\/(mouse|stream|diff|log|view|export|context)(\s|$)/, /^\/(remote-control|listen)(\s|$)/, /^\/run\s/, /^\/(model|provider)$/, /^\/(fallback|handoff-model)(\s|$)/, /^\/route(\s+list)?$/, /^\/brief\s+show$/, /^\/proxy(\s+(on|off|keyless))?$/, /^\/(help|keys|shortcuts|status|usage|about|tools|mode|last|requests)(\s|$)/, /^\/gateway(\s+(usage|providers|keys|forecast|quota|limits|limited|models)\b.*)?$/, /^\/standby(\s+(on|off))?$/, /^\/delegate(\s+(on|off|add|remove|pin)\b.*)?$/, /^\/config(\s+(set|unset)\b.*)?$/, /^\/skill(\s+loaded)?$/, /^\/rename(\s|$)/, /^\/queue(\s|$)/, /^\/(context|files)(\s|$)/, /^\/system$/, /^\/cd(\s|$)/, /^\/model\s+list\b/, /^\/model\s+health\b/, /^\/model\s+(skip|unskip)(\s|$)/, /^\/(theme|sessions|env)(\s|$)/];
+    const INSTANT = [GATEWAY_VIEW, /^\/budget(\s|$)/, /^\/usage\s+history(\s|$)/, /^\/events(\s|$)/, /^\/verbose(\s|$)/, /^\/split(\s|$)/, /^\/(mouse|stream|diff|log|view|export|context)(\s|$)/, /^\/(remote-control|listen)(\s|$)/, /^\/run\s/, /^\/(model|provider)$/, /^\/(fallback|handoff-model)(\s|$)/, /^\/route(\s+list)?$/, /^\/brief\s+show$/, /^\/proxy(\s+(on|off|keyless))?$/, /^\/(help|keys|shortcuts|status|usage|about|tools|mode|last|requests)(\s|$)/, /^\/gateway(\s+(usage|providers|keys|forecast|quota|limits|limited|models)\b.*)?$/, /^\/standby(\s+(on|off))?$/, /^\/delegate(\s+(on|off|add|remove|pin)\b.*)?$/, /^\/agents(\s|$)/, /^\/config(\s+(set|unset)\b.*)?$/, /^\/skill(\s+loaded)?$/, /^\/rename(\s|$)/, /^\/queue(\s|$)/, /^\/(context|files)(\s|$)/, /^\/system$/, /^\/cd(\s|$)/, /^\/model\s+list\b/, /^\/model\s+health\b/, /^\/model\s+(skip|unskip)(\s|$)/, /^\/(theme|sessions|env)(\s|$)/];
     repl.immediate = line => INSTANT.some(re => re.test(line.trim()));
     /* a /gateway view typed while the model works goes to the background report, the rest runs as it is */
     repl.onImmediate = line => (GATEWAY_VIEW.test(line.trim()) ? reportLine(line) : runLine(line));

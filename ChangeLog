@@ -1,5 +1,52 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent/background-agents.js (stopAll): New. Ends every running
+	agent now as failed ("Sub-agent failed: stopped"), whatever its run
+	waits on.
+	* repl.js (abortSubAgents, runToolLoop, spawnAgent): /stop, Esc x3
+	and Ctrl-C also call stopAll: the agents' file locks are freed, the
+	status line drops the sub-agent, and a loop still running behind a
+	stopped agent ends at its next round (stoppedAgents, opts.agentId).
+	Before, only the requests of tracked sub-clients were aborted, so an
+	agent waiting on anything else stayed "running" and kept its lock.
+	* tests/test-background-agents.js: stopAll.
+
+	* lib/agent/background-agents.js (nextId, start): New nextId; run
+	gets the agent's id. An answer "Sub-agent not run ..." or
+	"Sub-agent failed ..." (a lock in the way) is a failed record, not a
+	done one.
+	* repl.js (spawnAgent, runToolLoop): the file lock and the foreground
+	sub-agents take their id from bgAgents.nextId(), the background one
+	passes its own; agent-N is one sequence, so the name in a lock
+	message is the one /agents lists. agentSeq removed.
+	* tests/test-background-agents.js: ids and refusals.
+
+	* repl.js (subAgentLines): the check mark of a finished sub-agent is
+	green and its time amber (both were dim).
+
+	* lib/rel-path.js (setDisplayRoot, relPaths): New. Absolute paths
+	under the session directory (or its realpath) are written relative
+	to it, "." for the directory itself; display only.
+	* repl.js (retargetHarness, subAgentLines, tool panels), lib/look.js
+	(toolLine, toolCallLine, toolResult), lib/tui/rawcolor.js
+	(colorArgs), lib/session/replay.js (render): the sub-agent task, the
+	tool call lines, their arguments and the tool result panels use it;
+	read_file content and the raw Ctrl-O views stay as they are.
+	* tests/test-rel-path.js: New.
+
+	* lib/agent/background-agents.js (get): New. One agent with its
+	result text, for /agents show.
+	* repl.js (/agents, INSTANT): subcommands list [running|done|failed]
+	and show ID; the command is instant, so it no longer waits in the
+	queue behind a running model request.
+	* repl.js (completeArgs): Tab after /agents completes list and show,
+	then the states or the agent ids, never file names.
+	* repl.js (subAgentLines, wrapTask): the task of a sub-agent in the
+	status pane wraps at word breaks to the pane width, two lines, the
+	second ending in an ellipsis when cut (was one line cut at 60).
+	* tests/test-background-agents.js: get.
+	* README.md, doc/ARCHITECTURE.md: /agents.
+
 	* lib/agent-colors.js (agentColor, colorAgents, AGENT_INK): New.
 	Every sub-agent has a colour of its own from a pastel rainbow of
 	eight (55% saturation, 66% light); colorAgents puts every whole-word

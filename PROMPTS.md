@@ -447,3 +447,35 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 04:40 - roman
 
 > give the sub-agents their own colors... use a slightly desaturated (pastel-colors, but not too pale) rainbow to give them colors... then always color "agent-N" strings with their color.... and in the "status" sidepane, the listed agents have their color as background... (in other places agent-N receives a foreground color according to the subagents color)... ah, and the "status" sidepane shouldn't list sockets (screenshot of the status pane with the sub-agents list)
+
+## 2026-12-10 04:03 - roman
+
+> then /agents should be non-blocking (not being queued, not waiting for the model)  and it should have subcommands like "list" and such....
+
+## 2026-12-10 04:12 - roman
+
+> the tab-completion after /agents shouldn't list directories, but its subcommands
+
+## 2026-12-10 04:25 - roman
+
+> (screenshot of the status pane, sub-agents section) wrap the line with the agents prompt, and show at least 2 lines...
+
+## 2026-12-10 04:40 - roman
+
+> (screenshot) make it detect absolute paths that are within the current sessions' directory and make them relative... do this also in other places, like tool-calling panes
+
+## 2026-12-10 05:05 - roman
+
+> (screenshot of the sub-agents section) color the check-mark, and the <N>ms time
+
+## 2026-12-10 05:20 - roman
+
+> (screenshots: status pane with agents done in ~50 ms; network pane with one DIRECT ollama connection, the model waiting on "agent-1 is still modifying .") it seems like agents aren't active anymore (because no corresponding TCP/HTTP connection) .. any idea what happened?
+
+## 2026-12-10 05:40 - roman
+
+> yes, do 1 & 2
+
+## 2026-12-10 05:55 - roman
+
+> (screenshot: /stop says "1 sub-agent interrupted", but the sub-agents list still shows the agents and the lock stays) /stop doesn't tear them down...

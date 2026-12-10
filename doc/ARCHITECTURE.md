@@ -271,7 +271,8 @@ restart snapshot of an installed copy keeps that shape: `snap/bin/phalanx`, `sna
 | `lib/agent/agent.js` | `Agent`: the per-conversation state moved out of `main()` so far (J1 step 3, `doc/J1-STATE.md`); `main()` holds one `agent`. |
 | `lib/session/about-rows.js` | `aboutRows`: the rows of the banner and `/about`. |
 | `lib/agent/delegate-locks.js` | `DelegateLocks`: the files a running write-capable sub-agent owns; a second claim on them is refused. |
-| `lib/agent/background-agents.js` | `BackgroundAgents`: `spawn_agent` with `background: true`; `runToolLoop` hands the results over as a user message (`deliverBackground`), `/agents` lists them. |
+| `lib/rel-path.js` | `relPaths(text)`: absolute paths under the session directory shown relative (display only; root set in `retargetHarness`). Used by tool lines, tool panels and the status pane; never on read_file content or raw views. |
+| `lib/agent/background-agents.js` | `BackgroundAgents`: `spawn_agent` with `background: true`; `runToolLoop` hands the results over as a user message (`deliverBackground`), `/agents [list [running|done|failed]|show ID]` reads them; it is in `INSTANT` (repl.js), so it never waits for the model or the queue. |
 | `lib/agent/delegate-check.js` | `checkNote`: cited files of a docs/summary sub-agent that do not exist are appended as a warning. |
 | `lib/match.js`, `lib/paths.js` | Glob matching, `~` expansion. |
 | `lib/run-command.js` | `runCommand`. |
@@ -395,6 +396,9 @@ prompt queue is cleared, and every loop looks at the flag and ends (the tool rou
 waits of `chatRound`, the items of a batch and the retry of an item, the turns of a sub-agent); the turn says
 "stopped" instead of printing an error, and keeps its finished rounds as any interrupted turn does. The flag is cleared
 when the next turn starts and when this one ends. Slash commands that only show something do not touch it.
+Background sub-agents outlive the turn, so the flag does not reach them: `abortSubAgents` also calls `BackgroundAgents.stopAll()`
+(decided 2026-12-10), which ends every running agent at once as failed "stopped", frees its file lock and makes a loop still
+running behind it end at its next round (`stoppedAgents`), whatever the agent was waiting on.
 
 Ctrl-C while a request runs (decided 2026-12-08): the 1st press aborts the running step, a 2nd within 2 s does what Esc
 ×3 does (`createInterrupt` in `lib/tui/press-counter.js`, `#haltAll` in `chat-repl.js`); it never quits while busy,
