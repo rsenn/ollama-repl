@@ -1,5 +1,16 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent-colors.js (AGENT_NAME), lib/tui/tui.js (#agentNames):
+	an agent-N right after an escape sequence is coloured too; markdown
+	paints a reply line first, so the "m" of that sequence hid the name.
+	* tests/test-agent-colors.js: that case.
+
+	* lib/tui/rawcolor.js (subAgentHead, colorResult): New. The first
+	line of a spawn_agent result ("Sub-agent (MODEL, KIND, Ns) completed
+	task ...") gets several colours and a little unicode art.
+	* repl.js (runToolLoop): tool result panels use colorResult.
+	* tests/test-rawcolor.js: colorResult.
+
 	* repl.js (runToolLoop): a text call that is not run is reported in
 	the warning colour, one line per call with its name and arguments
 	("tool call not run (tools withdrawn): ● run_command command=..."),

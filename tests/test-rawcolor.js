@@ -9,7 +9,7 @@ import { GREEN, RED, TEAL } from '../lib/palette.js';
 /* the escape of a palette color, so a palette change does not break the checks */
 const rgb = hex => [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16)).join(';');
 import { exit } from 'std';
-import { colorArgs, colorContent, colorJson, colorMeta, lastLines } from '../lib/tui/rawcolor.js';
+import { colorArgs, colorContent, colorJson, colorMeta, colorResult, lastLines } from '../lib/tui/rawcolor.js';
 
 let failed = 0;
 const check = (name, ok) => {
@@ -58,6 +58,11 @@ check('lastLines: short text whole', lastLines('a\nb', 100) === 'a\nb');
 check('lastLines: bounded', tail.length <= 6000 && tail.length > 5000);
 check('lastLines: starts at a line, ends where the text ends', long.endsWith(tail) && long[long.length - tail.length - 1] === '\n');
 check('lastLines: no newline in range cuts the characters', lastLines('x'.repeat(50), 10) === 'x'.repeat(10));
+
+const sa = 'Sub-agent (qwen3:4b-instruct, summary, 24s) completed task "x":\n\nbody';
+const dec = stripAnsi(colorResult('spawn_agent', sa));
+check('colorResult: sub-agent head decorated', /✦ Sub-agent ❬qwen3:4b-instruct❭/.test(dec) && /⏱ 24s/.test(dec) && dec.endsWith('body'));
+check('colorResult: other tools unchanged', colorResult('read_file', sa) === colorContent(sa));
 
 console.log(failed ? `${failed} failed` : 'rawcolor ok');
 exit(failed ? 1 : 0);

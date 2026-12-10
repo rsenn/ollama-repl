@@ -146,7 +146,7 @@ import { replyTrimmer, callHider } from './lib/reply-trim.js';
 import { isHarnessError } from './lib/agent/harness-error.js';
 import { done as doneQuip, slotQuip } from './lib/tui/quips.js';
 import { setDisplayRoot, relPaths, paintMarks } from './lib/rel-path.js';
-import { colorArgs, colorContent, colorJson, colorMeta, colorReasoning, lastLines, fg, HEADER, HINT, THEME } from './lib/tui/rawcolor.js';
+import { colorArgs, colorContent, colorResult, colorJson, colorMeta, colorReasoning, lastLines, fg, HEADER, HINT, THEME } from './lib/tui/rawcolor.js';
 import { quotaPanel, file, highlight, note, card, controlNote, remoteText, replyMark, remoteMark, waveNote, banner, gradientRule, helpPanel, numberedDiff, toolLine, toolCallLine, toolResult, meter, pctCell, modeBadge, panel, reportPanel, shortPath } from './lib/look.js';
 import { stripAnsi } from 'terminal';
 import { enableCapabilities, queryCapabilities } from 'terminal/capabilities';
@@ -2491,7 +2491,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
         if(!toolPanel) return;
         const text = String(out ?? '');
         const bad = /^(error|\(declined)/.test(text);
-        toolPanel.update(`⚙ ${tc.name} · ${bad ? '✗' : '✔'} ${text.split('\n').length} lines, ${text.length} chars · ${fmtMs(Date.now() - toolT0)}`, `${colorArgs(tc.args)}\n${dim('─'.repeat(20))}\n${text ? colorContent(tc.name === 'read_file' ? text : relPaths(text), { code: tc.name === 'read_file' }) : '(empty)'}`, { border: bad ? ERROR : SHELL_VAR });
+        toolPanel.update(`⚙ ${tc.name} · ${bad ? '✗' : '✔'} ${text.split('\n').length} lines, ${text.length} chars · ${fmtMs(Date.now() - toolT0)}`, `${colorArgs(tc.args)}\n${dim('─'.repeat(20))}\n${text ? colorResult(tc.name, tc.name === 'read_file' ? text : relPaths(text), { code: tc.name === 'read_file' }) : '(empty)'}`, { border: bad ? ERROR : SHELL_VAR });
         toolPanel = null;
       };
 
@@ -2591,7 +2591,7 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       }
 
       if(toolPanel) finishTool(output);
-      else if(!opts.quiet && tui?.active) showPanel(`⎿ ${tc.name} result · ${output.split('\n').length} lines, ${output.length} chars`, output ? colorContent(tc.name === 'read_file' ? output : relPaths(output), { code: tc.name === 'read_file' }) : '(empty)', { type: /^error/.test(output) ? 'error' : 'tool', kind: 1 });
+      else if(!opts.quiet && tui?.active) showPanel(`⎿ ${tc.name} result · ${output.split('\n').length} lines, ${output.length} chars`, output ? colorResult(tc.name, tc.name === 'read_file' ? output : relPaths(output), { code: tc.name === 'read_file' }) : '(empty)', { type: /^error/.test(output) ? 'error' : 'tool', kind: 1 });
       else if(ui.verbose && !opts.quiet) {
         const lines = output.split('\n');
         const shown = lines.slice(0, 200).join('\n');
