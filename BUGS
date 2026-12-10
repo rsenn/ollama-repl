@@ -25,3 +25,7 @@
 - smoke-start-too-slow-under-load (smoke.sh:72): the REPL start in the pty takes longer than the fixed sleep and the 60 s timeout when the machine is loaded (load average 20 on 2026-12-10), so "repl never printed ready" and status 124 appear at random, also on a clean checkout; one run in two failed.
 
     sh smoke.sh repl.js   (with the load average above 15)
+
+- grep-broken-pipe-in-run-command (lib/run-command.js, shish): a run_command whose script has a pipeline ending in a reader that exits early prints "grep: write error: Broken pipe" at `<string>:1:293` into the tool result (seen in a physical-modelling session, 2026-12-10, in the request body shown by the net pane); a child that gets SIGPIPE normally dies silently, so the children probably start with SIGPIPE ignored (inherited from qjsm or set by shish), and grep reports EPIPE instead. the model reads the line as a failure of its command.
+
+    note: not reproduced yet; check `grep -c x bigfile | head -1` through run_command, and the signal mask / disposition of a child (`grep SigIgn /proc/PID/status`: bit 13 is SIGPIPE) started by qjsm and by shish

@@ -246,6 +246,13 @@ Harness side (H) unless marked G.
   from is not shown to the model (inject it, or expose it as a tool argument); unverified: whether the shorter system
   prompt changes a gateway model, whether the model reads a file before rewriting it, whether it prefers checking over
   guessing in C/QuickJS work (read the binding and `quickjs.h` first).
+- **I7. Context breakdown in the Status pane (M, idea 2026-12-10).** A "Context" block in the Status pane (TUI and web), as
+  in Claude Code's /context view: `13% used  67.4K / 500K`, a stacked bar, then one row per part with tokens and share:
+  system prompt, tool schemas, skills, project brief / base messages, attached files, messages (user, assistant, tool
+  results), reasoning, free space, and the compaction buffer (the `compactAt` margin). Counts from the char estimate
+  (chars / 3.5), the provider's `usage.prompt` as the total once known (I3). Reuses the `/context` data of
+  `lib/tui/context-view.js`; the TUI has its own Alt+5 Context pane, so this block is the compact form of it in Status.
+  Rows with children (skills, tools) are collapsed with a count.
 
 ## J. Agents, peers, sessions, providers
 

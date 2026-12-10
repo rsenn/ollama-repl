@@ -1965,6 +1965,22 @@ quip was picked from the phase of every frame, so the text jumped. Rules now:
 - `log/main` is created by the install: svlogd does not, and the log service restarts every second without it.
 - The run script sets `XDG_RUNTIME_DIR=/run/user/<uid>`: runsv has none, and the sessions' control sockets are there.
 
+### Panels and notes in the web Monitor (decided 2026-12-10)
+
+What the TUI log shows besides the conversation reaches the web as `activity` phases `panel` {n, id?, title, text, vonly}
+and `note` {n, text, kind}: `showPanel`, `reportLine`, `livePanel` (`mirrorLive`: at most every 250 ms, the latest text
+wins, the web redraws the card of the same `id`), and `note()`/`card()`/`waveNote()` of `lib/look.js` through
+`setNoteSink` (not while a report command's stdout is captured into its panel, `capturing`). The `→ model` panel of a chat
+round is not mirrored (the `request` phase is it).
+
+The same lines go to `transcript.jsonl` of the session (`lib/session/transcript.js`; live panels at idle, `flushLive`), `n` =
+messages in the conversation then. `web/history.js` returns them with the conversation (system messages and full prompts
+included, long ones folded by the page) and `history()` in `web/app.js` puts each before message `n`: that is the backlog
+of a page that attaches later, and it survives `/restart`. A live panel still running at the attach is missing until idle.
+
+Verbose is decoupled: verbose-only panels (`vonly`) are always sent; the page hides them with CSS until its own Verbose
+button is on (kept in localStorage). The TUI's `/verbose` and Ctrl-O do not move it, and its button does not send `/verbose`.
+
 ### Web console login (decided 2026-12-10)
 
 The console can start and steer sessions, and nginx publishes it, so it needs a login that is asked once per browser.

@@ -71,6 +71,11 @@ let ws = null;
 let reconnectTimer = null;
 let sessions = [];          // last sessions_list
 let shown = null;           // id of the displayed session
+/* the page's own verbose switch (Ctrl-O in the TUI is the session's, the two are independent); kept in this browser */
+let webVerbose = false;
+try { webVerbose = localStorage.getItem('phalanx-web-verbose') == '1'; } catch {}
+document.body.classList.toggle('web-verbose', webVerbose);
+
 const views = new Map();    // id -> { transcript, raw, cur, pending, verbose, block, busy, attn, insp, net, quota }
 
 /* ---- per-session view state ---- */
@@ -85,7 +90,7 @@ function view(id) {
     transcript.hidden = true;
     $('term').appendChild(raw);
     $('transcript').appendChild(transcript);
-    v = { id, transcript, raw, cur: null, pending: '', verbose: null, block: null, busy: false, attn: false, insp: {}, net: null, quota: null };
+    v = { id, transcript, raw, cur: null, pending: '', verbose: webVerbose, panels: new Map(), block: null, busy: false, attn: false, insp: {}, net: null, quota: null };
     views.set(id, v);
   }
 
@@ -162,9 +167,6 @@ function stream(v, text) {
 
 /* appends stream text; a \x1e line is a payload: {"harness":"confirm",...} up to the newline */
 function feed(v, chunk) {
-  const seen = /(?:^|\n)verbose: (on|off)\s*$/m.exec(chunk);
-
-  if(seen) setVerboseState(v, seen[1] == 'on');
   v.pending += chunk;
 
   for(;;) {
@@ -266,8 +268,26 @@ function writeCard(v, ev) {
   return { name: ev.name, el: mon(v, 'card', `<span class="label"><b>\u2026</b> ${esc(ev.name)} ${esc(ev.args?.path ?? '')}</span>${body}`) };
 }
 
+/* a panel of the TUI as a card: title, then its text; a live panel (ev.id) is redrawn where it stands; a verbose-only
+   one is hidden by CSS until Verbose is on, so the switch works backwards too */
+function panelBlock(v, ev) {
+  const lines = String(ev.text ?? '').replace(/\n+$/, '').split('\n');
+  const html = `<span class="label">${esc(ev.title ?? '')}</span>${hl(lines.slice(0, 400).join('\n') + (lines.length > 400 ? `\n\u2026 ${lines.length - 400} more lines` : ''))}`;
+  let el = ev.id && v.panels.get(ev.id);
+
+  if(el) el.innerHTML = html;
+  else {
+    el = mon(v, `tpanel${ev.vonly ? ' vonly' : ''}`, html);
+    if(ev.id) v.panels.set(ev.id, el);
+  }
+  if(isShown(v)) scroll();
+}
+
 function activity(v, ev) {
   const { phase } = ev;
+  const aside = phase == 'panel' || phase == 'note';   // printed by the TUI, not a step of the model
+
+  if(aside) { v.cur = null; return phase == 'panel' ? panelBlock(v, ev) : mon(v, 'tnote', esc(ev.text ?? '')); }
 
   v.busy = phase != 'idle';
   v.phase = phase;
@@ -434,9 +454,26 @@ function clip(text, max = 8) {
   return lines.length > max ? `${lines.slice(0, max).join('\n')}\n\u2026 ${lines.length - max} more lines` : text;
 }
 
-/* the same blocks the live events make: user line, answer, tool call, tool result (reasoning is not saved) */
+/* a long saved text shows its first lines open and the rest folded in */
+function fold(text, max = 8) {
+  const lines = text.split('\n');
+  if(lines.length <= max) return esc(text);
+  return `${esc(lines.slice(0, max).join('\n'))}<details><summary>\u2026 ${lines.length - max} more lines</summary>${esc(lines.slice(max).join('\n'))}</details>`;
+}
+
+/* the same blocks the live events make: system message, user line, answer, tool call, tool result, and between them
+   the panels and notes of the TUI log (transcript.jsonl: reasoning, /brief steps, reports) at the place they were printed */
 function history(v, h) {
-  if(h.verbose != null && v.verbose == null) setVerboseState(v, h.verbose);
+  const log = [...(h.log ?? [])].sort((a, b) => (a.n ?? 0) - (b.n ?? 0) || (a.at ?? 0) - (b.at ?? 0));
+  let li = 0;
+
+  const upto = n => {
+    while(li < log.length && (log[li].n ?? 0) <= n) {
+      const e = log[li++];
+      if(e.note) mon(v, 'tnote', esc(e.text ?? ''));
+      else panelBlock(v, { ...e, id: undefined });
+    }
+  };
 
   if(h.total > h.data.length) {
     mon(v, 'idle', `\u2026 ${h.total - h.data.length} earlier messages not shown`);
@@ -446,9 +483,13 @@ function history(v, h) {
   for(const m of h.data) {
     const text = textOf(m.content);
 
-    if(m.role == 'user') {
-      mon(v, 'ev-request', `&gt; ${esc(clip(text))}`);
-      term(v, `> ${clip(text)}\n`);
+    upto(m.i ?? 0);
+    if(m.role == 'system') {
+      mon(v, 'tsystem', `<span class="label">system</span>${fold(text, 4)}`);
+      term(v, `[system] ${text}\n`);
+    } else if(m.role == 'user') {
+      mon(v, 'ev-request', `&gt; ${fold(text)}`);
+      term(v, `> ${text}\n`);
     } else if(m.role == 'assistant') {
       if(text) {
         mon(v, 'answer', hl(text));
@@ -465,27 +506,24 @@ function history(v, h) {
     }
   }
 
+  upto(Infinity);
   mon(v, 'idle', '\u2014 saved history above, live below');
   term(v, '--- live ---\n');
 }
 
-/* ---- verbose: the session's own switch (/verbose on|off = Ctrl-O), the page follows its reply ---- */
-
-function setVerboseState(v, on) {
-  v.verbose = on;
-  if(isShown(v)) paintVerbose();
-}
+/* ---- verbose: this page's own switch; the TUI's /verbose does not move it, and verbose-only panels are always sent ---- */
 
 function paintVerbose() {
-  const on = views.get(shown)?.verbose;
-  $('verbose').classList.toggle('on', !!on);
-  $('verbose').textContent = on == null ? 'Verbose ?' : `Verbose ${on ? 'on' : 'off'}`;
+  $('verbose').classList.toggle('on', webVerbose);
+  $('verbose').textContent = `Verbose ${webVerbose ? 'on' : 'off'}`;
 }
 
 function toggleVerbose() {
-  const v = views.get(shown);
-
-  if(v) sendMsg({ type: 'input', session_id: v.id, data: `/verbose ${v.verbose ? 'off' : 'on'}\n` });
+  webVerbose = !webVerbose;
+  try { localStorage.setItem('phalanx-web-verbose', webVerbose ? '1' : '0'); } catch {}
+  document.body.classList.toggle('web-verbose', webVerbose);
+  for(const v of views.values()) v.verbose = webVerbose;
+  paintVerbose();
 }
 
 /* ---- AST intercept ---- */
@@ -579,7 +617,7 @@ function select(id) {
 
 /* ---- right pane: the inspector tabs, state per session (v.insp), see doc/ARCHITECTURE.md "Web inspector" ---- */
 
-const RTABS = ['diff', 'git', 'status', 'net', 'context', 'ast'];
+const RTABS = ['diff', 'git', 'status', 'net', 'quota', 'context', 'ast'];
 let rtab = 'status';
 
 function showRtab(name) {
@@ -663,6 +701,23 @@ function renderStatus(v) {
   $('rstatus').innerHTML = (v.insp.status ?? []).map(ansiHtml).join('\n') || '(no data yet)';
 }
 
+/* the gateway quota: the month budget and the models used today, a meter per window */
+function renderQuota(v) {
+  const q = v.insp.quota;
+  if(!q) return void ($('rquota').innerHTML = '<div class="empty">(no gateway quota: needs a gateway with a dashboard session)</div>');
+
+  const pct = (u, l) => l > 0 ? Math.round(100 * u / l) : null;
+  const cell = w => {
+    if(!w) return '<td>-</td>';
+    const p = pct(w.used, w.limit);
+    return `<td><span class="bar"><i style="width:${Math.min(100, p ?? 0)}%"></i></span> ${p == null ? fmtK(w.used) : `${p}% ${fmtK(w.used)}/${fmtK(w.limit)}`}</td>`;
+  };
+  const rows = q.rows.map(r => `<tr><td class="pv">${esc(r.id)}</td>${cell(r.rpm)}${cell(r.rpd)}${cell(r.tpm)}${cell(r.month)}</tr>`).join('');
+  const t = q.total ? `<div class="muted">month: ${pct(q.total.used, q.total.budget)}% ${fmtK(q.total.used)} / ${fmtK(q.total.budget)} budgeted tokens used</div>` : '';
+
+  $('rquota').innerHTML = `${t}<table class="msgs"><thead><tr><th>model</th><th>req/min</th><th>req/day</th><th>tok/min</th><th>month tok</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
 function renderContext(v) {
   const c = v.insp.context;
   if(!c) return void ($('rcontext').innerHTML = '<div class="empty">(no data yet)</div>');
@@ -700,7 +755,7 @@ function renderAst(v) {
   $('asttree').innerHTML = astNode(a.ast, undefined, blocked);
 }
 
-const RENDER = { diff: renderDiff, git: renderGit, status: renderStatus, context: renderContext, ast: renderAst };
+const RENDER = { diff: renderDiff, git: renderGit, status: renderStatus, quota: renderQuota, context: renderContext, ast: renderAst };
 
 /* redraws the tabs that `keys` touch (all when omitted) from the state of session v */
 function renderInspect(v, keys) {
@@ -711,6 +766,7 @@ function renderInspect(v, keys) {
   if(has('diff')) renderDiff(v);
   if(has('git')) renderGit(v);
   if(has('status')) renderStatus(v);
+  if(has('quota')) { renderQuota(v); paintQuota(v); }
   if(has('context')) renderContext(v);
   if(has('ast')) renderAst(v);
 }
@@ -726,8 +782,10 @@ function updateTelemetry(v, t) {
 }
 
 function paintQuota(v) {
+  const t = v.insp.quota?.total;
+  if(t?.budget > 0) v.quota = Math.round(100 * t.used / t.budget);
   $('quota').style.width = `${v.quota ?? 0}%`;
-  $('quotalabel').textContent = v.quota == null ? '-' : `${v.quota}% of daily tokens`;
+  $('quotalabel').textContent = v.quota == null ? '-' : `${v.quota}% of ${v.insp.quota?.total ? 'monthly' : 'daily'} tokens`;
 }
 
 /* ---- network pane: lws sockets pushed once a second, rates worked out here ---- */

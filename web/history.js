@@ -3,6 +3,7 @@
 import fs from 'fs';
 
 export const HISTORY_KEEP = 200;   // messages sent on attach; the page says how many are older
+export const LOG_KEEP = 400;       // panel and note lines of transcript.jsonl (lib/session/transcript.js)
 const cacheDirs = () => ['phalanx', 'ollama-repl'].map(n => `${process.env.XDG_CACHE_HOME || `${process.env.HOME}/.cache`}/${n}`);
 const readJson = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
@@ -41,18 +42,46 @@ export function historyDir(info) {
   return found.sort((a, b) => b.at - a.at)[0]?.d ?? '';
 }
 
-/* the saved conversation and the saved verbose setting of a session, or null */
+/* the TUI log besides the conversation (panels, notes, reasoning): the last LOG_KEEP lines of transcript.jsonl, a later line with the same id replaces the earlier one */
+export function loadLog(d) {
+  let text = '';
+  try { text = fs.readFileSync(`${d}/transcript.jsonl`, 'utf8'); } catch { return []; }
+
+  const byId = new Map();
+  const out = [];
+
+  for(const line of text.split('\n').slice(-LOG_KEEP * 3)) {
+    let ev;
+    try { ev = JSON.parse(line); } catch { continue; }
+
+    if(ev.id && byId.has(ev.id)) out[byId.get(ev.id)] = ev;
+    else {
+      if(ev.id) byId.set(ev.id, out.length);
+      out.push(ev);
+    }
+  }
+
+  return out.slice(-LOG_KEEP);
+}
+
+/*
+ * the saved conversation (system messages and full prompts included, `i` = its index), the TUI log lines (`n` = the
+ * message count when printed: it belongs before message n) and the saved verbose setting of a session, or null
+ */
 export function loadHistory(info) {
   const d = historyDir(info);
   const conv = d && readJson(`${d}/session.json`);
 
   if(!conv?.messages) return null;
 
-  const shown = conv.messages.filter(m => m.role != 'system');
+  const all = conv.messages.map(({ role, content, name, toolCalls }, i) => ({ i, role, content, name, toolCalls }));
+  const data = all.slice(-HISTORY_KEEP);
+  const from = data[0]?.i ?? 0;
+
   return {
-    total: shown.length,
-    data: shown.slice(-HISTORY_KEEP).map(({ role, content, name, toolCalls }) => ({ role, content, name, toolCalls })),
+    total: all.length,
+    data,
+    log: loadLog(d).filter(e => (e.n ?? 0) >= from),
     verbose: readJson(`${d}/state.json`)?.settings?.verbose ?? null,
   };
 }
-

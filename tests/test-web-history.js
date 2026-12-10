@@ -38,5 +38,18 @@ const h = loadHistory({ name: 'qwen3', root: proj });
 check('messages and verbose', h.total === 1 && h.data[0].content === 'new' && h.verbose === true);
 check('null when there is none', loadHistory({ name: 'q', root: `${tmp}/nope` }) === null);
 
+const dir = historyDir({ name: 'work', root: proj });
+fs.writeFileSync(`${dir}/session.json`, JSON.stringify({ messages: [{ role: 'system', content: 'sys' }, { role: 'user', content: 'u1\nu2' }] }));
+fs.writeFileSync(`${dir}/transcript.jsonl`, [
+  { n: 1, id: 'p1', title: 'reasoning', text: 'a' },
+  { n: 1, note: true, text: 'noted' },
+  { n: 1, id: 'p1', title: 'reasoning', text: 'ab' },
+].map(e => JSON.stringify(e)).join('\n') + '\nnot json\n');
+
+const w = loadHistory({ name: 'work', root: proj });
+check('system message is kept with its index', w.data[0].role === 'system' && w.data[0].i === 0 && w.data[1].i === 1);
+check('a later line of the same id replaces the earlier', w.log.length === 2 && w.log[0].text === 'ab');
+check('a bad line is skipped, the note kept', w.log[1].note === true);
+
 rmSync(tmp, { recursive: true, force: true });
 console.log('test-web-history: ok');

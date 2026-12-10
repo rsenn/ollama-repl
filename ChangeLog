@@ -1,5 +1,35 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* BUGS: grep-broken-pipe-in-run-command.
+
+	* lib/session/transcript.js (Transcript): new, panels and notes as
+	transcript.jsonl.
+	* repl.js (mirrorLive, flushLive, livePanel): live panels go to the web
+	throttled; panels and notes are journaled; verbose-only ones always sent.
+	* web/history.js (loadLog, loadHistory): system messages, full prompts,
+	the log lines with their message position.
+	* web/app.js, web/style.css (history, panelBlock, toggleVerbose): backlog,
+	live panel redraw, the page's own verbose switch.
+	* tests/test-web-history.js, doc/ARCHITECTURE.md, lib/agent/control-socket.js.
+
+	* lib/gateway/freellm.js (quotaText): the table drops probe, tok/min,
+	req/min before the model name is cut. (quotaData): the quota as data.
+	* lib/agent/inspect.js (inspectPayload), repl.js: `quota` in the
+	inspector payload.
+	* web/console.html, web/app.js (renderQuota, paintQuota): Quota tab; the
+	sidebar bar follows the month budget.
+
+	* lib/look.js (setNoteSink, note, card, waveNote): each note copies its
+	plain text to a sink.
+	* repl.js (mirrorPanel, showPanel, reportLine, backgroundReport): panels
+	and notes go to the control clients as `activity` phases `panel` and `note`.
+	* lib/agent/control-socket.js, web/app.js (panelBlock, activity): the
+	web Monitor draws them as cards and dim lines.
+	* tests/test-note-sink.js, doc/ARCHITECTURE.md: test; decision.
+
+	* doc/PLAN.md (I7), TODO.md: idea of a context breakdown block in the Status
+	pane; TODO.md also notes the TUI/web log discrepancy found.
+
 	* CMakeLists.txt (PHALANXD_SERVICE_DIR), runit/phalanxd/run.in: on
 	Termux (a cached /var/service too) the service dir is $PREFIX/var/service and the service runs as
 	the Termux user (no chpst, no /run/user); setup lines come from cmake.

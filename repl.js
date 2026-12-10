@@ -71,6 +71,7 @@ import { elideOldTurns, elideToBudget } from './lib/agent/context-trim.js';
 import { AttachStore } from './lib/attach/attachments.js';
 import { readClipboardImage, readAttachmentFile } from './lib/attach/clipboard.js';
 import { modalityOf, loadModalities, capabilitiesOf } from './lib/gateway/modalities.js';
+import { Transcript } from './lib/session/transcript.js';
 import { replayChunks } from './lib/session/replay.js';
 import { agentColor, agentConsole, agentLines, AGENT_INK } from './lib/agent-colors.js';
 import { TOOLS, capLines, executeTool, resetJournal, undoJournal, writeCount } from './lib/agent/tool-requests.js';
@@ -150,7 +151,7 @@ import { isHarnessError } from './lib/agent/harness-error.js';
 import { done as doneQuip, slotQuip } from './lib/tui/quips.js';
 import { setDisplayRoot, relPaths, paintMarks } from './lib/rel-path.js';
 import { colorArgs, colorContent, colorResult, colorJson, colorMeta, colorReasoning, lastLines, fg, HEADER, HINT, THEME } from './lib/tui/rawcolor.js';
-import { quotaPanel, file, highlight, note, card, controlNote, remoteText, replyMark, remoteMark, waveNote, banner, gradientRule, helpPanel, numberedDiff, toolLine, toolCallLine, toolResult, meter, pctCell, modeBadge, panel, reportPanel, shortPath } from './lib/look.js';
+import { setNoteSink, quotaPanel, file, highlight, note, card, controlNote, remoteText, replyMark, remoteMark, waveNote, banner, gradientRule, helpPanel, numberedDiff, toolLine, toolCallLine, toolResult, meter, pctCell, modeBadge, panel, reportPanel, shortPath } from './lib/look.js';
 import { stripAnsi } from 'terminal';
 import { enableCapabilities, queryCapabilities } from 'terminal/capabilities';
 import { keyValue, statusBar } from 'terminal/widgets';
@@ -1208,9 +1209,62 @@ const keepPanel = (title, text) => panels.push({ title: stripAnsi(title), text }
 /** the columns a table has inside a panel of the TUI (0 = no limit) */
 const panelInner = () => (tui?.active ? tui.width - 5 : 0);
 
+/* what the web console gets of the TUI log: `activity` phases 'panel' and 'note' on the control socket, and the same
+   lines in transcript.jsonl (lib/session/transcript.js) for its history; verbose-only panels are always sent, the web
+   decides by its own verbose switch */
+let journal = null;
+let journalN = () => 0;
+let panelSeq = 0;
+const livePending = new Map(); /* id -> the journal line of a live panel's latest text, written at idle */
+
+const panelEvent = (title, text, kind, id) => ({ n: journalN(), ...(id ? { id } : {}), title: stripAnsi(title), text: stripAnsi(String(text)), vonly: kind === 1 });
+
+/** a finished panel: sent and kept */
+function mirrorPanel(title, text, kind = 0) {
+  const ev = panelEvent(title, text, kind);
+  control?.activity('panel', ev);
+  journal?.add(ev);
+}
+
+/** a live panel's state: sent at most every 250 ms (the latest wins), kept when the turn is idle */
+function mirrorLive(id, title, text, kind) {
+  const ev = panelEvent(title, text, kind, id);
+  const sending = livePending.has(id) && livePending.get(id).sending;
+  livePending.set(id, { ev, sending });
+  if(sending) return;
+
+  livePending.get(id).sending = true;
+  setTimeout(() => {
+    const e = livePending.get(id);
+    if(!e) return;
+    e.sending = false;
+    control?.activity('panel', e.ev);
+  }, 250);
+  control?.activity('panel', ev);
+}
+
+/** writes the live panels' last states to the journal (the turn is over) */
+function flushLive() {
+  for(const [id, e] of livePending) {
+    control?.activity('panel', e.ev);
+    journal?.add(e.ev);
+  }
+  livePending.clear();
+}
+
+/* notes and cards are copied as 'note' activity, except while a report command's output is captured into its own panel */
+let capturing = false;
+setNoteSink((text, kind) => {
+  if(capturing) return;
+  const ev = { n: journalN(), note: true, text, kind };
+  control?.activity('note', ev);
+  journal?.add(ev);
+});
+
 /** a panel at most half the screen high into the transcript, the full text kept */
-function showPanel(title, text, { kind = 0, ...opts } = {}) {
+function showPanel(title, text, { kind = 0, mirror = true, ...opts } = {}) {
   const n = keepPanel(title, text);
+  if(mirror) mirrorPanel(title, text, kind);
   /* no transcript to replay from outside the TUI: verbose-only panels print only while verbose is on */
   if(!tui?.active && kind === 1 && !ui.verbose) return;
   const render = () => panel(title, text, tui.width, { max: Math.max(6, Math.floor(tui.rows / 2) - 4), more: k => `… ${k} more lines · /view ${n} shows all`, ...opts });
@@ -1308,6 +1362,8 @@ function livePanel(title, text, { kind = 0, tail = false, ...opts } = {}) {
     return panel(t, [...above, ...lines.slice(top, top + m), ...below].join('\n'), tui.width, { max: Infinity, ...opts, ...o });
   };
   const id = tui.openPanel(render(title, text), kind);
+  const pid = `p${++panelSeq}`;
+  mirrorLive(pid, title, text, kind);
   /* the side pane or a resize changes the width: draw it again */
   tui.onPanelWidth(id, () => render(...last));
 
@@ -1333,6 +1389,7 @@ function livePanel(title, text, { kind = 0, tail = false, ...opts } = {}) {
     },
     update(t, x, o) {
       panels[n - 1] = { title: stripAnsi(t), text: x };
+      mirrorLive(pid, t, x, kind);
       tui.updatePanel(id, render(t, x, o));
     },
   };
@@ -1598,7 +1655,7 @@ async function chatRoundOnce(client, messages, opts, abortRef, chatOptions = {})
   if(panes) {
     /* a round of tool calls is titled by them, the stats of a plain request are in the title otherwise */
     const called = [...new Set(messages.slice(from).flatMap(m => (m.toolCalls ?? m.tool_calls ?? []).map(tc => tc.name ?? tc.function?.name)))];
-    showPanel(called.length ? `→ ${client.model} · tool call ${called.map(n => `\`${n}\``).join(', ')}` : `→ ${client.model} · ${messages.length} messages, ${fmtNum(totalChars(messages))} chars, ${chatOptions.tools?.length ?? 0} tools${from ? `, ${messages.length - from} new` : ''}`, messagesText(messages.slice(from)) || '(nothing new)', { type: 'request', kind: 1 });
+    showPanel(called.length ? `→ ${client.model} · tool call ${called.map(n => `\`${n}\``).join(', ')}` : `→ ${client.model} · ${messages.length} messages, ${fmtNum(totalChars(messages))} chars, ${chatOptions.tools?.length ?? 0} tools${from ? `, ${messages.length - from} new` : ''}`, messagesText(messages.slice(from)) || '(nothing new)', { type: 'request', kind: 1, mirror: false });
   } else if(verbose) console.log(dim(`-> ${client.model}: ${messages.length} messages, ${fmtNum(totalChars(messages))} chars, ${chatOptions.tools?.length ?? 0} tools${opts.stream ? ', streamed' : ''}${chatOptions.toolChoice ? `, tool_choice ${chatOptions.toolChoice}` : ''}`));
 
   /* verbose: reasoning text as it streams, dim, before the reply */
@@ -4819,6 +4876,8 @@ async function main() {
   usageSession = cacheKey;
   usageProvider = opts.label ?? opts.provider;
   agent.log = new SessionLog(sessionFile(cacheKey, 'session.log'));
+  journal = new Transcript(sessionFile(cacheKey, 'transcript.jsonl'));
+  journalN = () => agent.messages.length;
   agent.resetFiles(opts.model, opts.root, `${sessionDir(cacheKey)}/diffs`);
   agent.store = new SessionStore(sessionFile(cacheKey, 'session.json'));
 
@@ -6728,14 +6787,17 @@ async function main() {
     let text = '';
 
     stdout.puts = s => ((text += s), true);
+    capturing = true;
     try {
       await runLine(line);
     } finally {
       stdout.puts = puts;
+      capturing = false;
     }
 
     if(!text.trim()) return;
     control?.output(stripAnsi(text));
+    mirrorPanel(prompt, text);
 
     const n = keepPanel(prompt, text);
     tui.write(reportPanel(prompt.length > 40 ? prompt.slice(0, 39) + '…' : prompt, text, tui.width, { max: Math.max(6, tui.rows - 12), more: k => `… ${k} more lines · /view ${n} shows all` }) + '\n');
@@ -6824,6 +6886,7 @@ async function main() {
   };
 
   repl.onIdle = () => {
+    flushLive();
     control?.activity('idle');
     control?.event({ type: 'ready' });
   };
@@ -7141,6 +7204,7 @@ async function main() {
             git: split.git ?? '',
             status: statusPane(80),
             root: opts.root,
+            quota: gateway?.enabled ? gateway.quotaData() : null,
           });
           const patch = changedKeys(lastInspect, next);
           lastInspect = next;

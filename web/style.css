@@ -304,3 +304,13 @@ table.msgs tr.base td { color:var(--mute); }
 #pane-network .chip.socks { background:#7c3aed; color:#fff; } #pane-network .chip.direct { background:#16a34a; color:#04130a; } #pane-network .chip.mixed { background:#d97706; color:#1a1100; }
 #pane-network .legend { margin-bottom:6px; } #pane-network .sock hr { border:0; border-top:1px solid rgba(255,255,255,.18); margin:4px 0; }
 #pane-network .up { color:#a3e635; } #pane-network .down { color:#7dd3fc; } #pane-network .subj { color:#fbbf24; } #pane-network .tail { color:#a3e635; } #pane-network .ok { color:#4ade80; }
+
+/* panels and notes of the TUI log (activity 'panel' / 'note', transcript.jsonl) */
+.transcript-entry.tpanel { border:1px solid var(--mute, #666); border-radius:6px; padding:8px 8px 4px; margin-top:12px; position:relative; white-space:pre-wrap; }
+.transcript-entry.tpanel .label { position:absolute; top:-9px; left:8px; background:var(--bg); padding:0 4px; color:var(--mute, #888); font-size:11px; }
+.transcript-entry.tpanel::before, .transcript-entry.tnote::before, .transcript-entry.tsystem::before { content:none; }
+.transcript-entry.tnote { color:var(--mute, #888); font-size:12px; }
+.transcript-entry.tsystem { border:1px dashed var(--mute, #666); border-radius:6px; padding:8px; margin-top:12px; position:relative; white-space:pre-wrap; color:var(--mute, #888); }
+.transcript-entry.tsystem .label { position:absolute; top:-9px; left:8px; background:var(--bg); padding:0 4px; font-size:11px; }
+.transcript-entry.vonly { display:none; }
+body.web-verbose .transcript-entry.vonly { display:block; }

@@ -640,3 +640,29 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 14:10 - roman
 
 > the alt+3 "status" sidepane should also show in-progress briefs/compactions that are in progress (but no progress bar there.. and in the Web UI , merge the info of "Status" [Image #20] and "Overview" [Image #21] into a single "Status" pane ... and in the TUI we'll have an additional "Context" pane (Alt+5) [Image #22]
+
+## 2026-12-10 17:10 - roman
+
+> the "phalanx" session doesn't show the same in the log on TUI and on Web... please investigate that discrepancy
+
+## 2026-12-10 17:25 - roman
+
+> record the idea to have a context in "Status" pane like this to PLAN.md and TODO.md [Image #3]
+
+## 2026-12-10 17:40 - roman
+
+> do "Panels and notes"
+
+## 2026-12-10 17:55 - roman
+
+> the /gateway quota shortens the name too much.... [Image #4]  and it should show the quota pane on the web UI [Image #5]
+
+## 2026-12-10 18:20 - roman
+
+> mirror live panels...    include reasoning, system messages and prompts in saved history...  (basically all else that is shown in the TUI log)
+
+> (same turn, extended) in the Web UI: mirror live panels... include reasoning, system messages and prompts in saved history... (basically all else that is shown in the TUI log) .... do a backlog when attaching later... panels the TUI shows only in verbose mode should always be streamed to the Web UI.... verbose mode in TUI has to be decoupled from verbose mode in Web UI.... Web may be verbose, while TUI is not
+
+## 2026-12-10 18:50 - roman
+
+> we got a broken pipe error...  note this in BUGS [Image #6]
