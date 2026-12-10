@@ -666,3 +666,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 18:50 - roman
 
 > we got a broken pipe error...  note this in BUGS [Image #6]
+
+## 2026-12-10 19:05 - roman
+
+> ensure to show the spinner and quips of local work in the web UI

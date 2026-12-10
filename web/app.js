@@ -124,6 +124,8 @@ function scroll() {
 
 const SPIN_FRAMES = ['\u2598', '\u259d', '\u2597', '\u2596'];
 const SPIN_PHASE = { request: 'waiting', reasoning: 'reasoning', answer: 'streaming', toolcall: 'tool', toolresult: 'thinking' };
+/* the net records' phases are quip phases already, except this one */
+const JOB_PHASE = { 'tool-call': 'tool', idle: 'thinking' };
 let quips = null;   // the module of lib/tui/quips.js, null until loaded (the spinner then shows plain "working")
 
 import('./quips.js').then(m => { quips = m; }, () => {});
@@ -142,7 +144,7 @@ function spin() {
   const elapsed = Date.now() - (job ? job.t0 : v.t0);
   v.nextQuip ??= quips?.slotQuip();
 
-  el.textContent = `${SPIN_FRAMES[Math.floor(elapsed / 120) % SPIN_FRAMES.length]} ${v.nextQuip?.(SPIN_PHASE[job ? job.phase : v.phase] ?? 'thinking', elapsed) ?? 'working'}\u2026${job ? ` ${job.label}` : ''} ${(elapsed / 1000).toFixed(0)}s`;
+  el.textContent = `${SPIN_FRAMES[Math.floor(elapsed / 120) % SPIN_FRAMES.length]} ${v.nextQuip?.((job ? JOB_PHASE[job.phase] ?? job.phase : SPIN_PHASE[v.phase]) ?? 'thinking', elapsed) ?? 'working'}\u2026${job ? ` ${job.label}` : ''} ${(elapsed / 1000).toFixed(0)}s`;
 }
 
 setInterval(spin, 120);
@@ -573,7 +575,7 @@ function decide(approved) {
 function renderSessions() {
   $('sessions').innerHTML = sessions.map(s => {
     const v = views.get(s.id);
-    const cls = [s.id == shown ? 'active' : '', v?.busy ? 'busy' : '', v?.attn ? 'attn' : ''].join(' ');
+    const cls = [s.id == shown ? 'active' : '', v?.busy || v?.netReq?.some(r => !r.done) ? 'busy' : '', v?.attn ? 'attn' : ''].join(' ');
     return `<li data-id="${esc(s.id)}" class="${cls}"><span class="dot ok"></span>${esc(s.name)}${s.model ? ` <span class="muted">${esc(s.model)}</span>` : ''}${s.mock ? ' <span class="muted">(mock)</span>' : ''}${v?.attn ? ' !' : ''}</li>`;
   }).join('');
 
@@ -939,7 +941,7 @@ function connect() {
       case 'history': history(v, m); break;
       case 'event': sessionEvent(v, m.data); break;
       case 'telemetry': updateTelemetry(v, m.data); break;
-      case 'net_state': v.net = m.data; v.netReq = m.requests ?? []; v.netCards = m.cards; if(isShown(v)) { updateNet(m.data, v.netReq, v.netCards); renderOverview(v); } break;
+      case 'net_state': v.net = m.data; v.netReq = m.requests ?? []; v.netCards = m.cards; if(isShown(v)) { updateNet(m.data, v.netReq, v.netCards); renderOverview(v); } renderSessions(); break;
       case 'theme': applyTheme(m.data); break;
       case 'inspect': Object.assign(v.insp, m.data); if(isShown(v)) renderInspect(v, Object.keys(m.data)); break;
     }

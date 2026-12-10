@@ -1215,6 +1215,7 @@ const panelInner = () => (tui?.active ? tui.width - 5 : 0);
 let journal = null;
 let journalN = () => 0;
 let panelSeq = 0;
+const processTag = Date.now().toString(36); /* ids stay unique across restarts: the transcript keeps the last line of an id */
 const livePending = new Map(); /* id -> the journal line of a live panel's latest text, written at idle */
 
 const panelEvent = (title, text, kind, id) => ({ n: journalN(), ...(id ? { id } : {}), title: stripAnsi(title), text: stripAnsi(String(text)), vonly: kind === 1 });
@@ -1250,6 +1251,7 @@ function flushLive() {
     journal?.add(e.ev);
   }
   livePending.clear();
+  control?.endLive();
 }
 
 /* notes and cards are copied as 'note' activity, except while a report command's output is captured into its own panel */
@@ -1362,7 +1364,7 @@ function livePanel(title, text, { kind = 0, tail = false, ...opts } = {}) {
     return panel(t, [...above, ...lines.slice(top, top + m), ...below].join('\n'), tui.width, { max: Infinity, ...opts, ...o });
   };
   const id = tui.openPanel(render(title, text), kind);
-  const pid = `p${++panelSeq}`;
+  const pid = `p${processTag}-${++panelSeq}`;
   mirrorLive(pid, title, text, kind);
   /* the side pane or a resize changes the width: draw it again */
   tui.onPanelWidth(id, () => render(...last));

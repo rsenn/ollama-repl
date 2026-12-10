@@ -29,15 +29,10 @@ scripts that talk to the gateway use `FREELLMAPI_URL` and `FREELLMAPI_KEY`, neve
 
 In progress (a detour from the one above it; postponed parts are named):
 
-- **TUI/web log discrepancy** (found 2026-12-10): panels and notes are mirrored to the web Monitor now (`activity` phases
-  `panel`/`note`, built 2026-12-10; `/restart` the sessions and `phalanxd`, then check `/brief` and `/model health` in the web;
-  remove when seen). Still open: a backlog on attach (the web starts empty at the attach, Raw too; idea: send
-  `replayChunks` output), and the history replay of the web differs from the TUI's (system messages, clipped prompts).
 - **Web gaps vs the TUI** (listed 2026-12-10; built: Quota tab, live panels, backlog from `transcript.jsonl`, system messages,
   full prompts, web-only Verbose; `/restart` + `sv restart phalanxd`, then check; remove when seen). Still open: the sidebar
-  MODEL ROUTING table is the hard-coded `ROUTES` mock; the Raw view has no backlog; a live panel still running at the attach
-  is missing until idle; pickers (`/model next`, `/model health`, `/sessions`), `/view` pager and theme editor are TUI only;
-  the Alt-key split-pane choice is not synced; spinner and quips of local work not checked in the web.
+  MODEL ROUTING table is the hard-coded `ROUTES` mock; the Raw view has no backlog; pickers (`/model next`, `/model health`, `/sessions`), `/view` pager and theme editor are TUI only;
+  the Alt-key split-pane choice is not synced.
 - **I7 Context breakdown in the Status pane** (idea 2026-12-10, `doc/PLAN.md` I7, not started): a "Context" block like Claude
   Code's /context: `13% used  67.4K / 500K`, stacked bar, rows per part (system prompt, tools, skills, brief, files,
   messages, reasoning, free space, compaction buffer) with tokens and share; same data as `lib/tui/context-view.js`.

@@ -1,5 +1,11 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent/control-socket.js (activity, endLive, #accept): the live
+	panels still running are sent to a client that connects mid-turn.
+	* repl.js (livePanel, flushLive): panel ids unique per process.
+	* web/app.js (spin, JOB_PHASE, renderSessions): the spinner of local
+	work says a quip of the request's own phase; the session list shows it busy.
+
 	* BUGS: grep-broken-pipe-in-run-command.
 
 	* lib/session/transcript.js (Transcript): new, panels and notes as

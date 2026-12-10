@@ -1976,7 +1976,8 @@ round is not mirrored (the `request` phase is it).
 The same lines go to `transcript.jsonl` of the session (`lib/session/transcript.js`; live panels at idle, `flushLive`), `n` =
 messages in the conversation then. `web/history.js` returns them with the conversation (system messages and full prompts
 included, long ones folded by the page) and `history()` in `web/app.js` puts each before message `n`: that is the backlog
-of a page that attaches later, and it survives `/restart`. A live panel still running at the attach is missing until idle.
+of a page that attaches later, and it survives `/restart`. A live panel still running at the attach comes from the control
+socket itself (`#live`, sent after `hello`, cleared by `endLive()` when the journal gets it at idle).
 
 Verbose is decoupled: verbose-only panels (`vonly`) are always sent; the page hides them with CSS until its own Verbose
 button is on (kept in localStorage). The TUI's `/verbose` and Ctrl-O do not move it, and its button does not send `/verbose`.
