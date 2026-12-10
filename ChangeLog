@@ -1,5 +1,9 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* repl.js (statusPane, subAgentLines): the "sub-agent: MODEL @ host"
+	lines use the light blue of the net pane's sub-agent cards (theme key
+	net.sub), not green, which the running state below already uses.
+
 	* repl.js (model health): the table cuts only Says and Quota / Reset
 	when it is too wide (the flex list held column indices that no
 	longer matched); Model is shown up to 36 cells, Probe and Providers

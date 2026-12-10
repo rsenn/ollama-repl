@@ -544,3 +544,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 10:20 - roman
 
 > (screenshot: reply mark line, blank line, reply text, three blank lines before the next tool line) the problem with the padding around the reply mark and the reply text hasn't been fixed yet... what were you gonna do against it?
+
+## 2026-12-10 10:40 - roman
+
+> (screenshot: status pane) color the "● sub-agent: qwen3:4b-instruct @ localhost:11434" line differently.. because green is already used below... maybe multiple colors, or maybe a light-blue .. i dunno...

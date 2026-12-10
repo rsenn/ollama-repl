@@ -1080,7 +1080,8 @@ function subAgentLines(kv, width = 40) {
   if(!subAgentInfo && !rows.length) return [];
 
   const out = ['', '\x1b[1msub-agents\x1b[0m'];
-  if(subAgentInfo) out.push(`\x1b[32m● ${subAgentInfo}\x1b[0m`);
+  /* the colour of the sub-agent cards of the net pane (theme key net.sub), not the green of "running" below */
+  if(subAgentInfo) out.push(`${fgSgr(getColor('PANEL.net.sub'))}● ${subAgentInfo}\x1b[0m`);
 
   for(const r of rows.slice(-5).reverse()) {
     const state = r.state === 'running' ? `${fgSgr(OK)}● running\x1b[0m` : r.ok ? `${fgSgr(OK)}✓ done\x1b[0m` : `${fgSgr(ERROR)}✗ failed\x1b[0m`;
@@ -1097,7 +1098,8 @@ function statusPane(width) {
   const p = processInfo();
   const color = { idle: '2', you: '33', tool: '35' }[phase.name] ?? '32';
   const kv = (k, v) => `\x1b[38;2;45;212;191m${k.padEnd(10)}\x1b[0m ${v}`;
-  const out = [`\x1b[1;${color}m● ${phaseText() ?? 'idle'}\x1b[0m`, kv('for', fmtMs(Date.now() - phase.since)), ''];
+  const head = phase.name === 'sub-agent' ? `\x1b[1m${fgSgr(getColor('PANEL.net.sub'))}` : `\x1b[1;${color}m`;
+  const out = [`${head}● ${phaseText() ?? 'idle'}\x1b[0m`, kv('for', fmtMs(Date.now() - phase.since)), ''];
 
   if(m) {
     out.push(kv('request', `${m.requested ?? '?'}${m.routedVia ? ` → ${m.routedVia}` : ''}`));
