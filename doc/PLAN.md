@@ -105,7 +105,7 @@ One real session each; the unit tests only cover the helpers. Do these in a live
 | C3 | **Key restriction** `/model key:ID,ID`: the status mark, `/route` refusal, a warning for keys sharing a platform. | S |
 | C4 | **Proxy and Tor**: `autoExit` when all keyless providers are exhausted (10 minute gap, the pane, `exploreKeylessAgain`), `/proxy keyless fix` end to end, the proxy policy (keyless and multi-key via proxy, single key direct, enable on exhaustion), the PATCH/DELETE key calls against the live gateway, the `SOCKS`/`DIRECT` chips against real sockets. Tune the 10 minute gap and the "all exhausted" rule from what is seen. | M |
 | C5 | **Exploration**: a tier 0/1 sweep (`/model explore nemotron*`), the diagnosis steps, the "provider busy" display (`12k?`), takeover end to end (`considerTakeover`: a better model appears while a request runs; the pause, the handoff, the question), the prompt-cache question for the fixed needles. | M |
-| C6 | **Terminal pass** (one sitting, a real terminal, plus tmux): net pane (colours, chips, clipping), split-pane keys F2/Shift-F2/Alt-1..4/Alt-0/Alt-\\ and the Ctrl-X chords, live panels, tool call panels (`⚙ NAME · running`), the `/model` chooser filter and scrolling pickers, `/brief save`, sync frames and the undo at exit, the reply colour `REPLY`, the reasoning panel with a long text (the `fg` fix), verbose Ctrl-O on and off. | M |
+| C6 | **Terminal pass** (one sitting, a real terminal, plus tmux): net pane (colours, chips, clipping), split-pane keys F2/Shift-F2/Alt-1..5/Alt-0/Alt-\\ and the Ctrl-X chords (Alt-5 `/split context`), the net pane against the web one (same kinds, route chips and colours, host:port on request lines), the status pane's `local work` section during a brief and its colours, the spinner and quips during `/brief`, the pane divider after heavy output, live panels, tool call panels (`⚙ NAME · running`), the `/model` chooser filter and scrolling pickers, `/brief save`, sync frames and the undo at exit, the reply colour `REPLY`, the reasoning panel with a long text (the `fg` fix), verbose Ctrl-O on and off. | M |
 | C7 | **Local models**: Ollama and Gemini `onMeta` token counts (`tests/test-client-usage.js` is mock only) and the record of a failed request for them; `OllamaClient` with `tools` and its streaming `tool_calls`; `/brief` built by the local summarizer. | M |
 | C8 | **Agents**: `spawn_agent` with `kind`, the read-only switch (no write tool leaks), sub-client destroyed on failure, a worker waiting for approval, `restart_harness` as a model tool call, the self-edit dialog and SELF_NOTES use, `ask_user` by a live model, the repeat guard `MAX_REPEAT_ROUNDS`, the standby switch-over on a real 429/5xx, `phalanx-ctl monitor` (`waiting` event, two clients, a client that stops reading). | L |
 | C9 | **Bridge** (`--provider bridge`): names and the context meter in `/model list`, the standby switch-over, strength "unknown", the "/min" in `x-ratelimit-*` of the status line, the report of the prompt that stopped accepting input after "OpenAI connection failed: dropped" (check `/proc/<pid>/fd/0` of the bridge child if it happens again). | M |
@@ -179,8 +179,9 @@ Harness side (H) unless marked G.
   directories are not migrated; provider debug logs (`lib/logger.js`) still go to the cwd; add unit tests for
   `lib/session/session-cache.js` and the env parser.
 - **G6. Local-model panels (M).** `/handoff`, `/compact`, `/handoff-model` summaries and `/each` use local-model calls
-  (`lib/failover/handoff.js`) without the verbose panels, and they go through `localTrace`, not `watchNet`, so the net pane's
-  compaction type needs them labelled; `/brief` panels show whole documents (up to the 8k-token window, behind
+  (`lib/failover/handoff.js`) without the verbose panels, and (checked 2026-12-10 for `/brief` only, which now goes through `watchNet` with the `brief` label, so it has its
+  net card, the status pane's local work line and the spinner) the other jobs may still bypass `watchNet`: check each
+  and label it; `/brief` panels show whole documents (up to the 8k-token window, behind
   `/view N`): add panels and labels, cap the brief panel.
 
 ## H. Terminal UI
@@ -208,7 +209,7 @@ Harness side (H) unless marked G.
   `/last` panel and the plain `--verbose` lines are not coloured; the unified diff of an edit tool call is not shown
   as a diff in the call panel; panels are kept for the whole session (`HISTORY_MAX`, oldest drop first); Ctrl-O in the
   non-TUI mode shows only new traffic.
-- **H7. Small things (S each).** `/context` subcommands for `/log`; a switch for the quips; the "thinking:" label;
+- **H7. Small things (S each).** `/context` subcommands for `/log`; a switch for the quips (they now also run during `/brief` and other local-model work, in the TUI and the web); the "thinking:" label;
   a live in-transcript scroll of the latest panel (the pager covers it); an entry in `chat-repl.js` for terminals that
   send other sequences for Alt-PgUp/PgDn; the TUI start pushes the screen into the scrollback (needs a cursor position
   query before the REPL owns stdin); `/js` output and Tab lists come from the base REPL; the status line is clipped,

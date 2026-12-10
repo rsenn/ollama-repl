@@ -18,6 +18,8 @@
 	window meter.
 	* lib/agent/inspect.js, web/app.js (ansiHtml): the web status keeps the
 	colours (SGR to HTML). tests/test-inspect.js follows.
+	* doc/PLAN.md (C6, G6, H7): Alt-5, the local-work spinner and pane
+	lines, net pane parity added to what the terminal pass checks.
 	* web/console.html, web/app.js: Overview merged into Status (status
 	text, git diff, sockets, vfs); Status is the first shown tab.
 	* lib/tui/tui.js (#paintDivider, #paneFrame): the pane divider column
