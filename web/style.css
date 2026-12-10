@@ -58,7 +58,8 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 #sessions li { cursor:pointer; }
 #sessions li.busy .dot { background:var(--amber); }
 #sessions li.attn { color:var(--amber); }
-#monitor { font-family:monospace; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+#monitor { font-family:monospace; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; overflow-x:hidden; }
+#middle[data-view="monitor"] { overflow-x:hidden; }
 #monitor .content > div > div { margin:4px 0; }
 .ev-request { color:var(--mute); }
 .ev-request .model { color:#58a6ff; }
@@ -330,4 +331,15 @@ body.web-verbose .vlong { display:inline; }
 .qwin .n { color:var(--mute); text-align:right; white-space:nowrap; }
 
 /* unicode art: its paragraph in a fixed-width font that has the box and block glyphs, same size as the text around */
-.art, pre.art { font-family:'DejaVuSansM Nerd Font', 'DejaVuSansMono Nerd Font', 'DejaVu Sans Mono', monospace; font-size:inherit; line-height:1.2; white-space:pre; display:inline-block; vertical-align:top; font-variant-ligatures:none; }
+.art, pre.art { max-width:100%; overflow:hidden; font-family:'DejaVuSansM Nerd Font', 'DejaVuSansMono Nerd Font', 'DejaVu Sans Mono', monospace; font-size:inherit; line-height:1.2; white-space:pre; display:inline-block; vertical-align:top; font-variant-ligatures:none; }
+
+/* scrollbars: flat, square, thin, in the theme's colours (--bg, --line, --mute; --tool-color on hover).
+   Chromium and Safari take the pseudo elements; Firefox only has the two standard properties (thin, two colours) */
+::-webkit-scrollbar { width:8px; height:8px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:var(--bg); border-left:1px solid var(--line); border-radius:0; }
+::-webkit-scrollbar-thumb { background:var(--mute); border:0; border-radius:0; min-height:24px; min-width:24px; }
+::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background:var(--tool-color); }
+::-webkit-scrollbar-button { display:none; width:0; height:0; }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width:thin; scrollbar-color:var(--mute) var(--bg); }
+}

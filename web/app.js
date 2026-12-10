@@ -587,14 +587,23 @@ function decide(approved) {
 
 /* ---- left pane and select: sessions ---- */
 
+/* the markup last written, so a redraw that changes nothing leaves the DOM alone: rewriting the open session dropdown
+   on every activity event made it jitter */
+const painted = new Map();
+const paint = (el, html) => {
+  if(painted.get(el.id) === html) return;
+  painted.set(el.id, html);
+  el.innerHTML = html;
+};
+
 function renderSessions() {
-  $('sessions').innerHTML = sessions.map(s => {
+  paint($('sessions'), sessions.map(s => {
     const v = views.get(s.id);
     const cls = [s.id == shown ? 'active' : '', v?.busy || v?.netReq?.some(r => !r.done) ? 'busy' : '', v?.attn ? 'attn' : ''].join(' ');
     return `<li data-id="${esc(s.id)}" class="${cls}"><span class="dot ok"></span>${esc(s.name)}${s.model ? ` <span class="muted">${esc(s.model)}</span>` : ''}${s.mock ? ' <span class="muted">(mock)</span>' : ''}${v?.attn ? ' !' : ''}</li>`;
-  }).join('');
+  }).join(''));
 
-  $('sessionpick').innerHTML = sessions.map(s => `<option value="${esc(s.id)}"${s.id == shown ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
+  paint($('sessionpick'), sessions.map(s => `<option value="${esc(s.id)}"${s.id == shown ? ' selected' : ''}>${esc(s.name)}</option>`).join(''));
 }
 
 /* the session shown before the reload (kept per browser) */
