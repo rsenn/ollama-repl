@@ -1,5 +1,13 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* repl.js (runToolLoop): a call the model writes as text after any
+	guard withdrew the tools (round limit, repeats, stall) runs, up to
+	ROUND_GRACE times per loop; the note names the guard.
+	* lib/reply-trim.js (callHider), repl.js (chatRoundOnce): New. The
+	XML form of a text call (<tool_call>, <function=NAME>) is not
+	printed while the reply streams.
+	* tests/test-reply-trim.js, doc/ARCHITECTURE.md: callHider, grace.
+
 	* repl.js (runToolLoop, ROUND_GRACE): when only the round limit ended
 	the loop and the model still wrote a call as text, the call runs and
 	the limit moves up one round, at most 3 times; the repeat and stall

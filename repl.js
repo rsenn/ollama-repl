@@ -142,7 +142,7 @@ import { Tui } from './lib/tui/tui.js';
 import { exitAfterNewnym, exitIp, measure, newExit, proxied, proxySettings, setProxyEnabled, torHost } from './lib/gateway/proxy-probe.js';
 import { PORT_NAMES, netState, ownSockets, pollDelay, processInfo } from './lib/project/resources.js';
 import { MarkdownStream } from './lib/tui/markdown.js';
-import { replyTrimmer } from './lib/reply-trim.js';
+import { replyTrimmer, callHider } from './lib/reply-trim.js';
 import { isHarnessError } from './lib/agent/harness-error.js';
 import { done as doneQuip, slotQuip } from './lib/tui/quips.js';
 import { setDisplayRoot, relPaths, paintMarks } from './lib/rel-path.js';
@@ -1612,6 +1612,8 @@ async function chatRoundOnce(client, messages, opts, abortRef, chatOptions = {})
     if(opts.stream) {
       let first = true;
       const trim = replyTrimmer(!!chatOptions.continuation);
+      /* a call written as XML text is not printed: it runs (or is refused with a note) as a tool line */
+      const hide = callHider();
       let answered = '';
       let chars = 0;
       let chunks = 0;
@@ -1625,8 +1627,9 @@ async function chatRoundOnce(client, messages, opts, abortRef, chatOptions = {})
         chars += token.length;
         progress(chars, ++chunks);
         control?.activity('answer', { text: token });
+        const visible = hide.push(token);
         /* blank tokens before the text (a model that opens with "\n" and then calls a tool) draw nothing: no lone reply mark */
-        if(first && !token.trim()) return;
+        if(first && !visible.trim()) return;
         if(first) {
           if(panes) showReasoning();
           if(!tui?.active) stopSpinner(); // in the TUI it runs on in its own row until the round is done
@@ -1637,12 +1640,14 @@ async function chatRoundOnce(client, messages, opts, abortRef, chatOptions = {})
         }
 
         /* the reply starts on the mark's line and ends at its last word */
-        const shown = trim(token);
+        const shown = trim(visible);
         if(!shown) return;
         stdout.puts(md ? md.push(shown) : shown);
         stdout.flush();
       });
 
+      const held = !first ? trim(hide.flush()) : '';
+      if(held) stdout.puts(md ? md.push(held) : held);
       if(md && !first) stdout.puts(md.end());
 
       if(first) stopSpinner(); // no text token ever arrived to stop it (empty or tool-only reply)
@@ -2388,16 +2393,18 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
     } else if(!result.toolCalls?.length) {
       /* the tools-withdrawn round: a call written as text is not run, but the stop must not be silent */
       const text = extractTextToolCalls(result.content, tools);
-      if(text.toolCalls && repeatRounds < MAX_REPEAT_ROUNDS && !stalled && graceUsed < ROUND_GRACE) {
-        /* only the round limit ended the loop: the call the model wrote as text runs, one more round */
+      if(text.toolCalls && graceUsed < ROUND_GRACE) {
+        /* a guard withdrew the tools: the call the model wrote as text runs anyway, one more round (at most ROUND_GRACE times) */
         graceUsed++;
         Object.assign(result, text);
-        if(!opts.quiet) console.log(note(`round limit: the model's call written as text (${text.toolCalls.map(tc => tc.name).join(', ')}) runs, extra round ${graceUsed} of ${ROUND_GRACE}`));
+        if(!opts.quiet) console.log(note(`${repeatRounds >= MAX_REPEAT_ROUNDS ? 'repeat guard' : stalled ? 'stall guard' : 'round limit'}: the model's call written as text (${text.toolCalls.map(tc => tc.name).join(', ')}) runs, extra round ${graceUsed} of ${ROUND_GRACE}`));
       } else if(text.toolCalls) {
         result.content = text.content;
         if(!opts.quiet) console.log(note(`the model's next call (${text.toolCalls.map(tc => tc.name).join(', ')}) was not run`));
       }
     }
+    /* the XML of a text call is not printed while streaming: one that could not be read must not vanish */
+    if(!result.toolCalls?.length && /<tool_call>|<function=[\w.-]+>/.test(result.content ?? '') && !opts.quiet) console.log(note('the model wrote a tool call as text that could not be read (unknown tool or broken format); it was not run', 'warn'));
 
     messages.push({ role: 'assistant', content: result.content, ...(result.toolCalls ? { toolCalls: result.toolCalls } : {}) });
     log.reply(result.content, client.model);
