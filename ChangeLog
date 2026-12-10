@@ -1,5 +1,22 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/agent-colors.js (agentColor, colorAgents, AGENT_INK): New.
+	Every sub-agent has a colour of its own from a pastel rainbow of
+	eight (55% saturation, 66% light); colorAgents puts every whole-word
+	agent-N in it and restores the colour in force afterwards.
+	* lib/tui/tui.js (#agentNames, #flushAgents, write, close): every
+	transcript write colours agent-N names; a tail that may still
+	become one (streamed tokens: "agent", "-", "12") waits up to 40 ms
+	for the next write.
+	* repl.js (statusPane, subAgentLines, agentChip, /split status):
+	the status pane lists the agents as chips on their own colour and no
+	longer lists the sockets (only the net pane polls them).
+	* tests/test-agent-colors.js: New.
+	* BUGS: agent-ids-from-two-counters.
+	* lib/tui/rewrap.js (sgrAfter, wrapLine, rewrapRows): use the
+	native sgrAfter, wrapCells and rewrapRows of the terminal module
+	(qjs-modules, 10000 rows 2.5 s -> 49 ms) when the running qjsm has
+	them; the JS versions stay as the fallback for an older qjsm.
 	* lib/tui/tui.js (#winch, WINCH_SETTLE_MS): a size change draws at
 	once and again 250 ms after the last one (a phone keyboard opening
 	sends several; stray pane border pieces stayed).
@@ -7,15 +24,26 @@
 	taken from the end of the history instead of filtering all of it;
 	with a pane open every scrolled write took 11 ms (3000 lines), now
 	1 ms.
+	* lib/session/replay.js (replayChunks, render, earlier): New. The
+	saved turns in chunks of whole turns, the newest first (about one
+	screen), older ones on demand; replayEntries uses the same render.
+	* lib/tui/tui.js (backfill, prependHistory, scrollBy, clear): a
+	scroll up past the top of the history draws the next older chunk
+	above it, wrapped at the current width; Ctrl-L drops the backlog.
+	* repl.js (resume): draws only the newest chunk and hands the rest
+	to tui.backfill.
+	* tests/test-replay.js, tests/test-tui-repaint.js: new checks.
+	* doc/ARCHITECTURE.md: "Lazy backfill" under "Replay on resume".
+	* lib/tui/session-browser.js (splitHeights, DETAIL_ROWS): the list
+	takes every row the details pane (12 rows) does not need, not 45%.
+	* tests/test-session-browser.js, doc/ARCHITECTURE.md: same.
 	* lib/tui/session-browser.js (COLUMN_GLYPH, headerRow, rowCells,
 	paintCell, columnWidths): the /sessions header cells carry a glyph
 	before the title (dropped when a filter or sort mark needs the room)
-	in the HEADER colour; the row cells are coloured by what they hold:
-	key ACCENT, age TIMES, messages NUMBERS, project FILE, title PROSE,
-	model in its strength colour (modelColor option), missing MUTED.
+	in the HEADER colour; the row cells are quiet: TEXT gray, the title
+	PROSE, missing MUTED (colouring by content was too wild).
 	Age and Msgs columns one cell wider. rowCells is New, rowText uses it.
 	* lib/ansi.js (fgSgr): New.
-	* repl.js (/sessions): passes modelColor.
 	* tests/test-session-browser.js: new and adapted checks.
 	* doc/ARCHITECTURE.md: "Colour" in the session browser section.
 	* tools/triage.js (--min-edits, --max-edits, --sort, sessions,

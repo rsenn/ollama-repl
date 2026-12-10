@@ -6,12 +6,13 @@ const check = (what, ok) => {
   if(!ok) throw new Error(`test-session-browser: ${what}`);
 };
 
-/* heights: header, rule and key line take 3; list about 45%, details at least 6 */
+/* heights: header, rule and key line take 3; the details take 12 (6 at least), the list the rest */
 for(const rows of [10, 14, 24, 40, 60]) {
   const h = splitHeights(rows);
   check(`heights ${rows}`, h.list >= 3 && h.list + h.detail === Math.max(2, rows - 3) && (h.detail >= 6 || rows < 12));
 }
 check('24 rows', splitHeights(24).list === 9 && splitHeights(24).detail === 12);
+check('a tall window gives the list the rest', splitHeights(60).list === 45 && splitHeights(60).detail === 12 && splitHeights(60, 1).list === 44);
 
 /* scrolling keeps the cursor in the window and the window inside the list */
 check('cursor below', scrollOffset(12, 0, 5, 30) === 8);
@@ -155,15 +156,11 @@ check('no match: no current session', b.current === null);
 check('Esc Esc in the rows clears the filters first', b.key('\x1b\x1b') === true && b.filters.size === 0 && b.shown.length === 3 && b.isOpen);
 check('Esc Esc with none closes', b.key('\x1b\x1b') === false && !b.isOpen);
 
-/* colours: each cell in the colour of what it holds, the model by its strength, a missing value muted */
+/* colours: cells in the text gray, the title darker, a missing value muted */
 const cells = rowCells(many[1], columnWidths(200, many), { now, home: '/home/u' });
-const paint = (id, s = many[1], mc = () => '#112233') => paintCell(cells.find(c => c.id === id), s, mc);
-check('cells keep their width', cells.every(c => c.text.length >= 3) && cells.map(c => c.id).join() === 'key,age,msgs,model,project,title');
-check('the model gets the colour modelColor gives', paint('model').startsWith('\x1b[38;2;17;34;51m') && paint('model').includes('qwen'));
-check('age, messages, project differ', new Set([paint('age'), paint('msgs'), paint('project')].map(x => x.slice(0, 20))).size === 3);
-const noModel = { ...many[1], model: undefined };
-const noModelCells = rowCells(noModel, columnWidths(200, many), { now });
-check('a missing value is muted', paintCell(noModelCells.find(c => c.id === 'model'), noModel, () => '#112233').slice(0, 19) === paint('model', many[1], () => null).slice(0, 19));
-check('a throwing modelColor does not break the row', paint('model', many[1], () => { throw new Error('x'); }).includes('qwen'));
+const paint = id => paintCell(cells.find(c => c.id === id));
+check('cells in screen order', cells.map(c => c.id).join() === 'key,age,msgs,model,project,title');
+check('the columns share one gray, the title another', paint('key').slice(0, 19) === paint('model').slice(0, 19) && paint('key').slice(0, 19) === paint('project').slice(0, 19) && paint('title').slice(0, 19) !== paint('key').slice(0, 19));
+check('a missing value is muted', paintCell({ id: 'model', text: '-    ' }).slice(0, 19) !== paint('model').slice(0, 19));
 
 console.log('test-session-browser: ok');

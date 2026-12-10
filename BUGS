@@ -36,3 +36,7 @@
 - stop-wording-after-slash-stop (repl.js:6288): after /stop the closing line still says "stopped (Esc x3 or Ctrl-C x2): the loop was interrupted"; it should name the command that was used. seen 2026-12-09 in a real terminal.
 
     (run a long prompt, type /stop)
+
+- agent-ids-from-two-counters (repl.js:2072, lib/agent/background-agents.js:21): a background sub-agent gets its id from BackgroundAgents (agent-N, listed by /agents and the status pane) and spawnAgent takes another agent-N from agentSeq for the file lock, and read-only agents take none; the numbers drift apart, so the name in "Sub-agent not run: agent-1 is still changing ..." can be another agent than the agent-1 of /agents. found while giving agents their colours, 2026-12-10.
+
+    (start a read-only background agent, then two writing ones; compare the lock message with /agents)

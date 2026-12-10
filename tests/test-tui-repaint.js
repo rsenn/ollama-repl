@@ -75,4 +75,29 @@ check('the pane is not written again by a scroll', !s.includes('PANE-'));
 check('the newest line is on screen', s.includes(`line ${tui.rows + 3}`));
 
 tui.close();
+
+/* backfill: a scroll up past the top draws the next older chunk, the position counts from the bottom */
+{
+  const path2 = `${process.env.TMPDIR ?? '/tmp'}/phalanx-test-backfill-${Date.now()}.out`;
+  const out2 = open(path2, 'w');
+  const t2 = new Tui({ status: () => 'status', out: out2, mouse: false });
+  t2.start();
+  for(let i = 0; i < 40; i++) t2.write(`newest ${i}\n`);
+  const chunks = [[{ kind: 0, text: 'older A1\nolder A2' }, { kind: 0, text: '\x1b[31mred\nstill red\x1b[0m' }], [{ kind: 0, text: 'oldest B1' }]];
+  let asked = 0;
+  t2.backfill = w => (asked++, chunks.shift() ?? null);
+  check('backfill: nothing asked before a scroll', asked === 0);
+  t2.scrollBy(-1);
+  check('backfill: not asked while the history is enough', asked === 0);
+  t2.scrollBy(-100);
+  check('backfill: asked when the top was reached', asked >= 1);
+  t2.scrollBy(-100);
+  check('backfill: the older chunks are there, then done', asked === 3 && t2.backfill === null);
+  out2.flush();
+  const shown = loadFile(path2);
+  check('backfill: older text drawn', shown.includes('oldest B1') && shown.includes('older A1'));
+  check('backfill: the colour carries to the next row of an entry', /\x1b\[31mstill red/.test(shown));
+  t2.close();
+}
+
 console.log('test-tui-repaint: ok');

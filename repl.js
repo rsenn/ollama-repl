@@ -66,7 +66,8 @@ import { startShellUi } from './lib/tui/shell-ui-server.js';
 import { astDetail, harnessAvailable } from './lib/agent/shell-ast.js';
 import { directEdit } from './lib/agent/direct-edit.js';
 import { elideOldTurns, elideToBudget } from './lib/agent/context-trim.js';
-import { replayEntries } from './lib/session/replay.js';
+import { replayChunks } from './lib/session/replay.js';
+import { agentColor, AGENT_INK } from './lib/agent-colors.js';
 import { TOOLS, capLines, executeTool, resetJournal, undoJournal, writeCount } from './lib/agent/tool-requests.js';
 import { looksLikeBindingPrompt, bindingContext } from './lib/project/binding-context.js';
 import { fileMode, SKIP_DIRS } from './lib/match.js';
@@ -145,7 +146,7 @@ import { quotaPanel, file, highlight, note, card, controlNote, remoteText, reply
 import { stripAnsi } from 'terminal';
 import { enableCapabilities, queryCapabilities } from 'terminal/capabilities';
 import { keyValue, statusBar } from 'terminal/widgets';
-import { piped, dim, red, green, wrapHanging } from './lib/ansi.js';
+import { piped, dim, red, green, wrapHanging, bgSgr, fgSgr } from './lib/ansi.js';
 import { keySectionTitles, keysText } from './lib/tui/keys-help.js';
 
 import { ENTRIES as THEME_ENTRIES, defaultColor, getColor, loadTheme, panelTheme, saveTheme, ACCENT, ARROWS, CYAN, ERROR, FUCHSIA, GREY, OK, onThemeChange, SHELL_STRING, SHELL_VAR, SLATE, SPENT, WARN, WHITE } from './lib/palette.js';
@@ -1046,20 +1047,23 @@ function contextLines(width, kv) {
   out.push(kv('up', fmtMs(Date.now() - SESSION_T0)));
   out.push(kv('requests', `${t.requests}${t.failed ? ` \x1b[31m(${t.failed} failed)\x1b[0m` : ''}${t.fallbacks ? ` \x1b[2m${t.fallbacks} fallbacks\x1b[0m` : ''}`));
   out.push(kv('tokens', `↑ ${fmtNum(t.prompt)}  ↓ ${fmtNum(t.completion)}${t.cached ? ` \x1b[2m${fmtNum(t.cached)} cached\x1b[0m` : ''}`));
-  return [...out, ''];
+  return out;
 }
+
+/** an agent's id on its own colour, as a chip: agent-3 in dark ink on the agent's pastel */
+const agentChip = id => `${bgSgr(agentColor(/\d+/.exec(id)?.[0]))}${fgSgr(AGENT_INK)} ${id} \x1b[0m`;
 
 /* sub-agents for the status pane: the one running in the foreground, then the background ones (newest 5) */
 function subAgentLines(kv) {
   const rows = bgAgents.list();
   if(!subAgentInfo && !rows.length) return [];
 
-  const out = ['\x1b[1msub-agents\x1b[0m'];
+  const out = ['', '\x1b[1msub-agents\x1b[0m'];
   if(subAgentInfo) out.push(`\x1b[32m● ${subAgentInfo}\x1b[0m`);
 
   for(const r of rows.slice(-5).reverse()) {
     const state = r.state === 'running' ? '\x1b[32m● running\x1b[0m' : r.ok ? '\x1b[2m✓ done\x1b[0m' : '\x1b[31m✗ failed\x1b[0m';
-    out.push(`${r.id} \x1b[2m${r.kind}\x1b[0m ${state} \x1b[2m${fmtMs(r.ms)}\x1b[0m`, `  \x1b[2m${r.task.replace(/\s+/g, ' ').slice(0, 60)}\x1b[0m`);
+    out.push(`${agentChip(r.id)} \x1b[2m${r.kind}\x1b[0m ${state} \x1b[2m${fmtMs(r.ms)}\x1b[0m`, `  \x1b[2m${r.task.replace(/\s+/g, ' ').slice(0, 60)}\x1b[0m`);
   }
 
   if(rows.length > 5) out.push(`\x1b[2m(${rows.length - 5} older: /agents)\x1b[0m`);
@@ -1082,17 +1086,7 @@ function statusPane(width) {
     out.push('');
   }
 
-  out.push(...contextLines(width, kv), ...subAgentLines(kv), '');
-
-  out.push(`\x1b[1msockets\x1b[0m \x1b[2m(lws)\x1b[0m`);
-  for(const so of split.sockets) {
-    const port = /:(\d+)$/.exec(so.peer)?.[1];
-    const name = PORT_NAMES[port] ?? '';
-    out.push(`tcp  ${so.state.padEnd(6)} ${so.peer}${name ? ` \x1b[2m(${name})\x1b[0m` : ''}`);
-    out.push(`     \x1b[2m↑ ${fmtBytes(so.sent)} ↓ ${fmtBytes(so.received)}${so.rtt != null ? ` rtt ${so.rtt}ms` : ''}\x1b[0m`);
-  }
-  if(!split.sockets.length) out.push('\x1b[2m(none open)\x1b[0m');
-
+  out.push(...contextLines(width, kv), ...subAgentLines(kv));
   out.push('', `\x1b[1mprocess\x1b[0m`, kv('memory', p.rssKB ? fmtBytes(p.rssKB * 1024) : '-'), kv('fds', p.fds ?? '-'));
   return out;
 }
@@ -4778,7 +4772,11 @@ async function main() {
     if(!opts.resume) console.log(note(`resumed session from ${agent.store.path}: ${agent.messages.length} messages`, 'resume'));
 
     /* the scrollback of the earlier run is gone: draw the saved messages again (not sent to the model) */
-    if(tui?.active && !opts.quiet && !opts.failsafe) for(const { kind, text } of replayEntries(agent.messages, { width: tui.width })) inKind(kind, () => console.log(text));
+    if(tui?.active && !opts.quiet && !opts.failsafe) {
+      const replay = replayChunks(agent.messages, { width: tui.width, lines: tui.rows });
+      for(const { kind, text } of replay.newest) inKind(kind, () => console.log(text));
+      tui.backfill = replay.older; /* the older turns are drawn when the user scrolls up to them */
+    }
   } else if(!opts.failsafe && (opts.label !== 'bridge' || opts.scan)) {
     console.log(note(`scanning project layout...`, 'wait'));
 
@@ -5101,12 +5099,14 @@ async function main() {
       if(arg === 'status' || arg === 'net') {
         const poll = async () => {
           if(split.mode !== arg) return;
-          try {
-            split.sockets = ownSockets();
-          } catch(e) {
-            split.sockets = [];
+          if(arg === 'net') {
+            try {
+              split.sockets = ownSockets();
+            } catch(e) {
+              split.sockets = [];
+            }
+            annotateRates(split.sockets);
           }
-          if(arg === 'net') annotateRates(split.sockets);
           tui.drawPane();
           split.timer = setTimeout(poll, pollDelay(net.active.length));
         };
@@ -5319,7 +5319,6 @@ async function main() {
           ownKey: cacheKey,
           readSession,
           home: getenv('HOME') ?? '',
-          modelColor: id => (id && id !== '-' ? strengthColor(tierOf(id)) : null),
           onLoad: async key => {
             saveSession();
             console.log(note(`loading session ${key} ...`));

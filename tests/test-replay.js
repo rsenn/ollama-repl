@@ -1,5 +1,5 @@
 /* test-replay.js: a resumed session's messages become transcript entries for the scrollback */
-import { replayEntries } from '../lib/session/replay.js';
+import { replayEntries, replayChunks } from '../lib/session/replay.js';
 
 const check = (what, ok) => {
   if(!ok) throw new Error(`test-replay: ${what}`);
@@ -40,5 +40,23 @@ check('the header says how many are shown', strip(cut[0].text).includes('the las
 
 const sum = replayEntries([{ role: 'user', content: '[compacted] The conversation outgrew' }, { role: 'assistant', content: 'Understood - I will continue' }, { role: 'user', content: 'next' }]);
 check('a summary is one note, its ack is not drawn', strip(sum.map(x => x.text).join()).includes('summarized') && !/Understood/.test(strip(sum.map(x => x.text).join())));
+
+/* chunks: the newest turns first, older ones on demand, whole turns, the "earlier" rule on the oldest chunk */
+const turns = [];
+for(let i = 1; i <= 30; i++) turns.push({ role: 'user', content: `question ${i}` }, { role: 'assistant', content: '', toolCalls: [{ id: `t${i}`, name: 'read_file', args: { path: `f${i}` } }] }, { role: 'tool', name: 'read_file', toolCallId: `t${i}`, content: 'x' }, { role: 'assistant', content: `answer ${i}` });
+const plainOf = es => es.map(x => strip(x.text)).join('\n');
+const rc = replayChunks(turns, { width: 80, lines: 20 });
+const first = plainOf(rc.newest);
+check('chunk: the newest turn is in the first chunk', first.includes('question 30') && first.includes('answer 30') && first.endsWith('── now ──'));
+check('chunk: not everything at once', !first.includes('question 1\n') && !first.includes('earlier in this session'));
+check('chunk: a call keeps its result (path shown)', first.includes('path=f30'));
+let next = rc.older(80);
+check('chunk: the older chunk ends right before the newest', next && plainOf(next).includes('answer 2') && !plainOf(next).includes('question 30'));
+let all = plainOf(rc.newest) + plainOf(next);
+for(let k = 0; k < 20 && (next = rc.older(80)); k++) all = plainOf(next) + '\n' + all;
+check('chunk: the oldest chunk starts with the earlier rule and nothing is lost', all.startsWith('── earlier in this session (120 messages') && all.includes('question 1\n') && rc.older(80) === null);
+check('chunk: the turns are in order', all.indexOf('question 2\n') < all.indexOf('question 3\n') && all.indexOf('question 29') < all.indexOf('question 30'));
+check('chunk: a short session is one chunk', replayChunks(msgs, { lines: 20 }).older(80) === null && plainOf(replayChunks(msgs, { lines: 20 }).newest).startsWith('── earlier'));
+check('chunk: nothing saved', replayChunks([]).newest.length === 0 && replayChunks([]).older() === null);
 
 console.log('test-replay: ok');

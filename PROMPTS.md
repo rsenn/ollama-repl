@@ -423,3 +423,27 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 02:50 - roman
 
 > use some more unicode art for the /sessions table headers... (screenshot of the sessions browser) color the text in the columns according to the theme.. (e.g. color paths, color model names after their strength rating, color times like times, counts like counts
+
+## 2026-12-10 03:05 - roman
+
+> let the upper table (sessions list, screenshot) occupy more of the height.. let it occupy as much as is left that the lower pane doesn't need
+
+## 2026-12-10 03:15 - roman
+
+> well, the text coloring of that table is too wild.... either we make the colors paler in the (default) theme, or we go back to gray... (but the title is a good dark gray, keep this)
+
+## 2026-12-10 03:30 - roman
+
+> can we make that the refilling of the session log is not done all at once, only one screen full, and that it is filled on scrolling up?
+
+## 2026-12-10 03:50 - roman
+
+> could we do the 3 things in a generic enough way, so it could be integrated into /home/roman/Sources/quickjs/qjs-modules/ ?
+
+## 2026-12-10 04:20 - roman
+
+> talk to the qjs-modules session, it should implement it (done; phalanx now uses the native wrapCells/rewrapRows/sgrAfter from terminal when the running qjsm has them)
+
+## 2026-12-10 04:40 - roman
+
+> give the sub-agents their own colors... use a slightly desaturated (pastel-colors, but not too pale) rainbow to give them colors... then always color "agent-N" strings with their color.... and in the "status" sidepane, the listed agents have their color as background... (in other places agent-N receives a foreground color according to the subagents color)... ah, and the "status" sidepane shouldn't list sockets (screenshot of the status pane with the sub-agents list)

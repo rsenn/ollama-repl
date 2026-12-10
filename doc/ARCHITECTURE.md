@@ -262,7 +262,7 @@ restart snapshot of an installed copy keeps that shape: `snap/bin/phalanx`, `sna
 | `lib/session/session-log.js` | `SessionLog`: plain-text transcript. |
 | `lib/agent/direct-edit.js` | `directEdit`: the tool subset and round cap of a `DIRECT EDIT TASK` prompt. Test: `tests/test-direct-edit.js`, `tests/test-tool-batching.js` (ranges, context, snippet). |
 | `lib/agent/context-trim.js` | `elideOldTurns`, `elideToBudget`, `isStub`: tool results cut to stubs. Test: `tests/test-context-trim.js`, `tests/test-read-dedupe.js`. |
-| `lib/session/replay.js` | `replayEntries`: the saved messages as transcript entries; a resumed session (and a restart) draws them into the scrollback. Test: `tests/test-replay.js`. |
+| `lib/session/replay.js` | `replayEntries`, `replayChunks`: the saved messages as transcript entries; a resumed session (and a restart) draws the newest screenful into the scrollback, the rest on scrolling up. Test: `tests/test-replay.js`. |
 | `lib/config.js` | `SETTINGS`, `globalSettings`, `setSetting`, `loadEnvFile`, `userSystemPrompt`, `writeConfigFile` (atomic write). |
 | `lib/session/persist.js` | `appendUsage`, `readUsage`, `saveQuota`, `loadQuota`, `flushPersist`, `trimLogs`. |
 | `lib/project/file-refs.js`, `lib/project/file-blocks.js`, `lib/project/file-exchange.js`, `lib/project/sent-files.js` | File names/globs in a prompt are attached; `File: path` blocks in a reply are written; diffs of what was exchanged. |
@@ -295,7 +295,7 @@ One file, in this order (use the names to navigate):
    `handoffHook`, `ctxWindowNow`. They are assigned inside `main()` and read by
    `chatRound`/`runToolLoop` (which are module-level functions, not closures).
 6. **Network and panels**: `watchNet`, `paneLines`, `statusPane` (the split
-   pane: phase, context, session, sub-agents, sockets), `showPanel`/`keepPanel`/`livePanel` (panels in the transcript,
+   pane: phase, context, session, sub-agents, process), `showPanel`/`keepPanel`/`livePanel` (panels in the transcript,
    `livePanel` can be updated later), `setVerbose`, `inKind`.
 7. **The turn engine** (≈980–1320): `providerFallback`, `waitUntil`,
    `backoff`, `chatRound`, `chatRoundOnce`, `elideOldToolResults`.
@@ -379,6 +379,14 @@ it works, and the new model's cache starts at 0 whatever we do).
 again. Prompts and replies as live; a tool call is one `●` line plus one `⎿` result line (kind 2), the full result a
 panel only the verbose view shows (kind 1), as live. Not drawn: the system prompt, the project scan, panels and
 slash command output (never saved). Results the context trimmer elided show their stub; compacted turns, one note.
+
+Lazy backfill (decided 2026-12-10): the resume draws only the newest turns, about one screenful (`replayChunks` in
+`lib/session/replay.js`, cut at user messages so a tool call and its result stay together). The older turns wait in the
+Tui (`tui.backfill = width => entries | null`) and are drawn above the existing history, at the width of that moment,
+when a scroll up reaches the top of what it holds (`Tui#scrollBy`, `Tui#prependHistory`); the view does not jump, the
+scroll position counts from the bottom. The "earlier in this session (N messages)" rule goes on top of the last chunk;
+Ctrl-L and /clear drop the backlog. The oldest chunk can be drawn only by scrolling, so the first screen is quick for a
+long session.
 
 **Interrupting (decided 2026-11-26).** A lone Esc while the harness works aborts the step that is running (the request,
 a wait, a tool) and the loop around it decides what comes next; a `/each` or `for_each` batch goes on with the next
@@ -1044,7 +1052,7 @@ input rows (grow with text); status rows (3). Everything printed with
   `/split [diff|git|status|net|off|next|prev]`; keys in `ChatREPL`:
   F2/Shift-F2, Alt-1..4, Alt-0, Alt-\\, Ctrl-X d/g/s/n/o/Tab (`SPLIT_CHORD`).
   `tui.width` excludes the pane; use `panelInner()` for table widths.
-  `status` and `net` read the process's sockets (`ownSockets()`, synchronous, no child process; decided 2026-12-08,
+  `net` reads (the status pane no longer shows sockets, 2026-12-10) the process's sockets (`ownSockets()`, synchronous, no child process; decided 2026-12-08,
   replaces the `ss` polling): `LWSContext.sockets()` (rule of 2026-11-26: the harness has no reference to the
   contexts its clients create, so the static is the way in) gives each connected socket, and its `tcpInfo` getter
   `{ state, bytesSent, bytesReceived, rtt, bufferedAmount }` (kernel TCP_INFO, cumulative) the counters. An entry is
@@ -1385,14 +1393,26 @@ A glob such as `tests/test-*.js` once matched about 60 files and the first 12 in
 - Unchanged: `MAX_DIR_FILES` 4, templates (`lib/{name}.c`, `<name>.c`) are not paths, generated and binary files
   are only named or skipped.
 
+Rewrap (2026-12-10): `lib/tui/rewrap.js` takes `sgrAfter`, `wrapCells` (as `wrapLine`) and `rewrapRows` from the `terminal`
+module when the running qjsm has them (qjs-modules `quickjs-textcode.c`, about 50x faster on a 10000-row history) and
+keeps its own JS copy as the fallback for an older qjsm, so the install does not depend on the qjsm version.
+
+Sub-agent colours (decided 2026-12-10): agent N has the colour `agentColor(N)` of `lib/agent-colors.js`, a pastel rainbow
+of eight (hues red, orange, yellow, green, teal, blue, violet, pink at about 55% saturation, 66% light; the ninth agent
+takes the first again). Every whole-word `agent-N` written to the transcript is coloured in it (`Tui#agentNames`, so
+tool results, notes, `/agents` and the model's replies alike); a tail that may still become a name ("agent", "agent-1")
+is held back up to 40 ms because a streamed token ends anywhere. The status pane (Alt-3) lists the agents as chips,
+dark ink on the agent's colour; it no longer lists sockets (the net pane, Alt-4, does).
+
 ### Session browser (decided 2026-11-26)
 
 `/sessions` in the TUI opens a full-screen browser (`lib/tui/session-browser.js`, hosted by `ChatREPL#openSessionBrowser`
 like the pager: alternate screen, keys go to it first, the mouse wheel is up/down). Without a TUI (piped, `--sessions`)
 and with `/sessions list` the same sessions are printed as the text table; `/sessions prune [DAYS]` is unchanged.
 
-- **Layout.** A header line, the **list** on top (about 45% of the rows, at least 3), a rule, the **details** of the
-  highlighted session below (the rest, at least 6), a key line. The list scrolls so the highlighted row is always
+- **Layout.** A header line, the **list** on top (decided 2026-12-10: all the rows the details do not need, at least 3), a
+  rule, the **details** of the highlighted session below (12 rows, `DETAIL_ROWS`: the 8 fixed lines and the last prompt and
+  reply; at least 6), a key line. The list scrolls so the highlighted row is always
   visible; the highlighted row has a background colour over the full width. Columns: marker (`*` running here, `●`
   running elsewhere), key, age, messages, model, project, title; each is cut to its width, the title takes what is left.
 - **Details** (for the highlighted row): key and name, state (this session, running in pid N, or saved), project,
@@ -1417,11 +1437,11 @@ and with `/sessions list` the same sessions are printed as the text table; `/ses
   filters are pure functions (`columnCells`, `viewOf`, `headerRow`) so they are tested without a terminal. Not in this
   version: the mouse, and sharing the code with the pager's `select` (which has filters but no sort yet).
 - **Colour (decided 2026-12-10).** The header cells carry the glyph of their detail label before the title (`◈ Key`,
-  `◷ Age`, `✉ Msgs`, `◇ Model`, `⌂ Project`, `❝ Title`), bold in the theme's `HEADER` colour. The cells of a row are coloured
-  by what they hold, from the theme: key `ACCENT`, age `TIMES`, messages `NUMBERS`, project `FILE`, title `PROSE`, a
-  missing value `MUTED`; the model in its strength colour as in `/model list` (the host passes `modelColor(id) -> '#rrggbb'`,
-  none: `MUTED`). The padding stays inside the cell so the highlighted row's background runs on. `rowCells()` is the one
-  place the cell texts are made; `rowText()` joins them plain, the browser paints them.
+  `◷ Age`, `✉ Msgs`, `◇ Model`, `⌂ Project`, `❝ Title`), bold in the theme's `HEADER` colour. The row cells are quiet:
+  `TEXT` gray, the title in the darker `PROSE` gray, a missing value `MUTED`. (A first version coloured every column by
+  what it holds, with models by strength; it was too wild next to the rest of the screen and was dropped.) The padding
+  stays inside the cell so the highlighted row's background runs on. `rowCells()` makes the cell texts; `rowText()` joins
+  them plain, the browser paints them with `paintCell()`.
 - **Load** switches this process to that session: it restarts like `/restart` but with `--name KEY` (the key is the
   session's directory name, so the saved conversation and settings come back), no `--resume`, no harness check (the code
   did not change). Its `--model` is dropped when the saved provider is the one running now (the session's own model comes
