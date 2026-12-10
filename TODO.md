@@ -29,11 +29,12 @@ scripts that talk to the gateway use `FREELLMAPI_URL` and `FREELLMAPI_KEY`, neve
 
 In progress (a detour from the one above it; postponed parts are named):
 
-- **W-net web persistence, net pane parity, spinner for local work, divider redraw** (built 2026-12-10, check in a real
-  session after install): web keeps the selected session (localStorage `phalanx.session`); net pane request lines show
-  host:port and the web draws the TUI's cards (`netCards`: kind, route, colours); spinner and quips during /brief and
-  other local-model calls (TUI `watchNet`, web from running requests); pane divider repainted on every rule draw.
-  Postponed: connections not owned by lws (plain `fetch`/curl) are not listed in either pane.
+- **W-net panes of the TUI and the web** (built 2026-12-10; `/restart` every session, then check; remove when seen): net pane
+  request lines with host:port, the web net pane drawn from the TUI's cards (`netCards`: kind, route, colours); spinner and quips
+  during /brief and other local-model calls; pane divider repainted on every rule draw; status pane with a `local work` section
+  and theme colours (TIMES, SIZES, TOKENS, NUMBERS, FILE, ACCENT; the web gets the same RGB); `/split context` (Alt-5); web
+  Overview merged into Status. Postponed: connections not owned by lws (plain `fetch`/curl) are in neither net pane; the
+  `/handoff`, `/compact`, `/each` calls may bypass `watchNet` (PLAN G6).
 - **S3 fluent progress bar for local-model work** (built 2026-12-10 for /brief and /brief explore; check in a real session, then remove): one bar in the transcript
   (a live panel, above the log lines) that fills 0-100% per step, e.g. per file condensed, with the estimate "~12s left";
   `progressBar` of `terminal/widgets`. The estimate is the step's chars over a learned chars/s (`lib/tui/fluent-progress.js`,
@@ -64,7 +65,6 @@ In progress (a detour from the one above it; postponed parts are named):
   `lib/tui/pager.js`). Open: scroll while dragging past an edge, a "select all" entry in the context menu (it does not open in
   a pager), a click on a header to focus its filter; the usage recording gaps (platform on failed rows, test-traffic flag,
   exploration history); theme editor: a click on a slider moving the focus to the picker (asked, not decided).
-- **W1 Web console session choice** (IN PROGRESS): choosing the displayed session (select + left list), see W-section.
 
 ## Next up (order of leverage; the detail of each ID is in its section)
 
@@ -135,12 +135,12 @@ Open decisions (the user):
 
 ## W. Web console and async asks
 
-- **W1** web remote-control console (`web/*`): (2) choosing the displayed session IN PROGRESS; (5) the real activity stream was only
+- **W1** web remote-control console (`web/*`): (2) the chosen session survives a reload (`localStorage`, built 2026-12-10); (5) the real activity stream was only
   checked with synthetic events, watch a live turn; the verbose button can be stale (Ctrl-O sends no event); history older than 200
   messages and sessions without `--name` are not covered; no `Bun.listen` under qjsm. Do not write to `web/index.html` (older generated page).
 - **W5** (H, S) installable web console + token login built 2026-12-10 (manifest, `sw.js`, icons, `auth.js`): install, `sv restart phalanxd`, run `--show-token`, sign in once under /phalanx/ and check the cookie survives a restart of the browser, the install prompt and that a new release replaces the cached shell. Postponed: maskable icon with safe-zone padding, push notifications.
-- **W4** (H, S) spinner and quips in the web console built 2026-12-10 (`spin()` in `web/app.js`): look at it in a browser during a live turn; install (`quips.js` is copied next to the page) and check the 404-free load. Postponed: a spinner per session in the left list.
-- **W2** web inspector (right-pane tabs): live data needs `/restart`. Postponed: the Net tab shows sockets only; the Diff tab has no syntax colour.
+- **W4** (H, S) spinner and quips in the web console built 2026-12-10 (`spin()` in `web/app.js`): look at it in a browser during a live turn; install (`quips.js` is copied next to the page) and check the 404-free load. It also runs during /brief and other local-model calls (from the running requests). Postponed: a spinner per session in the left list.
+- **W2** web inspector (right-pane tabs): live data needs `/restart`. Postponed: the Diff tab has no syntax colour.
 - **W3** async ask prompts (`phalanxd` restarted 2026-12-09). Postponed: a client `note` shows only in the transcript (not injected as a
   steer line); concurrent prompts need a queue of dialog views (`#dialog` is one slot); the web card is drawn in the Monitor view only.
 
