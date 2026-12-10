@@ -297,8 +297,23 @@ function panelBlock(v, ev) {
   if(isShown(v)) scroll();
 }
 
+/* the input line's placeholder: the suggested next prompt of the shown session, else the plain hint */
+function paintSuggest(v) {
+  $('input').placeholder = v?.suggest || 'message or command';
+}
+
 function activity(v, ev) {
   const { phase } = ev;
+  /* the prompt a yield_control proposes: put into the input when it is empty, else its grey placeholder and Tab takes it */
+  if(phase == 'suggest') {
+    v.suggest = String(ev.text ?? '');
+    /* the input is still empty: the prompt goes into it, to send or edit */
+    if(isShown(v) && !$('input').value && v.suggest) { $('input').value = v.suggest; v.suggest = ''; }
+    if(isShown(v)) paintSuggest(v);
+    return;
+  }
+  if(phase != 'idle' && !v.busy && v.suggest) { v.suggest = ''; if(isShown(v)) paintSuggest(v); }   // a new turn drops it
+
   const aside = phase == 'panel' || phase == 'note';   // printed by the TUI, not a step of the model
 
   /* a redraw of a live panel (same id) is not a new block: the answer keeps streaming into its pane */
@@ -637,6 +652,7 @@ function select(id) {
   setView(sessions.find(s => s.id == id)?.mock ? 'raw' : 'monitor');
   if(v.block) showBlock(v.block); else hideBlock();
   paintVerbose();
+  paintSuggest(v);
   renderSessions();
   scroll();
 }
@@ -1040,8 +1056,20 @@ $('inputbar').onsubmit = e => {
   mon(v, 'ev-request', `&gt; ${esc(text)}`);
   sendMsg({ type: 'input', session_id: v.id, data: `${text}\n` });
   $('input').value = '';
+  v.suggest = '';
+  paintSuggest(v);
 };
 $('input').onkeydown = e => {
+  const v = views.get(shown);
+
+  /* Tab on the empty line takes the suggested prompt, like the TUI */
+  if(e.key == 'Tab' && !e.shiftKey && !$('input').value && v?.suggest) {
+    e.preventDefault();
+    $('input').value = v.suggest;
+    v.suggest = '';
+    paintSuggest(v);
+    return;
+  }
   if(e.key == 'Enter' && !e.shiftKey) {
     e.preventDefault();
     $('inputbar').requestSubmit();

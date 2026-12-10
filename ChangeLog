@@ -1,5 +1,36 @@
 2026-12-11  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/tui/chat-repl.js (onPrefillChange), repl.js (main): the suggested
+	next prompt is kept in suggestion.txt of the session directory and
+	shown again after a /restart, until a prompt is sent or Tab takes it.
+	* lib/tui/chat-repl.js (#run): a slash command leaves the suggestion
+	standing, only a prompt to the model drops it.
+
+	* lib/tui/complete-popup.js (popupLines, popupKey): new; the Tab
+	completions as a box of at most 10 rows.
+	* lib/tui/chat-repl.js (showCompletions, #compKey): several candidates
+	open that box above the input line instead of printing the list into
+	the transcript; Tab/arrows choose, Enter or Right takes, Esc closes,
+	any other key closes it and is handled as usual.
+	* tests/test-complete-popup.js.
+
+	* lib/tui/chat-repl.js (setPrefill, #run): the suggested next prompt
+	is drawn as a dark grey ghost on the empty line, cursor at column 0,
+	Tab takes it; it is painted with render() (update() repainted only a
+	changed line, so the ghost never showed).
+	* tests/test-suggestion.js: the ghost is drawn at once.
+	* web/app.js (activity): the suggestion goes into an empty web input.
+
+	* repl.js (stepLog, /brief): the lines of one /brief run stream into a
+	single live pane titled `brief ARGS`, without the "brief: " prefix on
+	each line; the running step's line carries the bar (TUI and web).
+
+	* repl.js (prefillHook): the suggested next prompt of yield_control is
+	also sent on the control socket as the `suggest` activity.
+	* web/app.js (activity, paintSuggest, input keydown): it shows as the
+	input's placeholder, Tab on the empty line takes it, a new turn or a
+	sent line drops it.
+
 	* lib/tui/chat-repl.js (handleKey): Ctrl-X, an optional number, then
 	< or > moves the divider that many columns (default 2).
 	* repl.js (/keys, /help): the panels are live, made again at the new

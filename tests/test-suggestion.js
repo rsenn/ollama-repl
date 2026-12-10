@@ -1,8 +1,10 @@
-/* test-suggestion.js: the prompt a yield_control offers is only a dark grey proposal on the empty line: Tab takes it,
+/* test-suggestion.js: the prompt a yield_control offers is a dark grey proposal while the line is empty: Tab takes it,
    typing or a submit drops it. Headless: the Tui draws into a file. */
-import { open } from 'std';
+import { open, loadFile } from 'std';
 import { ChatREPL } from '../lib/tui/chat-repl.js';
 import { Tui } from '../lib/tui/tui.js';
+
+const readFile = f => loadFile(f) ?? '';
 
 const check = (what, ok) => {
   if(!ok) throw new Error(`test-suggestion: ${what}`);
@@ -15,6 +17,7 @@ tui.start();
 repl.tui = tui;
 
 repl.setPrefill('cover 5 more\nprojects');
+check('drawn on the empty line at once', readFile(path).includes('cover 5 more projects'));
 check('the line stays empty', repl.cmd === '');
 check('shown as ghost, newline made a space', repl.ghost() === 'cover 5 more projects');
 

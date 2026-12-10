@@ -940,50 +940,65 @@ const changes = [];
 const split = { mode: null, git: '', sockets: [], timer: null };
 
 /**
- * the log of a long local-model job, one line per step (a file condensed, an explore round). In the TUI the running
- * step's line ends in a bar that fills by an estimate (lib/tui/fluent-progress.js) and freezes into a plain line when
- * the step ends. `onStep` goes to briefFrom, buildBrief, exploreProject; `close()` freezes the last line.
+ * the log of a long local-model job (/brief): one pane titled `title`, a line per step (a file condensed, an explore
+ * round) streamed into it, without the "brief: " prefix. The running step's line ends in a bar that fills by an
+ * estimate (lib/tui/fluent-progress.js) and freezes into a plain line when the step ends. Outside the TUI the
+ * lines are printed. `onStep` and `add` go to briefFrom, buildBrief, exploreProject; `close()` freezes the last line.
  */
-function stepLog() {
+function stepLog(title) {
   const est = new Estimator({ rate: 400 });
-  let stop = () => {};
+  const lines = []; /* finished lines */
+  let running = null; /* the text of the running step */
+  let pane = null;
+  let timer = null;
+  const strip = t => String(t).replace(/^brief:\s*/, '');
 
-  const onStep = ev => {
-    stop();
-    stop = () => {};
+  const body = () => [...lines.map(l => dim(l)), ...(running !== null ? [barLine(running, est, Math.max(20, tui.width - 8), ARROWS)] : [])].join('\n');
 
-    if(ev.type === 'end') return void est.end();
-    if(!tui?.active) return void console.log(dim(ev.text));
-
-    est.begin(ev.weight);
-    let live = true;
-    const render = () => (live ? barLine(ev.text, est, tui.width - 1, ARROWS) : dim(ev.text));
-    const id = tui.openPanel(render());
-    tui.onPanelWidth(id, render);
-
-    /* the web gets the same line with its bar, at a fixed width (it wraps by itself) */
-    const pid = `p${processTag}-${++panelSeq}`;
-    const web = () => (live ? barLine(ev.text, est, 110, ARROWS) : dim(ev.text));
-    mirrorLive(pid, '', web(), 0);
-
-    let timer = setTimeout(function tick() {
-      if(live) tui.updatePanel(id, render());
-      if(live) mirrorLive(pid, '', web(), 0);
-      if(live) timer = setTimeout(tick, 250);
-    }, 250);
-
-    stop = () => {
-      live = false;
-      clearTimeout(timer);
-      tui.updatePanel(id, render());
-      livePending.delete(pid);
-      const ev = panelEvent('', web(), 0, pid);
-      control?.activity('panel', ev);
-      journal?.add(ev);
-    };
+  const paint = () => {
+    if(!tui?.active) return;
+    if(pane) pane.update(title, body());
+    else pane = livePanel(title, body(), { tail: true });
   };
 
-  return { onStep, close: () => (stop(), (stop = () => {})) };
+  const freeze = () => {
+    clearTimeout(timer);
+    timer = null;
+    if(running === null) return;
+    est.end();
+    lines.push(running);
+    running = null;
+  };
+
+  return {
+    /** a plain line */
+    add(text) {
+      lines.push(strip(text));
+      if(tui?.active) paint();
+      else console.log(dim(text));
+    },
+
+    onStep(ev) {
+      freeze();
+      if(ev.type === 'end') return void paint();
+
+      running = strip(ev.text);
+      est.begin(ev.weight);
+      if(!tui?.active) return void console.log(dim(ev.text));
+
+      paint();
+      timer = setTimeout(function tick() {
+        paint();
+        timer = setTimeout(tick, 250);
+      }, 250);
+    },
+
+    close() {
+      freeze();
+      paint();
+      if(pane) flushLive();
+    },
+  };
 }
 
 /* the HTTP requests in flight or just done, for the network pane (/split net) */
@@ -6464,8 +6479,8 @@ async function main() {
       let r;
       let steps = null;
       try {
-        steps = stepLog();
-        const watch = { show: relPaths, onError: e => (briefError = e), onProgress: l => (console.log(dim(relPaths(l))), mirrorPanel('', relPaths(l))), onStep: ev => steps.onStep(ev.text ? { ...ev, text: relPaths(ev.text) } : ev), register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') };
+        steps = stepLog(relPaths(`brief ${arg}`.trim()));
+        const watch = { show: relPaths, onError: e => (briefError = e), onProgress: l => steps.add(relPaths(l)), onStep: ev => steps.onStep(ev.text ? { ...ev, text: relPaths(ev.text) } : ev), register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') };
         if(fromFile) {
           const x = await briefFrom(fromFile, { size: chars, model, host: opts.host, port: opts.port, cwd: opts.root, ...watch });
           if(x?.missing.length) console.log(note(`not found or not a doc: ${relPaths(x.missing.slice(0, 8).join(', '))}${x.missing.length > 8 ? ` (+${x.missing.length - 8})` : ''}`));
@@ -6482,7 +6497,7 @@ async function main() {
             r = { brief: x.brief, files: x.reads, by: model, explored: x };
           } else if(!cancelled) console.log(note('explore failed, condensing the documents instead'));
         }
-        if(!cancelled && !fromFile) r ??= await buildBrief(opts.root, { onError: e => (briefError = e), size: chars, model, host: opts.host, port: opts.port, refresh: arg === 'refresh', onProgress: line => (console.log(dim(line)), mirrorPanel('', line)), onStep: steps.onStep, register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') });
+        if(!cancelled && !fromFile) r ??= await buildBrief(opts.root, { onError: e => (briefError = e), size: chars, model, host: opts.host, port: opts.port, refresh: arg === 'refresh', onProgress: line => steps.add(line), onStep: steps.onStep, register: stop => (stopBrief = stop), onClient: c => watchNet(traceChat(c, localTrace('brief')), 'brief') });
       } finally {
         steps?.close();
         agent.abortRef.current = null;
@@ -6842,7 +6857,7 @@ async function main() {
     tui.write(reportPanel(prompt.length > 40 ? prompt.slice(0, 39) + '…' : prompt, text, tui.width, { max: Math.max(6, tui.rows - 12), more: k => `… ${k} more lines · /view ${n} shows all` }) + '\n');
   };
 
-  prefillHook = text => repl.setPrefill(text);
+  prefillHook = text => (repl.setPrefill(text), control?.activity('suggest', { text: String(text ?? '').replace(/\s*\n\s*/g, ' ').trim() }));
   /* images and audio for the next prompt: Ctrl-V and a pasted path put a label in the line (doc/MODALITIES.md) */
   const attachStore = new AttachStore();
   const keep = (a, what) => {
@@ -6857,6 +6872,18 @@ async function main() {
 
   repl = new ChatREPL(opts.model, reportLine, opts.root, () => (agent.abortRef.current?.() ?? false) || abortSubAgents(), sessionFile(cacheKey, 'history'));
   repl.onAttachClipboard = () => keep(readClipboardImage());
+
+  /* the suggestion survives a restart: kept in the session directory until the next prompt is sent or Tab takes it */
+  const suggestFile = sessionFile(cacheKey, 'suggestion.txt');
+  repl.onPrefillChange = text => {
+    try {
+      const f = fopen(suggestFile, 'w');
+      f?.puts(text);
+      f?.close();
+    } catch(e) {}
+  };
+  const kept = (loadFile(suggestFile) ?? '').trim();
+  if(kept) repl.setPrefill(kept);
   repl.onAttachPath = path => keep(readAttachmentFile(path), path.split('/').pop());
 
   /* the model of the last /model command of this session, unless --model names one now (an uninstalled ollama model is dropped) */
@@ -7079,7 +7106,7 @@ async function main() {
 
         let r;
         try {
-          r = await buildKnowledge(msgs, base, { focus: text || undefined, instructions: text || undefined, size, model, host: opts.host, port: opts.port, onProgress: line => (console.log(dim(line)), mirrorPanel('', line)), register: fn => (stop = fn) });
+          r = await buildKnowledge(msgs, base, { focus: text || undefined, instructions: text || undefined, size, model, host: opts.host, port: opts.port, onProgress: line => steps.add(line), register: fn => (stop = fn) });
         } finally {
           agent.abortRef.current = null;
         }

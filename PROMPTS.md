@@ -788,3 +788,28 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-11 04:55 - roman
 
 > [Image #32] on sidepane resizing the panes in the log view break again....    can we make Control+X   [an-optional-number-for-how-many-columns] <>  for sidepane resizing?
+
+## 2026-12-11 05:20 - roman
+
+> we have a 'suggested next prompt' but it doesn't appear in the line-edit: ● yield_control suggested_next_prompt=When the batch-12 agents return (...): …
+>   ⎿ yielded: the user sees your summary and decides the next step
+
+## 2026-12-11 05:45 - roman
+
+> [Image #33] can we have the brief replies/messages that belong to the same run in one pane that is streamed into? and the messages not prefixed with "brief:" , but the pane will have a title with "brief <arguments-of-the-/brief-command>"
+
+## 2026-12-11 06:10 - roman
+
+> [Image #34] tab completion on an empty line-editor spills into the log view... it would be cool to have the completions listed in a modal pane whose size is bounded/restricted and when the word/path has been completed the pane goes away ...
+
+## 2026-12-11 06:25 - roman
+
+> if there is a  suggested_next_prompt, it must appear in the line-editor when it is still empty....
+
+## 2026-12-11 06:50 - roman
+
+> [Image #35] doesn't work, the suggested prompt....  it should appear as dark-gray text, with the cursor still at position 0, suggesting that Tab will complete to the suggested prompt...
+
+## 2026-12-11 07:20 - roman
+
+> [Image #37] why is there still no suggested prompt shown? what does yield_control mean?
