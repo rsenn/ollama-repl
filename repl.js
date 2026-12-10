@@ -139,9 +139,10 @@ import { Tui } from './lib/tui/tui.js';
 import { exitAfterNewnym, exitIp, measure, newExit, proxied, proxySettings, setProxyEnabled, torHost } from './lib/gateway/proxy-probe.js';
 import { PORT_NAMES, netState, ownSockets, pollDelay, processInfo } from './lib/project/resources.js';
 import { MarkdownStream } from './lib/tui/markdown.js';
+import { replyTrimmer } from './lib/reply-trim.js';
 import { isHarnessError } from './lib/agent/harness-error.js';
 import { done as doneQuip, slotQuip } from './lib/tui/quips.js';
-import { setDisplayRoot, relPaths } from './lib/rel-path.js';
+import { setDisplayRoot, relPaths, paintMarks } from './lib/rel-path.js';
 import { colorArgs, colorContent, colorJson, colorMeta, colorReasoning, lastLines, fg, HEADER, HINT, THEME } from './lib/tui/rawcolor.js';
 import { quotaPanel, file, highlight, note, card, controlNote, remoteText, replyMark, remoteMark, waveNote, banner, gradientRule, helpPanel, numberedDiff, toolLine, toolCallLine, toolResult, meter, pctCell, modeBadge, panel, reportPanel, shortPath } from './lib/look.js';
 import { stripAnsi } from 'terminal';
@@ -150,7 +151,7 @@ import { keyValue, statusBar } from 'terminal/widgets';
 import { piped, dim, red, green, wrapHanging, bgSgr, fgSgr } from './lib/ansi.js';
 import { keySectionTitles, keysText } from './lib/tui/keys-help.js';
 
-import { ENTRIES as THEME_ENTRIES, defaultColor, getColor, loadTheme, panelTheme, saveTheme, ACCENT, ARROWS, CYAN, ERROR, FUCHSIA, GREY, OK, onThemeChange, SHELL_STRING, SHELL_VAR, SLATE, SPENT, WARN, WHITE } from './lib/palette.js';
+import { ENTRIES as THEME_ENTRIES, defaultColor, getColor, loadTheme, panelTheme, saveTheme, ACCENT, ARROWS, CYAN, ERROR, FILE, FUCHSIA, GREY, OK, onThemeChange, SHELL_STRING, SHELL_VAR, SLATE, SPENT, WARN, WHITE } from './lib/palette.js';
 /* rmSync throws on a missing file, os.remove did not */
 const removeFile = path => rmSync(path, { force: true });
 
@@ -1079,8 +1080,8 @@ function subAgentLines(kv, width = 40) {
   if(subAgentInfo) out.push(`\x1b[32m● ${subAgentInfo}\x1b[0m`);
 
   for(const r of rows.slice(-5).reverse()) {
-    const state = r.state === 'running' ? '\x1b[32m● running\x1b[0m' : r.ok ? '\x1b[32m✓\x1b[0m \x1b[2mdone\x1b[0m' : '\x1b[31m✗ failed\x1b[0m';
-    out.push(`${agentChip(r.id)} \x1b[2m${r.kind}\x1b[0m ${state} \x1b[38;2;251;191;36m${fmtMs(r.ms)}\x1b[0m`, ...wrapTask(relPaths(r.task), width - 2, 2).map(l => `  \x1b[2m${l}\x1b[0m`));
+    const state = r.state === 'running' ? `${fgSgr(OK)}● running\x1b[0m` : r.ok ? `${fgSgr(OK)}✓ done\x1b[0m` : `${fgSgr(ERROR)}✗ failed\x1b[0m`;
+    out.push(`${agentChip(r.id)} \x1b[2m${r.kind}\x1b[0m ${state} \x1b[38;2;251;191;36m${fmtMs(r.ms)}\x1b[0m`, ...paintMarks(wrapTask(relPaths(r.task, true), width - 2, 2), `\x1b[22;${fgSgr(FILE).slice(2, -1)}m`, '\x1b[39;2m').map(l => `  \x1b[2m${l}\x1b[0m`));
   }
 
   if(rows.length > 5) out.push(`\x1b[2m(${rows.length - 5} older: /agents)\x1b[0m`);
@@ -1605,6 +1606,7 @@ async function chatRoundOnce(client, messages, opts, abortRef, chatOptions = {})
   try {
     if(opts.stream) {
       let first = true;
+      const trim = replyTrimmer(!!chatOptions.continuation);
       let answered = '';
       let chars = 0;
       let chunks = 0;
@@ -1629,7 +1631,10 @@ async function chatRoundOnce(client, messages, opts, abortRef, chatOptions = {})
           first = false;
         }
 
-        stdout.puts(md ? md.push(token) : token);
+        /* the reply starts on the mark's line and ends at its last word */
+        const shown = trim(token);
+        if(!shown) return;
+        stdout.puts(md ? md.push(shown) : shown);
         stdout.flush();
       });
 
@@ -1658,7 +1663,7 @@ async function chatRoundOnce(client, messages, opts, abortRef, chatOptions = {})
       reasoning = result.reasoning ?? '';
       showReasoning();
     } else if(!piped && result.reasoning) console.log(dim(`\nthinking: ${result.reasoning}`));
-    if(result.content?.trim() && !opts.quiet) console.log(`\n${piped ? `${opts.label ?? opts.provider}> ` : replyMark()}${piped ? result.content : new MarkdownStream().push(result.content + '\n')}\n`);
+    if(result.content?.trim() && !opts.quiet) console.log(`\n${piped ? `${opts.label ?? opts.provider}> ` : replyMark()}${piped ? result.content : new MarkdownStream().push(result.content.trim() + '\n')}\n`);
     response(result);
     cogitated(result);
     recordLatency(client.model, Date.now() - t0);
@@ -2111,6 +2116,21 @@ async function spawnAgent(parentClient, parentMessages, opts, log, confirmRun, a
   }
 }
 
+/**
+ * The directory a sub-agent works in: `files` holding exactly one entry that is a directory.
+ *
+ *   Array   files  paths from spawn_agent, relative to `root` or absolute
+ *   string  root   the session root
+ *
+ *   returns  the directory (absolute where `root` is), else null
+ */
+function subAgentDir(files, root) {
+  if(!Array.isArray(files) || files.length !== 1 || typeof files[0] !== 'string') return null;
+  const p = expandHome(files[0]);
+  const dir = p.startsWith('/') || root === '.' ? p : `${root.replace(/\/$/, '')}/${p.replace(/^\.\//, '')}`;
+  return fileMode(dir) === S_IFDIR ? dir.replace(/(.)\/+$/, '$1') : null;
+}
+
 async function spawnAgentRun(parentClient, parentMessages, opts, log, confirmRun, askUser, abortRef, forEach, args) {
   const { task, max_turns = 10, read_only = false } = args;
   const kind = KINDS.includes(args.kind) ? args.kind : 'other';
@@ -2197,17 +2217,21 @@ async function spawnAgentRun(parentClient, parentMessages, opts, log, confirmRun
   const trackedSub = subClient !== parentClient;
   if(trackedSub) activeSubClients.add(subClient);
 
+  /* one directory in `files`: the sub-agent works inside it, so its relative paths are the project's */
+  const projectDir = subAgentDir(args.files, opts.root);
+
   // Build isolated messages for sub-agent
   const systemPrompt = parentMessages[0]?.role === 'system' ? parentMessages[0].content : SYSTEM_PROMPT + systemNotes(opts.root, opts.model);
   
   const subMessages = [
     { role: 'system', content: systemPrompt },
-    { role: 'user', content: `You are a sub-agent handling this task: ${task}\n\n${Array.isArray(args.files) && args.files.length ? `Start from these paths: ${args.files.join(', ')}\n\n` : ''}${kind === 'docs' ? DOCS_BRIEF + '\n\n' : ''}${read_only ? 'You are in READ-ONLY mode. You may only use inspection tools (list_directory, read_file, grep). Do not make any changes.' : 'You have full access to all tools. Complete the task and provide a summary.'}` }
+    { role: 'user', content: `You are a sub-agent handling this task: ${task}\n\n${projectDir ? `Your working directory is ${projectDir}: relative paths (README.md, src/...) are inside it.\n\n` : Array.isArray(args.files) && args.files.length ? `Start from these paths: ${args.files.join(', ')}\n\n` : ''}${kind === 'docs' ? DOCS_BRIEF + '\n\n' : ''}${read_only ? 'You are in READ-ONLY mode. You may only use inspection tools (list_directory, read_file, grep). Do not make any changes.' : 'You have full access to all tools. Complete the task and provide a summary.'}` }
   ];
 
   // Filter tools if read_only
   const subOpts = { 
-    ...opts, 
+    ...opts,
+    root: projectDir ?? opts.root,
     maxRounds: max_turns,
     agentId: args.agentId,
     /* a small model drowns in a long result: list_directory is cut at 100 lines, run_command at 50 */

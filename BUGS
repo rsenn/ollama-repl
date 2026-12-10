@@ -36,3 +36,7 @@
 - stop-wording-after-slash-stop (repl.js:6288): after /stop the closing line still says "stopped (Esc x3 or Ctrl-C x2): the loop was interrupted"; it should name the command that was used. seen 2026-12-09 in a real terminal.
 
     (run a long prompt, type /stop)
+
+- subagent-bare-readme-without-files (repl.js:spawnAgentRun): a spawn_agent whose task names a project directory ("Summarize the project at NAME") but passes no single-directory files entry still runs at the session root, so a small model reading a bare README.md gets a not-found; only the "exists in subdirectories" hint helps there. seen in the physical-modelling session, 17 misses.
+
+    (spawn_agent kind summary, task "Summarize the project at aurora-synth ...", no files)

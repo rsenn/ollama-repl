@@ -479,3 +479,28 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 05:55 - roman
 
 > (screenshot: /stop says "1 sub-agent interrupted", but the sub-agents list still shows the agents and the lock stays) /stop doesn't tear them down...
+
+## 2026-12-10 06:10 - roman
+
+> find out why we have those file-not-found errors on README.md ... inspect/triage the physical-modelling  session...
+
+## 2026-12-10 06:15 - roman
+
+> if you make directories relative there [Image #18]  , color them with the file/path color of the theme...
+> instead of the normal dashes there [Image #21] (╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌) use unicode line drawing art that makes a continous line... and make this line longer ....
+
+## 2026-12-10 06:30 - roman
+
+> (screenshot: sub-agents pane) also color the "done" status with the appropraite theme color...
+
+## 2026-12-10 06:32 - roman
+
+> let the background-colored agent-<N> designators have a black font color
+
+## 2026-12-10 06:50 - roman
+
+> do the fix "Spawn in the project directory" , but also give it a better hint...
+
+## 2026-12-10 07:15 - roman
+
+> (screenshot: reply mark "≈≈*" on its own line under a panel, the reply text, then the "Plundered in ..." line; annotations "move it up" on the mark, "less whitespace" between the text and the Plundered line) can you change the layout according to my light-green annotations?

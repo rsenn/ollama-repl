@@ -1,5 +1,40 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/reply-trim.js (replyTrimmer): New. Cuts blank runs at the start
+	and end of a streamed reply.
+	* repl.js (chatRoundOnce): the reply text starts on the line of the
+	reply mark and ends at its last word, so the closing line follows
+	after one blank line, not three. A non-streamed reply is trimmed too.
+	* tests/test-reply-trim.js: New.
+
+	* repl.js (subAgentDir, spawnAgentRun): New subAgentDir. A
+	spawn_agent whose files holds exactly one directory runs the
+	sub-agent with that directory as its root and says so in its brief,
+	so a bare README.md is the project's.
+	* lib/agent/tool-requests.js (inSubdirs, readFile): New inSubdirs. A
+	missing bare file name also reports "exists in subdirectories: a/X,
+	b/X (+N more)" when one level down has it.
+	* tests/test-read-hint.js: New.
+	* doc/ARCHITECTURE.md: "Project directory" rules under spawn_agent.
+	* BUGS: subagent-reads-bare-readme-at-workspace-root narrowed to
+	subagent-bare-readme-without-files.
+
+	* BUGS: subagent-reads-bare-readme-at-workspace-root.
+
+	* lib/agent-colors.js (AGENT_INK): black, was a near-black.
+	* repl.js (subAgentLines): running and done are drawn in the theme's
+	OK colour, failed in ERROR, the word "done" no longer dim.
+
+	* lib/rel-path.js (relPaths, paintMarks): relPaths takes a mark
+	flag and wraps each rewritten path in MARK_ON/MARK_OFF; paintMarks
+	turns the marks into colour codes per wrapped line, reopening a path
+	cut by the wrap.
+	* repl.js (subAgentLines): relative paths in an agent's task are
+	drawn in the theme's file colour.
+	* lib/tui/net-pane.js (netPaneLines): the line between requests is a
+	continuous box-drawing line over the whole pane width, not 24 dashes.
+	* tests/test-rel-path.js: marked paths and paintMarks.
+
 	* lib/agent/background-agents.js (stopAll): New. Ends every running
 	agent now as failed ("Sub-agent failed: stopped"), whatever its run
 	waits on.

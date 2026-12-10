@@ -661,6 +661,15 @@ phalanx instance found by `lib/agent/peer.js` (`findPeers`, `askPeer`) or the sa
 process with another model; chosen by `Delegates.rank` and recorded
 (`/delegate good|bad`).
 
+**Project directory (decided 2026-12-10).** A small sub-agent given "the project at NAME" listed `.` and read a bare
+`README.md`, which the workspace root does not have (17 misses in the physical-modelling session). Two rules:
+
+- `spawn_agent` with `files` holding exactly one directory (under the root, or absolute): that directory is the
+  sub-agent's root (`subOpts.root`), and its brief says so; a bare `README.md` then finds the project's.
+  More than one entry, or a file, changes nothing.
+- A relative path that is missing at the root and has no `/` gets a hint when the same name exists one level down:
+  `exists in subdirectories: a/README.md, b/README.md (+N more)`, at most 3 named, at most 300 directories looked at.
+
 ### Shell gaps (decided 2026-12-08)
 
 `run_command` and the `grep` tool run through `shish -c`; what the model uses that shish lacks shows up as an error line of
