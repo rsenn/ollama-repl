@@ -685,7 +685,7 @@ function setPhase(name, extra = {}) {
 }
 
 /* the status pane is redrawn at most every PANE_MS: a fast model changes the phase several times a second */
-const PANE_MS = 80;
+const PANE_MS = 250;
 let paneAt = 0;
 let paneTimer = null;
 function paneSoon() {
@@ -2699,6 +2699,7 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /system default [N[-M]] - (re)set it to the default prompt, or only its lines N..M
 /system <text>, /system +<text>, /system file <path>, /system off - replace, append, load from a file, or remove it
 /stream [on|off] - show or set token streaming
+/redraw         - clear the screen and draw the transcript, panes and input again
 /js <code>      - evaluate JavaScript in the REPL
 /status         - show model/connection/session info
 /files          - dump this session's file exchange (sent, received, diffs)
@@ -2715,7 +2716,7 @@ const HELP_SECTIONS = [
   ['conversation', ['/reset', '/clear', '/undo', '/each', '/system', '/context', '/log', '/files']],
   ['project', ['/cd', '/run', '/diff']],
   ['model and gateway', ['/model', '/events', '/route', '/provider', '/fallback', '/compact', '/handoff', '/handoff-model', '/brief', '/standby', '/delegate', '/agents', '/config', '/skill', '/restart', '/stream', '/tools', '/usage', '/triage', '/budget', '/quota', '/last', '/requests', '/gateway', '/proxy', '/status', '/model health']],
-  ['session', ['/mode', '/verbose', '/view', '/split', '/mouse', '/remote-control', '/queue', '/stop', '/rename', '/sessions', '/theme', '/env', '/about', '/js', '/help', '/keys', '/exit', '/export']],
+  ['session', ['/mode', '/verbose', '/view', '/split', '/mouse', '/redraw', '/remote-control', '/queue', '/stop', '/rename', '/sessions', '/theme', '/env', '/about', '/js', '/help', '/keys', '/exit', '/export']],
 ];
 
 /** commands whose output the TUI shows as a panel (/js writes past std.out, /each talks to the model) */
@@ -5016,6 +5017,11 @@ async function main() {
     if(prompt === '/help') {
       console.log(tui?.active ? helpPanel(HELP_TEXT, HELP_SECTIONS, tui.width) : HELP_TEXT);
       return;
+    }
+
+    if(prompt === '/redraw') {
+      if(!tui?.active) return void console.log(note('redraw needs the TUI'));
+      return void tui.redraw();
     }
 
     if(prompt === '/mouse' || prompt === '/mouse on' || prompt === '/mouse off') {

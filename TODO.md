@@ -27,6 +27,7 @@ A. **H3 -> J1 -> J2 -> J4 spike** (asked 2026-12-09; J3, J5, J6, J7 built). J4 s
    implementations) under `OllamaClient`, `OpenAIClient`, `GeminiClient`. Open: Bun first-class or convenience ("maybe").
 
 Checks and loose ends:
+- Side pane, built 2026-12-09 (not yet seen in a real terminal): no terminal scroll with a pane, stable net cards, 250 ms redraw. Install, `/restart`, open `/split net` while a reply streams; if it still flickers, look at the rows written per scrolled line and at the 1 s poll. Open: the panel frame (right border at the pane width) against text wrapped at the transcript width in `/view`-style entry panels (screenshot 2026-12-09 22:36); not investigated further.
 - Forced delegation built 2026-12-09 (`DELEGATE_REQUIRED`, prompt rule only): install, `/restart`, then `/delegate add ollama/qwen3:4b-instruct docs summary` and check agnes calls `spawn_agent` for a docs job. Postponed: a harness-side refusal when the primary writes docs itself.
 - Re-check the `docs` delegate record for qwen3 after a few real runs (`dsp-scan-delegated` is gone, no live session runs).
 - Ctrl-D while a request runs exits with status 0 and without the "force quit" line (the test showed `EXITED-0`): find which path

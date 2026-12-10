@@ -1,5 +1,5 @@
 /* test-net-pane.js: cards of one kind one under the other are told apart by a black line in fill mode */
-import { stackBlocks } from '../lib/tui/net-pane.js';
+import { netPaneLines, stackBlocks, stableOrder } from '../lib/tui/net-pane.js';
 import { getColor, getPanelMode, setPanelMode } from '../lib/palette.js';
 
 const check = (what, ok) => {
@@ -21,4 +21,18 @@ out = stackBlocks([card('model', 'a'), card('model', 'b')]);
 check('border mode has its own border, no separator', out.length === 4);
 
 setPanelMode('net.model', was);
+
+/* a connection keeps its place; a new one goes last; a gone one is forgotten */
+const sk = l => ({ local: l, peer: '127.0.0.1:3001', kind: 'tcp', state: 'ESTAB', sent: 0, received: 0 });
+check('first order', stableOrder([sk('a:1'), sk('b:2')]).map(x => x.local).join() === 'a:1,b:2');
+check('the order does not follow the list', stableOrder([sk('b:2'), sk('a:1'), sk('c:3')]).map(x => x.local).join() === 'a:1,b:2,c:3');
+stableOrder([sk('c:3')]);
+check('a gone connection is forgotten, it comes back last', stableOrder([sk('a:1'), sk('c:3')]).map(x => x.local).join() === 'c:3,a:1');
+
+/* a running request shows whole seconds, the same text for the whole second */
+const rec = ms => ({ t0: 1000, done: false, label: 'main', phase: 'waiting', meta: { url: 'http://127.0.0.1:3001/v1/chat/completions', requested: 'auto' } });
+const at = ms => strip(netPaneLines(60, [sk('x:9')], [rec()], 1000 + ms).join('\n'));
+check('under a second reads <1s', at(73).includes('<1s'));
+check('the text is the same within one second', at(1100) === at(1900) && at(1900) !== at(2100));
+
 console.log('test-net-pane: ok');

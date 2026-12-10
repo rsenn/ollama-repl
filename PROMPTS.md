@@ -391,3 +391,11 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-09 22:45 - roman
 
 > make the panes in the web UI use the same colors as the TUI theme
+
+## 2026-12-09 22:52 - roman
+
+> the updating of the side-pane still flickers, and is nervous... how can we improve it? (then: yes, go ahead)
+
+## 2026-12-10 00:45 - roman
+
+> Can we redraw the panes when terminal is resized and also have a /redraw command? (phone screenshot: after the on-screen keyboard opened, panel borders show stray | and _ pieces)

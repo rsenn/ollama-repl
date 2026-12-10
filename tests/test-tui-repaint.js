@@ -61,5 +61,18 @@ tui.setVerbose(true);
 s = fresh();
 check('a write drops the cache: everything is painted again', s.includes('alpha') && s.includes('delta'));
 
+/* with a pane the terminal never scrolls: the transcript columns are drawn again, the pane's cells stay */
+check('the test terminal is wide enough for a pane', tui.cols >= 80);
+tui.setPane(() => ['PANE-ONE', 'PANE-TWO']);
+fresh();
+for(let i = 0; i < tui.rows + 3; i++) tui.write(`line ${i}\n`);
+fresh();
+tui.write(`line ${tui.rows + 3}\n`); /* at the bottom: this one scrolls */
+s = fresh();
+check('a scroll with a pane sends no newline for the terminal to scroll', !/\r\n/.test(s));
+check('the rows are padded, not erased to their end', !/\x1b\[K/.test(s));
+check('the pane is not written again by a scroll', !s.includes('PANE-'));
+check('the newest line is on screen', s.includes(`line ${tui.rows + 3}`));
+
 tui.close();
 console.log('test-tui-repaint: ok');

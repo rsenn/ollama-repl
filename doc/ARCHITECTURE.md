@@ -1014,6 +1014,24 @@ input rows (grow with text); status rows (3). Everything printed with
   `setOverlay`. A panel update whose lines are the same as before returns without a repaint
   (`updatePanel`), and the prompt listener of `ChatREPL` sets the prompt once per turn of the loop however many theme
   changes came in (the palette listeners stay synchronous: derived colours must be current at once).
+- **No terminal scroll with a pane (decided 2026-12-09, flicker).** The scroll region is as wide as the screen, so a
+  scroll moves the pane's cells too, and the pane had to be painted again after every new line (VTE 0.76 has neither
+  synchronized output nor left/right margins). With a pane open, `write()` does not emit the scrolling newline: the
+  transcript columns are drawn again from the history (`#rowsFrame`), each row padded with spaces to the transcript
+  width instead of erased to its end, so the pane's cells and its cache stay valid. An erase in the text (`ESC[K`) can
+  still reach the pane; then the pane is drawn again in the same write. `#shown` remembers whether it was painted with
+  a pane. Cost: about one screen of the left columns (3 KB) per scrolled line.
+- **A calm net pane (decided 2026-12-09).** Cards keep the order the connections were first seen in (`stableOrder`), not
+  "running request first"; a running request shows whole seconds (`<1s`, `7s`) and its meter moves once a second; the
+  pane is redrawn at most every 250 ms (`PANE_MS`). Counters and rates change on the 1 s poll only. Trade-off: a running
+  request on a card below the visible part of the pane is not pulled to the top.
+- **Resize and /redraw draw everything again (decided 2026-12-10).** After a resize the terminal reflows what is on
+  screen (a phone's keyboard opening shows it: broken box borders, stray pieces); erasing only the bottom area left
+  that in the transcript. `Tui#redraw()` clears the visible screen, sets the scroll region, re-wraps the history at
+  the new width, and draws the history, the pane, the rule, the status and the prompt again from memory (the scrollback
+  above is not touched). `resize()` is `redraw()` after the new size is read and the overlay dropped (its owner draws
+  it again); `/redraw` is `redraw()` on demand, for a terminal that garbled the screen without a resize. A full-screen
+  view (held) defers it to `resume()`.
 - **Re-wrap on a width change (decided 2026-12-09).** `#hist` holds rows wrapped at write time, so a pane opening or closing
   (`setPane`) left the old text at the old width: after `/split off` the transcript stayed half as wide. The rule: `Tui`
   keeps `#soft[i]`, true when row i ended because the text hit the width (not at a `\n`); on a width change

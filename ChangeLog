@@ -1,4 +1,25 @@
+2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
+
+	* lib/tui/tui.js (#winch, WINCH_SETTLE_MS): a size change draws at
+	once and again 250 ms after the last one (a phone keyboard opening
+	sends several; stray pane border pieces stayed).
+	* repl.js (/redraw, HELP_TEXT, HELP_SECTIONS): New. Clears the
+	screen and draws transcript, panes and input again.
+
 2026-12-09  Roman Senn  <roman.l.senn@gmail.com>
+
+	* lib/tui/tui.js (write, #rowsFrame, #drawHistory): with a pane open
+	a scroll is not left to the terminal (it would scroll the pane
+	too): the transcript columns are drawn again from the history, rows
+	padded with spaces instead of erased to their end, the pane is not
+	touched. Replaces the pane redraw after every scrolled write.
+	* lib/tui/net-pane.js (stableOrder, running, requestLines): cards
+	keep the order the connections were first seen in; a running
+	request shows whole seconds and its meter moves once a second.
+	* repl.js (PANE_MS): 80 -> 250 ms.
+	* tests/test-tui-repaint.js, tests/test-net-pane.js: new checks.
+	* doc/ARCHITECTURE.md: "No terminal scroll with a pane", "A calm
+	net pane".
 
 	* lib/tui/tui.js (write, drawPane, #paneFrame): the pane that
 	scrolling or an erase disturbed is drawn again in the same write
