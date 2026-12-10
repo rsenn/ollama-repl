@@ -1,5 +1,16 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* lib/tui/chat-repl.js (handleCmd): /restart force goes first and
+	cancels the running request, like Ctrl-X Ctrl-S.
+	* repl.js (prepareRestart, runLine, completeArgs, HELP_TEXT): force
+	skips the startup check; Tab completes `force`. README.md.
+
+	* repl.js (runLine, HELP_TEXT, HELP_SECTIONS, INSTANT), README.md:
+	/uptime shows how long the process has run, at once.
+
+	* repl.js (paneLinesNow): the quota pane reads the module-level
+	gatewayRef; `gateway` is local to the session function (ReferenceError).
+
 	* lib/project/project-brief.js (once): a step taken from brief-memo.json
 	is announced ("kept from an earlier run"); the final error says that
 	the finished steps are kept and /brief again continues.

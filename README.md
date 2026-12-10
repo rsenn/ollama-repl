@@ -834,7 +834,7 @@ last 1.4k+66 · session 2 req 3.0k tok · req/min ██·· 3/10 · gateway █
   commands that only flip a flag or show something, which act at once and
   print beside the running reply: `/verbose`, `/proxy` (show, on, off),
   `/mode`, `/help`, `/status`, `/usage`, `/last`, `/requests`, `/tools`,
-  `/about`, `/gateway` (the reports), `/standby` (show, off), `/delegate`
+  `/about`, `/uptime`, `/gateway` (the reports), `/standby` (show, off), `/delegate`
   (show, on, off), `/config` (show), `/skill` (list, loaded), `/rename`. Their
   output goes straight into the transcript, not into a panel (a panel
   captures stdout and would swallow the streamed reply). Anything that
@@ -1198,6 +1198,7 @@ sv restart phalanxd                             # after a change under web/
 - `/export` - export the whole conversation as a plain-text transcript (speaker labels, tool calls inline, nothing clipped): copy it to the clipboard when a clipboard tool is installed, or save it to `<YYYY-MM-DD-HHMMSS>-<session>.txt` in the working directory.
 - `/route [list|smart|fast|cheap|reliable|balanced|auto|profile NAME|MODEL|new]` - freellmapi routing control, see [Routing](#routing-through-the-gateway).
 - `/compact [N]` - summarize the older turns now and keep the last `N` (default 3) verbatim, see [Compaction](#compaction).
+- `/restart force` - restarts at once: cancels the running request (the interrupted turn stays in the conversation), skips the startup check and keeps the session like `/restart`; a harness that fails at startup is replaced by the previous version.
 - `/handoff-model [NAME|default]` - show or set, at runtime, the local ollama model that writes the summaries (`/handoff`, `/compact`, `/brief`, the failover handoff); Tab completes the models `ollama list` shows, a name that is not installed is refused. Saved with the session (a restart keeps it); `--handoff-model` and the `handoffModel` setting give the start value.
 - `/brief from FILE [CHARS]` - FILE is a text that names other files (`~/Desktop/docs.txt`: one path per line, or prose); the harness extracts the paths, keeps the doc files (`.md .txt .rst`, README, TODO...; never source code), names only (depth 1), and the local model condenses those files only (no project tree, no scan). Not found paths are listed (`lib/project/brief-from.js`).
 - `/brief` progress: in the TUI the log line of the file being condensed (or the explore round) ends in a bar that fills by an estimate of that step (its characters over the speed learned from the earlier steps) with "~12s left"; it freezes into a plain line when the step ends (`lib/tui/fluent-progress.js`).

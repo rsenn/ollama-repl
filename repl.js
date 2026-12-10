@@ -1092,7 +1092,7 @@ function paneLinesNow(width, height) {
     return contextPaneLines(width, u.context);
   }
 
-  if(split.mode === 'quota') return quotaPaneLines(width, gateway?.enabled ? gateway.quotaData() : null);
+  if(split.mode === 'quota') return quotaPaneLines(width, gatewayRef?.enabled ? gatewayRef.quotaData() : null);
 
   if(split.mode === 'net') return netPaneLines(width, split.sockets, net.records, Date.now(), netRoute);
 
@@ -2051,7 +2051,8 @@ async function prepareRestart(opts, messages, baseMessageCount, overrides = {}) 
      REPL starts and runs commands (smoke.sh); with no source tree the running script only has to load */
   const script = harness.target ? `${harness.target}/repl.js` : harness.script;
   const check = harness.target ? `sh '${harness.target}/smoke.sh' '${script}'` : `qjsm '${script}' --help`;
-  const { output, status } = await runCommand(check, { cwd: opts.root, timeout: harness.target ? 180000 : 10000 });
+  /* force: no check, a harness that fails at startup is replaced by the previous version (restartHook) */
+  const { output, status } = overrides.force ? { output: '', status: 0 } : await runCommand(check, { cwd: opts.root, timeout: harness.target ? 180000 : 10000 });
   if(status !== 0) return `error: the harness failed its check (${harness.target ? 'smoke.sh' : '--help'}), so it was not restarted and this session is unchanged:\n${output}`;
 
   const tempPath = `${getenv('TMPDIR') || '/tmp'}/phalanx-resume-${Date.now()}-${Math.random().toString(36).slice(2)}.json`;
@@ -2940,6 +2941,7 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /proxy [on|off|auto [on|off]|probe|exit|keyless [apply|clear|fix]] - the socks proxy the gateway sends upstream requests through: settings, latency it adds (probe measures direct vs proxied, 3 runs each), time to first byte per platform; on/off switches it for the gateway's upstream requests (the URL stays saved); exit asks for a new exit (tor-change-exitnode.sh) and measures again; keyless lists the keyless providers (quotas counted per IP address) that are limited now and could work again through another address, keyless apply sends their keys through the anonymizing socks proxy (127.0.0.1:9050, asks first, can clear their cooldowns), keyless fix does the whole round (proxy their keys, NEWNYM on the control port 127.0.0.1:9051, probe that the exit address really changed, clear cooldowns, one request per provider to see it answers again, a second address if not), keyless clear takes them off the proxy
 /view [N]       - panel N (the last one) full-screen in a pager: arrows, PgUp/PgDn, Home/End, mouse wheel, q back
 /mouse [on|off] - the mouse wheel scrolls the transcript (on, the default: select text with Shift-drag) or the terminal handles the mouse (off)
+/uptime         - how long this process has been running (since the start or the last /restart); acts at once, even while the model works
 /about          - the session panel shown at startup: version, model, endpoint, gateway, mode, root, log
 /run <command>  - run a shell command yourself, right now (no model round trip, no approval prompt - it's you asking, not the model)
 /undo           - restore every file the model changed during the last prompt
@@ -2970,7 +2972,7 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /skill [NAME [request]|off [NAME]|loaded] - load a skill (SKILL.md from ~/.config/phalanx/skills/ or ~/.claude/skills/) into the conversation, then answer the request if one follows; without arguments lists the skills; off unloads one (or all)
 /agents [list [running|done|failed]|show ID] - the sub-agents started with spawn_agent background: true: list (default, optionally one state) or show one's task and result; runs at once, never queued
 /delegate [on|off|add MODEL [KIND..]|remove MODEL|pin KIND [MODEL]|ban MODEL|unban MODEL|good|bad|forget] - sub-agent delegation: the model is told it may hand docs, build wiring, summaries and repetitive jobs to weaker models; the harness discovers candidates (gateway or Ollama), picks per kind by what worked before and remembers it; good/bad rates the last delegated run
-/restart        - restart the harness with current session state (serializes to temp file and re-execs)
+/restart [force] - restart the harness with current session state (serializes to temp file and re-execs); force cancels the running request and skips the startup check, the session is kept
 /events [KIND|WORD] [N] - the recent background events: exploration results, what the gateway inspection saw change (limited, back, quota thresholds, unreachable), skips and switches, standby, takeover, failing models, proxy; in verbose mode (Ctrl+O) they also appear as one line each as they happen
 /budget [N|off] - the token budget of this run (--token-budget): tokens spent and the limit; N sets it, off removes it. The tool loop stops before a request that would start over it.
 /triage [here|handoff [N]] [OPTIONS] - clean against failed turnarounds of the session cache (tools/triage.js, doc/TRIAGE.md): per model, with the incidents; here = this session only; handoff = the N worst incidents per model, read by a local model, with reproductions, as a prompt to investigate them; other words go to the script (--help lists them; --min-edits N, --max-edits N and --sort edits|-edits|score pick and order sessions by their edits)
@@ -3000,7 +3002,7 @@ const HELP_SECTIONS = [
   ['conversation', ['/reset', '/clear', '/undo', '/each', '/system', '/context', '/log', '/files']],
   ['project', ['/cd', '/run', '/diff']],
   ['model and gateway', ['/model', '/events', '/route', '/provider', '/fallback', '/compact', '/handoff', '/handoff-model', '/brief', '/standby', '/delegate', '/agents', '/config', '/skill', '/restart', '/stream', '/tools', '/usage', '/triage', '/budget', '/quota', '/last', '/requests', '/gateway', '/proxy', '/status', '/model health']],
-  ['session', ['/mode', '/verbose', '/view', '/split', '/mouse', '/redraw', '/remote-control', '/queue', '/stop', '/rename', '/sessions', '/theme', '/env', '/about', '/js', '/help', '/keys', '/exit', '/export']],
+  ['session', ['/mode', '/verbose', '/view', '/split', '/mouse', '/redraw', '/remote-control', '/queue', '/stop', '/rename', '/sessions', '/theme', '/env', '/about', '/uptime', '/js', '/help', '/keys', '/exit', '/export']],
 ];
 
 /** commands whose output the TUI shows as a panel (/js writes past std.out, /each talks to the model) */
@@ -3586,14 +3588,16 @@ function completeArgs(cmd, args, word) {
       return n === 0 ? ['list', 'reset'] : [];
     case '/env':
       return n === 0 ? ['forget'] : [];
-    case '/rename':
     case '/restart':
+      return n === 0 ? ['force'] : [];
+    case '/rename':
     case '/undo':
     case '/diff':
     case '/status':
     case '/usage':
     case '/tools':
     case '/about':
+    case '/uptime':
     case '/reset':
     case '/clear':
     case '/stop':
@@ -5473,6 +5477,8 @@ async function main() {
       return void repl.openPager(`#${n} ${p.title}`, p.text);
     }
 
+    if(prompt === '/uptime') return void console.log(note(`up ${fmtMs(Date.now() - SESSION_T0)} (since ${new Date(SESSION_T0).toTimeString().slice(0, 8)})`));
+
     if(prompt === '/about') return void (tui?.active ? showBanner() : console.log(keyValue(aboutRows()).join('\n')));
 
     if(prompt === '/cd' || prompt.startsWith('/cd ')) {
@@ -6308,9 +6314,10 @@ async function main() {
       return void console.log(lines.join('\n'));
     }
 
-    if(prompt === '/restart') {
-      console.log(waveNote('restarting with the current session state'));
-      console.log(red(await restartHook()));
+    if(prompt === '/restart' || prompt === '/restart force') {
+      const force = prompt === '/restart force';
+      console.log(waveNote(force ? 'restarting now with the current session state (no check)' : 'restarting with the current session state'));
+      console.log(red(await restartHook(force ? { force } : undefined)));
       return;
     }
 
@@ -6850,7 +6857,7 @@ async function main() {
      captures stdout and would swallow the streamed reply). Piped input keeps its order. */
   if(!piped) {
     const GATEWAY_VIEW = /^\/gateway(\s+(usage|providers|keys|forecast|quota|limits|limited|models))?(\s|$)/;
-    const INSTANT = [GATEWAY_VIEW, /^\/budget(\s|$)/, /^\/usage\s+history(\s|$)/, /^\/events(\s|$)/, /^\/verbose(\s|$)/, /^\/split(\s|$)/, /^\/(mouse|stream|diff|log|view|export|context)(\s|$)/, /^\/(remote-control|listen)(\s|$)/, /^\/run\s/, /^\/(model|provider)$/, /^\/(fallback|handoff-model)(\s|$)/, /^\/route(\s+list)?$/, /^\/brief\s+show$/, /^\/proxy(\s+(on|off|keyless))?$/, /^\/(help|keys|shortcuts|status|usage|about|tools|mode|last|requests)(\s|$)/, /^\/gateway(\s+(usage|providers|keys|forecast|quota|limits|limited|models)\b.*)?$/, /^\/standby(\s+(on|off))?$/, /^\/delegate(\s+(on|off|add|remove|pin)\b.*)?$/, /^\/agents(\s|$)/, /^\/config(\s+(set|unset)\b.*)?$/, /^\/skill(\s+loaded)?$/, /^\/rename(\s|$)/, /^\/queue(\s|$)/, /^\/(context|files)(\s|$)/, /^\/system$/, /^\/cd(\s|$)/, /^\/model\s+list\b/, /^\/model\s+health\b/, /^\/model\s+(skip|unskip)(\s|$)/, /^\/(theme|sessions|env)(\s|$)/];
+    const INSTANT = [GATEWAY_VIEW, /^\/budget(\s|$)/, /^\/usage\s+history(\s|$)/, /^\/events(\s|$)/, /^\/verbose(\s|$)/, /^\/split(\s|$)/, /^\/(mouse|stream|diff|log|view|export|context)(\s|$)/, /^\/(remote-control|listen)(\s|$)/, /^\/run\s/, /^\/(model|provider)$/, /^\/(fallback|handoff-model)(\s|$)/, /^\/route(\s+list)?$/, /^\/brief\s+show$/, /^\/proxy(\s+(on|off|keyless))?$/, /^\/(help|keys|shortcuts|status|usage|about|uptime|tools|mode|last|requests)(\s|$)/, /^\/gateway(\s+(usage|providers|keys|forecast|quota|limits|limited|models)\b.*)?$/, /^\/standby(\s+(on|off))?$/, /^\/delegate(\s+(on|off|add|remove|pin)\b.*)?$/, /^\/agents(\s|$)/, /^\/config(\s+(set|unset)\b.*)?$/, /^\/skill(\s+loaded)?$/, /^\/rename(\s|$)/, /^\/queue(\s|$)/, /^\/(context|files)(\s|$)/, /^\/system$/, /^\/cd(\s|$)/, /^\/model\s+list\b/, /^\/model\s+health\b/, /^\/model\s+(skip|unskip)(\s|$)/, /^\/(theme|sessions|env)(\s|$)/];
     repl.immediate = line => INSTANT.some(re => re.test(line.trim()));
     /* a /gateway view typed while the model works goes to the background report, the rest runs as it is */
     repl.onImmediate = line => (GATEWAY_VIEW.test(line.trim()) ? reportLine(line) : runLine(line));

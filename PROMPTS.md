@@ -711,3 +711,15 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 22:50 - roman
 
 > cache a failed brief, so when brief is called again with the same parameters after having failed mid-course it can be continued
+
+## 2026-12-10 23:10 - roman
+
+> fix this: [Image #20] (error: 'gateway' is not defined at paneLinesNow)
+
+## 2026-12-10 23:30 - roman
+
+> make a command /uptime to show how long its been since (re)start...   it should act immediately, without waiting for the model
+
+## 2026-12-10 23:50 - roman
+
+> and make a "/restart force" command which immediately restarts, without waiting for the model (but persisting state and the session)
