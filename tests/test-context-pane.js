@@ -12,5 +12,11 @@ const text = contextPaneLines(60, inspectPayload({ messages, baseMessageCount: 1
 check('total line', /tokens in use of 1\.0k/.test(text));
 check('a category row', /system prompt/.test(text) && /free space/.test(text));
 check('message rows', /user/.test(text) && /hello there/.test(text));
+const tool = contextPaneLines(60, inspectPayload({ messages: [{ role: 'user', content: 'x' }, { role: 'tool', name: 'run_command', content: 'out' }], window: 1000 }).context).join('\n');
+check('the index is coloured', /\x1b\[[0-9;]*m {2}\d\x1b\[/.test(tool));
+check('the tool name sits in its own colour', /\x1b\[[0-9;]*mrun_command\x1b\[/.test(tool));
+const plainRows = contextPaneLines(60, inspectPayload({ messages: [{ role: 'user', content: 'aaa' }, { role: 'tool', name: 'run_command', content: 'bbb' }, { role: 'assistant', content: 'ccc' }], window: 1000 }).context).map(l => l.replace(/\x1b\[[0-9;]*m/g, '')).filter(l => /^ +\d /.test(l));
+check('previews start in one column', new Set(plainRows.map(l => l.search(/aaa|bbb|ccc/))).size === 1);
+check('the size is coloured', /\x1b\[[0-9;]*m {0,4}\d+(\.\d)?k?\x1b\[/.test(tool));
 check('no data', contextPaneLines(40, null).join('\n').includes('no data yet'));
 console.log('test-context-pane: ok');
