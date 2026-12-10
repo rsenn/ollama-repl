@@ -670,3 +670,19 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 19:05 - roman
 
 > ensure to show the spinner and quips of local work in the web UI
+
+## 2026-12-10 19:20 - roman
+
+> "verbose shows them"...   it should show it when verbose is enabled at a later time [Image #8]
+
+## 2026-12-10 19:50 - roman
+
+> [Image #9] [Image #10] [Image #11] command output and the "200 agnes/agnes-2.5-flash · 2.3s" pane [Image #12] [Image #13] should have same coloring on the Web UI...  (also with color-highlighting of the text)
+
+## 2026-12-10 20:10 - roman
+
+> [Image #14] the quota sidepane should have better formatting/structure...  a column-layout is sub-optimal...
+
+## 2026-12-10 20:30 - roman
+
+> [Image #15] answers get split into alot of panes... it should make 1 pane and stream into it.. is that possible?

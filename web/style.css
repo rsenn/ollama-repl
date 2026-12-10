@@ -314,3 +314,17 @@ table.msgs tr.base td { color:var(--mute); }
 .transcript-entry.tsystem .label { position:absolute; top:-9px; left:8px; background:var(--bg); padding:0 4px; font-size:11px; }
 .transcript-entry.vonly { display:none; }
 body.web-verbose .transcript-entry.vonly { display:block; }
+.vlong { display:none; }
+body.web-verbose .vshort { display:none; }
+body.web-verbose .vlong { display:inline; }
+
+/* quota tab: one card per model, a meter per limit window */
+.qtotal { margin:6px 0 10px; }
+.qcard { border-top:1px solid var(--line); padding:6px 0; }
+.qname { font-size:12px; font-weight:600; word-break:break-all; margin-bottom:3px; }
+.qwin { display:flex; align-items:center; gap:8px; font-size:11px; margin:2px 0; }
+.qwin .ql { min-width:4.5em; color:var(--mute); }
+.qwin .bar { flex:1; height:6px; min-width:30px; background:var(--line); border-radius:3px; overflow:hidden; }
+.qwin .bar i { display:block; height:100%; background:#58a6ff; }
+.qwin .bar i.hot { background:#e5534b; }
+.qwin .n { color:var(--mute); text-align:right; white-space:nowrap; }

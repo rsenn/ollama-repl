@@ -1212,13 +1212,14 @@ const panelInner = () => (tui?.active ? tui.width - 5 : 0);
 /* what the web console gets of the TUI log: `activity` phases 'panel' and 'note' on the control socket, and the same
    lines in transcript.jsonl (lib/session/transcript.js) for its history; verbose-only panels are always sent, the web
    decides by its own verbose switch */
+/* title and text keep their SGR colours: the web paints them like the TUI */
 let journal = null;
 let journalN = () => 0;
 let panelSeq = 0;
 const processTag = Date.now().toString(36); /* ids stay unique across restarts: the transcript keeps the last line of an id */
 const livePending = new Map(); /* id -> the journal line of a live panel's latest text, written at idle */
 
-const panelEvent = (title, text, kind, id) => ({ n: journalN(), ...(id ? { id } : {}), title: stripAnsi(title), text: stripAnsi(String(text)), vonly: kind === 1 });
+const panelEvent = (title, text, kind, id) => ({ n: journalN(), ...(id ? { id } : {}), title: String(title), text: String(text), vonly: kind === 1 });
 
 /** a finished panel: sent and kept */
 function mirrorPanel(title, text, kind = 0) {
@@ -2758,7 +2759,10 @@ async function runToolLoop(client, messages, opts, log, confirmRun, askUser, abo
       } else if(!opts.quiet) {
         console.log(toolResult(output));
       }
-      control?.activity('toolresult', { name: tc.name, text: String(output).slice(0, 2000) });
+      {
+        const cut = String(output).slice(0, 2000);   // the web paints the same colours as the TUI
+        control?.activity('toolresult', { name: tc.name, text: cut, ansi: colorResult(tc.name, tc.name === 'read_file' ? cut : relPaths(cut), { code: tc.name === 'read_file' }) });
+      }
       if(tc.name === 'shell_parse' && control?.hasClients && !/^error/.test(output)) {
         /* the web inspector's AST tab: the tree the model just asked for */
         try {

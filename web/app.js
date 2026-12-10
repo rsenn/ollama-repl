@@ -240,12 +240,14 @@ function mon(v, cls, html) {
   return d;
 }
 
-/* verbose off: a tool result shows 3 lines and a count; on: what the session sent (cut at 2000 chars) */
-function resultText(v, text) {
+/* a tool result in both sizes; CSS shows the short one (3 lines and a count) or the long one (12 lines), so the
+   Verbose switch works on what is already printed */
+function resultText(v, text, ansi) {
   const lines = (text ?? '').split('\n');
-  const keep = v.verbose ? 12 : 3;
-  const more = lines.length > keep ? `\n… ${lines.length - keep} more lines (Verbose shows them)` : '';
-  return esc(lines.slice(0, keep).join('\n')).replace(/\b\d+\b/g, '<span class="num">$&</span>') + (v.verbose || !more ? '' : more);
+  const fmt = (n, note) => (ansi ? ansiHtml(ansi.split('\n').slice(0, n).join('\n')) : esc(lines.slice(0, n).join('\n')).replace(/\b\d+\b/g, '<span class="num">$&</span>')) + note;
+  const more = lines.length > 3 ? `\n\u2026 ${lines.length - 3} more lines (Verbose shows them)` : '';
+
+  return lines.length <= 3 ? fmt(3, '') : `<span class="vshort">${fmt(3, more)}</span><span class="vlong">${fmt(12, '')}</span>`;
 }
 
 const WRITE_TOOLS = new Set(['edit_file', 'insert_above', 'write_file']);
@@ -262,10 +264,11 @@ function diffRows(name, a = {}) {
 /* a write tool call as a bordered card with a red/green diff; toolresult closes it with the check or cross */
 function writeCard(v, ev) {
   const rows = diffRows(ev.name, ev.args);
-  const keep = v.verbose ? 200 : 20;
   const cls = { '-': 'del', '+': 'add', ' ': 'ctx' };
-  const body = rows.slice(0, keep).map(([s, l]) => `<div class="${cls[s]}">${s} ${esc(l)}</div>`).join('') +
-    (rows.length > keep ? `<div class="idle">\u2026 ${rows.length - keep} more lines (Verbose shows them)</div>` : '');
+  const part = n => rows.slice(0, n).map(([s, l]) => `<div class="${cls[s]}">${s} ${esc(l)}</div>`).join('');
+  const body = rows.length <= 20 ? part(20)
+    : `<span class="vshort">${part(20)}<div class="idle">\u2026 ${rows.length - 20} more lines (Verbose shows them)</div></span>` +
+      `<span class="vlong">${part(200)}${rows.length > 200 ? `<div class="idle">\u2026 ${rows.length - 200} more lines</div>` : ''}</span>`;
 
   return { name: ev.name, el: mon(v, 'card', `<span class="label"><b>\u2026</b> ${esc(ev.name)} ${esc(ev.args?.path ?? '')}</span>${body}`) };
 }
@@ -274,7 +277,8 @@ function writeCard(v, ev) {
    one is hidden by CSS until Verbose is on, so the switch works backwards too */
 function panelBlock(v, ev) {
   const lines = String(ev.text ?? '').replace(/\n+$/, '').split('\n');
-  const html = `<span class="label">${esc(ev.title ?? '')}</span>${hl(lines.slice(0, 400).join('\n') + (lines.length > 400 ? `\n\u2026 ${lines.length - 400} more lines` : ''))}`;
+  const body = lines.slice(0, 400).join('\n') + (lines.length > 400 ? `\n\u2026 ${lines.length - 400} more lines` : '');
+  const html = `<span class="label">${ansiHtml(ev.title ?? '')}</span>${/\x1b\[/.test(body) ? ansiHtml(body) : hl(body)}`;
   let el = ev.id && v.panels.get(ev.id);
 
   if(el) el.innerHTML = html;
@@ -289,7 +293,8 @@ function activity(v, ev) {
   const { phase } = ev;
   const aside = phase == 'panel' || phase == 'note';   // printed by the TUI, not a step of the model
 
-  if(aside) { v.cur = null; return phase == 'panel' ? panelBlock(v, ev) : mon(v, 'tnote', esc(ev.text ?? '')); }
+  /* a redraw of a live panel (same id) is not a new block: the answer keeps streaming into its pane */
+  if(aside) { if(!(ev.id && v.panels.has(ev.id))) v.cur = null; return phase == 'panel' ? panelBlock(v, ev) : mon(v, 'tnote', esc(ev.text ?? '')); }
 
   v.busy = phase != 'idle';
   v.phase = phase;
@@ -316,14 +321,16 @@ function activity(v, ev) {
     case 'toolcall': {
       if(WRITE_TOOLS.has(ev.name)) { v.card = writeCard(v, ev); break; }
 
-      const args = Object.entries(ev.args ?? {}).map(([k, x]) => `${k}=${typeof x == 'string' ? x : JSON.stringify(x)}`).join(' ').slice(0, v.verbose ? 600 : 240);
-      mon(v, 'tool', `<span class="dot">●</span> <span class="tname">${esc(ev.name)}</span> <span class="targs">${esc(args)}</span>`);
+      const args = Object.entries(ev.args ?? {}).map(([k, x]) => `${k}=${typeof x == 'string' ? x : JSON.stringify(x)}`).join(' ');
+      const targs = args.length <= 240 ? esc(args) : `<span class="vshort">${esc(args.slice(0, 240))}</span><span class="vlong">${esc(args.slice(0, 600))}</span>`;
+
+      mon(v, 'tool', `<span class="dot">●</span> <span class="tname">${esc(ev.name)}</span> <span class="targs">${targs}</span>`);
       break;
     }
     case 'toolresult': {
       const c = v.card?.name == ev.name ? v.card : null;
 
-      if(!c) { mon(v, 'result', `└ ${resultText(v, ev.text)}`); break; }
+      if(!c) { mon(v, 'result', `└ ${resultText(v, ev.text, ev.ansi)}`); break; }
 
       const failed = /^(error|\(declined)/.test(ev.text ?? '');
 
@@ -666,6 +673,17 @@ function renderGit(v) {
 
 /* text with SGR colours (the TUI's status pane) as HTML: bold, dim, 16 colours, 24-bit foreground and background */
 const BASIC = ['#000', '#e06c75', '#98c379', '#e5c07b', '#61afef', '#c678dd', '#56b6c2', '#ddd'];
+/* xterm 256-colour index as a CSS colour */
+function xterm(n) {
+  if(n < 8) return BASIC[n];
+  if(n < 16) return BASIC[n - 8];
+  if(n >= 232) { const g = 8 + (n - 232) * 10; return `rgb(${g},${g},${g})`; }
+
+  const k = i => (i ? 55 + i * 40 : 0), m = n - 16;
+
+  return `rgb(${k(Math.floor(m / 36))},${k(Math.floor(m / 6) % 6)},${k(m % 6)})`;
+}
+
 function ansiHtml(text) {
   let out = '', st = {}, open = false;
   const css = () => [st.fg && `color:${st.fg}`, st.bg && `background:${st.bg}`, st.bold && 'font-weight:700', st.dim && 'opacity:.6'].filter(Boolean).join(';');
@@ -688,7 +706,7 @@ function ansiHtml(text) {
       else if(n == 49) st.bg = null;
       else if(n == 38 || n == 48) {
         if(c[i + 1] == 2) { st[n == 38 ? 'fg' : 'bg'] = `rgb(${c[i + 2]},${c[i + 3]},${c[i + 4]})`; i += 4; }
-        else if(c[i + 1] == 5) i += 2;
+        else if(c[i + 1] == 5) { st[n == 38 ? 'fg' : 'bg'] = xterm(c[i + 2]); i += 2; }
       }
     }
     out += open ? '</span>' : '';
@@ -709,15 +727,23 @@ function renderQuota(v) {
   if(!q) return void ($('rquota').innerHTML = '<div class="empty">(no gateway quota: needs a gateway with a dashboard session)</div>');
 
   const pct = (u, l) => l > 0 ? Math.round(100 * u / l) : null;
-  const cell = w => {
-    if(!w) return '<td>-</td>';
-    const p = pct(w.used, w.limit);
-    return `<td><span class="bar"><i style="width:${Math.min(100, p ?? 0)}%"></i></span> ${p == null ? fmtK(w.used) : `${p}% ${fmtK(w.used)}/${fmtK(w.limit)}`}</td>`;
-  };
-  const rows = q.rows.map(r => `<tr><td class="pv">${esc(r.id)}</td>${cell(r.rpm)}${cell(r.rpd)}${cell(r.tpm)}${cell(r.month)}</tr>`).join('');
-  const t = q.total ? `<div class="muted">month: ${pct(q.total.used, q.total.budget)}% ${fmtK(q.total.used)} / ${fmtK(q.total.budget)} budgeted tokens used</div>` : '';
+  /* one window as "label  42% 3.1k/10k" with a meter; null when the model has no such limit */
+  const win = (label, w) => {
+    if(!w) return '';
 
-  $('rquota').innerHTML = `${t}<table class="msgs"><thead><tr><th>model</th><th>req/min</th><th>req/day</th><th>tok/min</th><th>month tok</th></tr></thead><tbody>${rows}</tbody></table>`;
+    const p = pct(w.used, w.limit);
+    const txt = p == null ? fmtK(w.used) : `${fmtK(w.used)} / ${fmtK(w.limit)}`;
+
+    return `<div class="qwin"><span class="ql">${label}</span><span class="bar"><i class="${p >= 90 ? 'hot' : ''}" style="width:${Math.min(100, p ?? 0)}%"></i></span><span class="n">${p == null ? '' : p + '% \u00b7 '}${txt}</span></div>`;
+  };
+  const cards = q.rows.map(r => {
+    const body = win('month', r.month) + win('tok/min', r.tpm) + win('req/min', r.rpm) + win('req/day', r.rpd);
+
+    return `<div class="qcard"><div class="qname">${esc(r.id)}</div>${body || '<div class="muted">no limits</div>'}</div>`;
+  }).join('');
+  const t = q.total ? `<div class="qtotal">${win('month', { used: q.total.used, limit: q.total.budget })}<div class="muted">budgeted tokens used</div></div>` : '';
+
+  $('rquota').innerHTML = t + cards;
 }
 
 function renderContext(v) {

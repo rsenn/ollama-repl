@@ -1,5 +1,23 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* web/app.js (activity): a redraw of a live panel no longer ends the
+	streaming answer or reasoning block (one pane per answer, not one per
+	redraw).
+
+	* web/app.js (renderQuota), web/style.css: the Quota tab is a card per
+	model with a meter per limit window, not a five-column table.
+
+	* repl.js (toolresult activity): carries `ansi`, the TUI's colouring.
+	* web/app.js (resultText): tool results are painted from it.
+
+	* repl.js (panelEvent): panel title and text keep their SGR colours.
+	* web/app.js (panelBlock, ansiHtml, xterm): panels are painted from
+	them like the TUI (256-colour too); plain text still goes through hl.
+
+	* web/app.js, web/style.css (resultText, writeCard, activity): tool
+	results, diffs and arguments are printed in both sizes and CSS picks
+	one, so the Verbose switch also works on what is already on screen.
+
 	* lib/agent/control-socket.js (activity, endLive, #accept): the live
 	panels still running are sent to a client that connects mid-turn.
 	* repl.js (livePanel, flushLive): panel ids unique per process.
