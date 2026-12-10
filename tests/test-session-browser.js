@@ -1,6 +1,6 @@
 /* test-session-browser.js: the layout and texts of the session browser (no terminal needed) */
 import { open } from 'std';
-import { splitHeights, scrollOffset, columnWidths, rowText, detailLines, transcriptText, ageText, visibleColumns, columnCells, viewOf, nextSort, headerRow, SessionBrowser } from '../lib/tui/session-browser.js';
+import { rowCells, paintCell, splitHeights, scrollOffset, columnWidths, rowText, detailLines, transcriptText, ageText, visibleColumns, columnCells, viewOf, nextSort, headerRow, SessionBrowser } from '../lib/tui/session-browser.js';
 
 const check = (what, ok) => {
   if(!ok) throw new Error(`test-session-browser: ${what}`);
@@ -109,8 +109,8 @@ check('sort cycle', nextSort(null, 'key').dir === 1 && nextSort({ id: 'key', dir
 
 const cols = visibleColumns(columnWidths(120, many));
 const head = headerRow(cols, { focus: 'age', filters: new Map([['key', 'a']]), sort: { id: 'msgs', dir: -1 } });
-check('header row lines up with the rows', strip2(head).startsWith('   Key⌕a') && strip2(head).includes('Msgs▼') && strip2(head).length >= 3 + cols.reduce((n, c) => n + c.width + 1, -1));
-check('header: focus inverse, filter amber', head.includes('\x1b[7mAge') && head.includes('\x1b[1;33mKey⌕a'));
+check('header row lines up with the rows', strip2(head).startsWith('   ◈ Key⌕a') && strip2(head).includes('Msgs▼') && strip2(head).length >= 3 + cols.reduce((n, c) => n + c.width + 1, -1));
+check('header: focus inverse, filter amber', head.includes('\x1b[7m◷ Age') && head.includes('\x1b[1;33m◈ Key⌕a') && strip2(headerRow(cols, {})).includes('◈ Key') && strip2(headerRow(cols, {})).includes('❝ Title'));
 
 /* the keys (the browser writes to a file here) */
 const b = new SessionBrowser({ sessions: many, out: open('/tmp/phalanx-test-sessions.out', 'w'), readSession: () => ({}), onLoad: () => {}, home: '/home/u' });
@@ -154,5 +154,16 @@ check('Esc Esc unfocuses and keeps the filter (/ returns to the last column)', b
 check('no match: no current session', b.current === null);
 check('Esc Esc in the rows clears the filters first', b.key('\x1b\x1b') === true && b.filters.size === 0 && b.shown.length === 3 && b.isOpen);
 check('Esc Esc with none closes', b.key('\x1b\x1b') === false && !b.isOpen);
+
+/* colours: each cell in the colour of what it holds, the model by its strength, a missing value muted */
+const cells = rowCells(many[1], columnWidths(200, many), { now, home: '/home/u' });
+const paint = (id, s = many[1], mc = () => '#112233') => paintCell(cells.find(c => c.id === id), s, mc);
+check('cells keep their width', cells.every(c => c.text.length >= 3) && cells.map(c => c.id).join() === 'key,age,msgs,model,project,title');
+check('the model gets the colour modelColor gives', paint('model').startsWith('\x1b[38;2;17;34;51m') && paint('model').includes('qwen'));
+check('age, messages, project differ', new Set([paint('age'), paint('msgs'), paint('project')].map(x => x.slice(0, 20))).size === 3);
+const noModel = { ...many[1], model: undefined };
+const noModelCells = rowCells(noModel, columnWidths(200, many), { now });
+check('a missing value is muted', paintCell(noModelCells.find(c => c.id === 'model'), noModel, () => '#112233').slice(0, 19) === paint('model', many[1], () => null).slice(0, 19));
+check('a throwing modelColor does not break the row', paint('model', many[1], () => { throw new Error('x'); }).includes('qwen'));
 
 console.log('test-session-browser: ok');

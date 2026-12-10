@@ -134,10 +134,22 @@ or wasteful session can be looked at without a second terminal.
 
 - No argument: every session of the cache, the two families, 2 incidents per model, at most 6000 characters.
 - `here`: only this session (`--session <its cache key>`), all models (`--all`).
-- Any other words go to the script as they are (`/triage --family agnes -C 5`); `/triage --help` prints its options.
+- Any other words go to the script as they are (`/triage --family agnes -C 5`, `/triage --min-edits 5 --sort edits`); `/triage --help` prints its options.
 - The script is the single implementation. It is installed as `share/phalanx/triage.js` and run with `qjsm`; from the source tree
   it is `tools/triage.js`. The command only builds the argument list, runs it (60 s limit) and prints the output.
 - Read-only: it never writes to the cache.
+
+### Sessions by the amount of edits
+
+An edit is one call of a write tool (`write_file`, `edit_file`, `insert_above`, `for_each`, `shell_splice`) in a turnaround;
+a session's edits are the sum over its turnarounds in scope (after `--since`, `--build` and the regexes).
+
+- `--min-edits N`, `--max-edits N`: keep only sessions whose edits are in that range (`--max-edits 0` = sessions that never
+  changed anything). The whole session is kept or dropped, never single turnarounds.
+- `--sort edits|-edits|score`: the order of the incidents within a model and of the "Sessions" list. `edits` = most edits
+  first, `-edits` = fewest first, `score` (default) = worst incidents first. Ties fall back to the score.
+- With any of the three options the report gets a "Sessions" section: one line per session with its edits, turnarounds,
+  failed turnarounds and model. `--json` carries `edits` on every incident and a `sessions` list.
 
 ### /triage handoff: a local model reads the incidents
 

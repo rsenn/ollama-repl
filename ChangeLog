@@ -3,6 +3,39 @@
 	* lib/tui/tui.js (#winch, WINCH_SETTLE_MS): a size change draws at
 	once and again 250 ms after the last one (a phone keyboard opening
 	sends several; stray pane border pieces stayed).
+	* lib/tui/tui.js (#shownTail, #rowsFrame): the rows of the view are
+	taken from the end of the history instead of filtering all of it;
+	with a pane open every scrolled write took 11 ms (3000 lines), now
+	1 ms.
+	* lib/tui/session-browser.js (COLUMN_GLYPH, headerRow, rowCells,
+	paintCell, columnWidths): the /sessions header cells carry a glyph
+	before the title (dropped when a filter or sort mark needs the room)
+	in the HEADER colour; the row cells are coloured by what they hold:
+	key ACCENT, age TIMES, messages NUMBERS, project FILE, title PROSE,
+	model in its strength colour (modelColor option), missing MUTED.
+	Age and Msgs columns one cell wider. rowCells is New, rowText uses it.
+	* lib/ansi.js (fgSgr): New.
+	* repl.js (/sessions): passes modelColor.
+	* tests/test-session-browser.js: new and adapted checks.
+	* doc/ARCHITECTURE.md: "Colour" in the session browser section.
+	* tools/triage.js (--min-edits, --max-edits, --sort, sessions,
+	byOrder): New. Sessions are kept or dropped whole by their edits
+	(calls of the write tools); --sort edits|-edits|score orders the
+	incidents and the new "Sessions by edits" list; --json carries
+	edits and sessions.
+	* repl.js (/triage, HELP_TEXT, completion): the options are listed
+	and completed.
+	* tests/test-triage-edits.js: New.
+	* doc/TRIAGE.md: "Sessions by the amount of edits".
+	* repl.js (chatRoundOnce): the reply mark (the wave glyphs) waits for
+	the first token with visible text; a reply that opened with blank
+	tokens and went on to a tool call left the mark alone on its line,
+	followed by empty lines. Same for a non-streamed blank content.
+	* repl.js (statusPane, contextLines, subAgentLines, paneAgent,
+	paneOpts): the status pane (Alt-3) shows the context window (meter,
+	messages, compaction point), the session (name, uptime, requests,
+	tokens) and the sub-agents (the running one, the last 5 background
+	ones).
 	* repl.js (/redraw, HELP_TEXT, HELP_SECTIONS): New. Clears the
 	screen and draws transcript, panes and input again.
 

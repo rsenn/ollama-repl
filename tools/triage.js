@@ -6,6 +6,7 @@
  *
  *   qjsm tools/triage.js [--cache DIR]... [--family agnes|nemotron-3-ultra|NAME]... [--all]
  *                               [--model SUBSTR] [--session SUBSTR] [-C N | --context N]
+ *                               [--min-edits N] [--max-edits N] [--sort edits|-edits|score]
  *                               [--target claude|gemini] [--max-chars N] [--incidents N] [-i] [REGEX...]
  *
  *   --cache     a phalanx cache directory (default $XDG_CACHE_HOME/phalanx or ~/.cache/phalanx); repeatable
@@ -35,7 +36,7 @@ const SEVERITY = { interrupted: 5, 'stop-gate': 5, nudge: 4, 'noop-edit': 4, 're
 /* ---- arguments ---- */
 
 const args = scriptArgs.slice(1);
-const opt = { caches: [], families: [], all: false, patterns: [], ignoreCase: false, model: '', session: '', context: 3, target: 'claude', maxChars: 14000, incidents: 3 };
+const opt = { caches: [], families: [], all: false, patterns: [], ignoreCase: false, model: '', session: '', context: 3, target: 'claude', maxChars: 14000, incidents: 3, minEdits: 0, maxEdits: Infinity, sort: 'score' };
 
 for(let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -56,6 +57,9 @@ for(let i = 0; i < args.length; i++) {
   }
   else if(a === '--json') opt.json = true;
   else if(a === '-i' || a === '--ignore-case') opt.ignoreCase = true;
+  else if(a === '--min-edits') opt.minEdits = Math.max(0, +val() || 0);
+  else if(a === '--max-edits') opt.maxEdits = Math.max(0, +val());
+  else if(a === '--sort') opt.sort = ['edits', '-edits', 'score'].includes(args[i + 1]) ? val() : usage('--sort is edits, -edits or score');
   else if(a === '--incidents') opt.incidents = Math.max(1, +val() || 3);
   else if(a === '-h' || a === '--help') usage();
   else if(a === '--') {
@@ -79,6 +83,9 @@ Clean against problematic turnarounds of the phalanx session caches, per model f
   --build HASH        only turnarounds whose requests carry this build id (prefix; usage rows since 2026-12-09)
   --session SUBSTR    only sessions with this in their key or name
   -C N, --context N   lines before and after an incident, like grep -C (default 3)
+  --min-edits N       only sessions with at least N edits (calls of write_file, edit_file, insert_above, for_each, shell_splice)
+  --max-edits N       only sessions with at most N edits (0: sessions that changed nothing)
+  --sort ORDER        edits (most edits first), -edits (fewest first) or score (worst first, default): incidents and sessions
   --incidents N       incidents shown per model (default 3)
   --target T          claude (markdown) or gemini (plain text), default claude
   --max-chars N       size of the report (default 14000); -1, 0 or any non-number (unlimited): no limit
@@ -285,6 +292,24 @@ for(const cache of opt.caches) {
   }
 }
 
+/* sessions by their edits: the sum of the write calls of their turnarounds in scope; a session is kept or dropped whole */
+const sessions = new Map();
+for(const t of turns) {
+  const e = sessions.get(t.s) ?? { s: t.s, edits: 0, turns: 0, failed: 0, model: t.model };
+  e.edits += t.writes;
+  e.turns++;
+  e.model = t.model;
+  sessions.set(t.s, e);
+}
+
+const editFilter = opt.minEdits > 0 || opt.maxEdits < Infinity;
+if(editFilter) {
+  for(const [s, e] of sessions) if(e.edits < opt.minEdits || e.edits > opt.maxEdits) sessions.delete(s);
+  turns.splice(0, turns.length, ...turns.filter(t => sessions.has(t.s)));
+  nSessions = sessions.size;
+  nTurnsAll = turns.length;
+}
+
 /* the scope: the two families, or the ones asked for, or everything */
 const wanted = opt.families.length ? opt.families : opt.all || opt.re ? null : FAMILIES.map(([f]) => f);
 const inScope = wanted ? turns.filter(t => wanted.includes(t.family)) : turns;
@@ -303,6 +328,13 @@ for(const t of inScope) {
   t.score = t.marks.reduce((n, m) => n + (SEVERITY[m.kind] ?? 1), 0);
 }
 
+const scoped = new Set(inScope.map(t => t.s));
+for(const t of inScope) if(t.bad) sessions.get(t.s).failed++;
+
+/* the order of incidents and sessions: --sort edits puts the sessions with the most edits first, ties by score */
+const editsOf = t => sessions.get(t.s)?.edits ?? 0;
+const byOrder = (x, y) => (opt.sort === 'edits' ? editsOf(y) - editsOf(x) : opt.sort === '-edits' ? editsOf(x) - editsOf(y) : 0) || y.score - x.score;
+const sessionList = [...sessions.values()].filter(e => scoped.has(e.s)).sort((x, y) => (opt.sort === '-edits' ? x.edits - y.edits : y.edits - x.edits) || y.failed - x.failed);
 const groups = [...new Set(inScope.map(t => t.family))].sort();
 
 /* ---- the table ---- */
@@ -431,6 +463,13 @@ function build() {
   }
   if(byBuild.size > 1 || opt.build || opt.since) parts.push(FRAME.head('By build'), [...byBuild].map(([b, e]) => `${b}: ${e.n} turnarounds, ${e.bad} failed`).join('\n'), '');
 
+  if(editFilter || opt.sort !== 'score') {
+    parts.push(FRAME.head(`Sessions by edits (${sessionList.length})`));
+    for(const e of sessionList.slice(0, 30)) parts.push(`${String(e.edits).padStart(4)} edits  ${e.turns} turnarounds, ${e.failed} failed  ${e.s.state.name ?? e.s.key}  ${e.model}`);
+    if(sessionList.length > 30) parts.push(`(${sessionList.length - 30} more)`);
+    parts.push('');
+  }
+
   parts.push(FRAME.head('Clean vs failed'), inScope.length ? table() : '(no turnarounds in scope)', '');
 
   const baselines = groups.map(pickBaseline).filter(Boolean).map(baseline);
@@ -441,7 +480,7 @@ function build() {
   let hidden = 0;
 
   for(const g of groups) {
-    const bad = inScope.filter(t => t.family === g && t.bad).sort((x, y) => y.score - x.score);
+    const bad = inScope.filter(t => t.family === g && t.bad).sort(byOrder);
     parts.push(`-- ${g}: ${bad.length} failed turnarounds`);
 
     bad.forEach((t, k) => {
@@ -468,7 +507,7 @@ function jsonReport() {
   const out = [];
 
   for(const g of groups) {
-    inScope.filter(t => t.family === g && t.bad).sort((x, y) => y.score - x.score).slice(0, opt.incidents).forEach((t, k) => {
+    inScope.filter(t => t.family === g && t.bad).sort(byOrder).slice(0, opt.incidents).forEach((t, k) => {
       const worst = [...t.marks].sort((x, y) => (SEVERITY[y.kind] ?? 0) - (SEVERITY[x.kind] ?? 0) || x.i - y.i)[0];
       const ms = t.s.messages;
       let at = worst.i;
@@ -484,12 +523,12 @@ function jsonReport() {
         id: `${g}#${k + 1}`, family: g, model: t.model, session: t.s.key, root: t.s.state.root ?? null, turn: t.n, request: clip(t.prompt, 400),
         kinds: Object.fromEntries(t.kinds), worst: { kind: worst.kind, note: worst.note ?? '', message: worst.i },
         call: call ? { name: call.name, args: call.args ?? {} } : null, result: clip(result, 600),
-        rounds: t.rounds, calls: t.calls, tokens: t.tokens.prompt + t.tokens.completion, slice: slice(t, worst.i, opt.context),
+        edits: editsOf(t), rounds: t.rounds, calls: t.calls, tokens: t.tokens.prompt + t.tokens.completion, slice: slice(t, worst.i, opt.context),
       });
     });
   }
 
-  return { scope: `${nSessions} sessions, ${nTurnsAll} turnarounds read, ${inScope.length} in scope`, table: inScope.length ? table() : '', incidents: out };
+  return { scope: `${nSessions} sessions, ${nTurnsAll} turnarounds read, ${inScope.length} in scope`, table: inScope.length ? table() : '', sessions: sessionList.map(e => ({ session: e.s.key, name: e.s.state.name ?? null, edits: e.edits, turns: e.turns, failed: e.failed })), incidents: out };
 }
 
 std.out.puts(opt.json ? `${JSON.stringify(jsonReport())}\n` : `${build()}\n`);

@@ -399,3 +399,27 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-10 00:45 - roman
 
 > Can we redraw the panes when terminal is resized and also have a /redraw command? (phone screenshot: after the on-screen keyboard opened, panel borders show stray | and _ pieces)
+
+## 2026-12-10 01:30 - roman
+
+> in the Alt+3 "status" sidepane, also show info about sub-agents..
+
+## 2026-12-10 01:35 - roman
+
+> in the Alt+3 "status" sidepane, show context info, and also show info about sub-agents..
+
+## 2026-12-10 01:38 - roman
+
+> in the Alt+3 "status" sidepane, show context+session info, and also show info about sub-agents..
+
+## 2026-12-10 02:10 - roman
+
+> why are there lines with "≋≈☼" and nothing following, and even empty lines following? (screenshot: after each tool call / reasoning box a line with only the wave glyphs and blank lines, one of them a white bar)
+
+## 2026-12-10 02:25 - roman
+
+> tools/triage.js and the /triage command should be able to filter and sort session by the amount of edits done
+
+## 2026-12-10 02:50 - roman
+
+> use some more unicode art for the /sessions table headers... (screenshot of the sessions browser) color the text in the columns according to the theme.. (e.g. color paths, color model names after their strength rating, color times like times, counts like counts

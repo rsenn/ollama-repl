@@ -295,7 +295,7 @@ One file, in this order (use the names to navigate):
    `handoffHook`, `ctxWindowNow`. They are assigned inside `main()` and read by
    `chatRound`/`runToolLoop` (which are module-level functions, not closures).
 6. **Network and panels**: `watchNet`, `paneLines`, `statusPane` (the split
-   pane), `showPanel`/`keepPanel`/`livePanel` (panels in the transcript,
+   pane: phase, context, session, sub-agents, sockets), `showPanel`/`keepPanel`/`livePanel` (panels in the transcript,
    `livePanel` can be updated later), `setVerbose`, `inKind`.
 7. **The turn engine** (≈980–1320): `providerFallback`, `waitUntil`,
    `backoff`, `chatRound`, `chatRoundOnce`, `elideOldToolResults`.
@@ -1416,6 +1416,12 @@ and with `/sessions list` the same sessions are printed as the text table; `/ses
   update time (ascending is the youngest first). The header line says `N of M saved` while a filter is on. The sort and the
   filters are pure functions (`columnCells`, `viewOf`, `headerRow`) so they are tested without a terminal. Not in this
   version: the mouse, and sharing the code with the pager's `select` (which has filters but no sort yet).
+- **Colour (decided 2026-12-10).** The header cells carry the glyph of their detail label before the title (`◈ Key`,
+  `◷ Age`, `✉ Msgs`, `◇ Model`, `⌂ Project`, `❝ Title`), bold in the theme's `HEADER` colour. The cells of a row are coloured
+  by what they hold, from the theme: key `ACCENT`, age `TIMES`, messages `NUMBERS`, project `FILE`, title `PROSE`, a
+  missing value `MUTED`; the model in its strength colour as in `/model list` (the host passes `modelColor(id) -> '#rrggbb'`,
+  none: `MUTED`). The padding stays inside the cell so the highlighted row's background runs on. `rowCells()` is the one
+  place the cell texts are made; `rowText()` joins them plain, the browser paints them.
 - **Load** switches this process to that session: it restarts like `/restart` but with `--name KEY` (the key is the
   session's directory name, so the saved conversation and settings come back), no `--resume`, no harness check (the code
   did not change). Its `--model` is dropped when the saved provider is the one running now (the session's own model comes

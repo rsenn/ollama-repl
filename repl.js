@@ -1025,6 +1025,47 @@ function paneLinesNow(width, height) {
   return statusPane(width);
 }
 
+/* context window and session totals for the status pane: the meter, the messages, the requests so far */
+function contextLines(width, kv) {
+  const stats = paneAgent?.stats;
+  if(!stats) return [];
+
+  const last = stats.last();
+  const t = stats.totals();
+  const msgs = paneAgent.messages ?? [];
+  const win = ctxWindowNow ?? paneAgent.ctxWindow;
+  const used = last?.usage ? (last.usage.prompt ?? 0) + (last.usage.completion ?? 0) : Math.round(totalChars(msgs) / 4);
+  const out = ['\x1b[1mcontext\x1b[0m'];
+
+  out.push(win ? kv('window', `${meter(used / win, 10)} ${Math.round((100 * used) / win)}% \x1b[2m${fmtNum(used)}/${fmtNum(win)}\x1b[0m`) : kv('window', `${last?.usage ? '' : '~'}${fmtNum(used)} tok \x1b[2m(window ?)\x1b[0m`));
+  out.push(kv('messages', `${msgs.length} \x1b[2m(~${fmtNum(estimateTokens(msgs))} tok next request)\x1b[0m`));
+  if(win && paneOpts?.compactAt) out.push(kv('compact', `at ${paneOpts.compactAt}% \x1b[2m(${fmtNum(Math.round((win * paneOpts.compactAt) / 100))} tok)\x1b[0m`));
+
+  out.push('', '\x1b[1msession\x1b[0m');
+  out.push(kv('name', paneOpts?.name ?? usageSession ?? '-'));
+  out.push(kv('up', fmtMs(Date.now() - SESSION_T0)));
+  out.push(kv('requests', `${t.requests}${t.failed ? ` \x1b[31m(${t.failed} failed)\x1b[0m` : ''}${t.fallbacks ? ` \x1b[2m${t.fallbacks} fallbacks\x1b[0m` : ''}`));
+  out.push(kv('tokens', `↑ ${fmtNum(t.prompt)}  ↓ ${fmtNum(t.completion)}${t.cached ? ` \x1b[2m${fmtNum(t.cached)} cached\x1b[0m` : ''}`));
+  return [...out, ''];
+}
+
+/* sub-agents for the status pane: the one running in the foreground, then the background ones (newest 5) */
+function subAgentLines(kv) {
+  const rows = bgAgents.list();
+  if(!subAgentInfo && !rows.length) return [];
+
+  const out = ['\x1b[1msub-agents\x1b[0m'];
+  if(subAgentInfo) out.push(`\x1b[32m● ${subAgentInfo}\x1b[0m`);
+
+  for(const r of rows.slice(-5).reverse()) {
+    const state = r.state === 'running' ? '\x1b[32m● running\x1b[0m' : r.ok ? '\x1b[2m✓ done\x1b[0m' : '\x1b[31m✗ failed\x1b[0m';
+    out.push(`${r.id} \x1b[2m${r.kind}\x1b[0m ${state} \x1b[2m${fmtMs(r.ms)}\x1b[0m`, `  \x1b[2m${r.task.replace(/\s+/g, ' ').slice(0, 60)}\x1b[0m`);
+  }
+
+  if(rows.length > 5) out.push(`\x1b[2m(${rows.length - 5} older: /agents)\x1b[0m`);
+  return out;
+}
+
 /** the status pane: what happens now, the current request, the sockets and their traffic */
 function statusPane(width) {
   const m = phase.meta;
@@ -1040,6 +1081,8 @@ function statusPane(width) {
     if(m.proxied != null) out.push(kv('proxy', m.proxied ? `yes${proxyInfo.probe?.overhead != null ? `, ${signedMs(proxyInfo.probe.overhead)} measured` : ''}` : 'no'));
     out.push('');
   }
+
+  out.push(...contextLines(width, kv), ...subAgentLines(kv), '');
 
   out.push(`\x1b[1msockets\x1b[0m \x1b[2m(lws)\x1b[0m`);
   for(const so of split.sockets) {
@@ -1564,6 +1607,8 @@ async function chatRoundOnce(client, messages, opts, abortRef, chatOptions = {})
         chars += token.length;
         progress(chars, ++chunks);
         control?.activity('answer', { text: token });
+        /* blank tokens before the text (a model that opens with "\n" and then calls a tool) draw nothing: no lone reply mark */
+        if(first && !token.trim()) return;
         if(first) {
           if(panes) showReasoning();
           if(!tui?.active) stopSpinner(); // in the TUI it runs on in its own row until the round is done
@@ -1602,7 +1647,7 @@ async function chatRoundOnce(client, messages, opts, abortRef, chatOptions = {})
       reasoning = result.reasoning ?? '';
       showReasoning();
     } else if(!piped && result.reasoning) console.log(dim(`\nthinking: ${result.reasoning}`));
-    if(result.content && !opts.quiet) console.log(`\n${piped ? `${opts.label ?? opts.provider}> ` : replyMark()}${piped ? result.content : new MarkdownStream().push(result.content + '\n')}\n`);
+    if(result.content?.trim() && !opts.quiet) console.log(`\n${piped ? `${opts.label ?? opts.provider}> ` : replyMark()}${piped ? result.content : new MarkdownStream().push(result.content + '\n')}\n`);
     response(result);
     cogitated(result);
     recordLatency(client.model, Date.now() - t0);
@@ -1754,6 +1799,9 @@ const skillsApply = o => !o.failsafe && !o.noSystem && !o.noTools;
 /** whether this run tells the model it may delegate (and routes spawn_agent by kind): not in failsafe, no-system or no-tools runs */
 const delegationApplies = o => !o.noDelegate && !o.failsafe && !o.noSystem && !o.noTools && (o.provider === 'openai' || o.provider === 'ollama');
 let statsRef = null; /* main()'s stats, for the helpers outside it */
+let paneAgent = null; /* main()'s agent and options, for the status pane */
+let paneOpts = null;
+const SESSION_T0 = Date.now();
 let lastDelegate = null; /* { id, kind } of the newest delegated run, for /delegate good|bad */
 let delegateCache = { at: 0, ids: [] };
 
@@ -2689,7 +2737,7 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /restart        - restart the harness with current session state (serializes to temp file and re-execs)
 /events [KIND|WORD] [N] - the recent background events: exploration results, what the gateway inspection saw change (limited, back, quota thresholds, unreachable), skips and switches, standby, takeover, failing models, proxy; in verbose mode (Ctrl+O) they also appear as one line each as they happen
 /budget [N|off] - the token budget of this run (--token-budget): tokens spent and the limit; N sets it, off removes it. The tool loop stops before a request that would start over it.
-/triage [here|handoff [N]] [OPTIONS] - clean against failed turnarounds of the session cache (tools/triage.js, doc/TRIAGE.md): per model, with the incidents; here = this session only; handoff = the N worst incidents per model, read by a local model, with reproductions, as a prompt to investigate them; other words go to the script (--help lists them)
+/triage [here|handoff [N]] [OPTIONS] - clean against failed turnarounds of the session cache (tools/triage.js, doc/TRIAGE.md): per model, with the incidents; here = this session only; handoff = the N worst incidents per model, read by a local model, with reproductions, as a prompt to investigate them; other words go to the script (--help lists them; --min-edits N, --max-edits N and --sort edits|-edits|score pick and order sessions by their edits)
 /usage [history [DAYS]] - tokens and requests of this session, per routed model and platform; history DAYS (default 7) sums up the earlier sessions from usage.jsonl in ~/.cache/phalanx
 /last [N]       - everything known about the last request (or request #N of /requests): route, provider, request id, tokens, timings, fallbacks
 /requests [N]   - the last N (10) requests of this session, one line each
@@ -3311,6 +3359,9 @@ function completeArgs(cmd, args, word) {
     case '/exit':
     case '/quit':
     case '/files':
+    case '/triage':
+      if(args[n - 1] === '--sort') return ['edits', '-edits', 'score'];
+      return n === 0 ? ['here', 'handoff', '--min-edits', '--max-edits', '--sort', '--family', '--model', '--session', '--since'] : ['--min-edits', '--max-edits', '--sort', '--family', '--model', '--session', '--since', '--incidents'];
     case '/context':
       return n === 0 ? ['show', 'save', 'copy', 'all', 'tools', 'usage'] : [];
     case '/log':
@@ -3585,6 +3636,8 @@ async function main() {
 
   /* every request's route and tokens, for /usage, /last and the status line */
   agent.stats = statsRef = new UsageStats();
+  paneAgent = agent;
+  paneOpts = opts;
   /* context window of the model that answered last, for the status line */
 
   if('onPhase' in client) client.onPhase = (name, meta) => setPhase(name, { meta });
@@ -5266,6 +5319,7 @@ async function main() {
           ownKey: cacheKey,
           readSession,
           home: getenv('HOME') ?? '',
+          modelColor: id => (id && id !== '-' ? strengthColor(tierOf(id)) : null),
           onLoad: async key => {
             saveSession();
             console.log(note(`loading session ${key} ...`));
