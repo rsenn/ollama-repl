@@ -178,6 +178,9 @@ file(WRITE \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/phalanx/BUILD_ID\" \"\$
 install(PROGRAMS tools/triage.js DESTINATION "share/phalanx")   # run by /triage
 install(DIRECTORY web/ DESTINATION "share/phalanx/web" FILES_MATCHING PATTERN "*.html" PATTERN "*.js" PATTERN "*.css" PATTERN "*.webmanifest" PATTERN "*.svg" PATTERN "*.png")
 install(FILES lib/tui/quips.js DESTINATION "share/phalanx/web")   # the web console's spinner quips (served next to the page)
+# web/version.json {build, notes}: build goes up by one whenever the installed web files differ from the last install;
+# the PWA polls it and updates itself. web/update-notes.txt (optional) is the text shown with that build.
+install(CODE "execute_process(COMMAND \"${CMAKE_COMMAND}\" -DSRC=${CMAKE_CURRENT_SOURCE_DIR} -DDEST=\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/phalanx/web -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/web-version.cmake)")
 
 if(PHALANXD_SERVICE_DIR)
   find_program(PHALANXD_QJSM qjsm HINTS "${CMAKE_INSTALL_PREFIX}/bin" REQUIRED)

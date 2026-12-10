@@ -59,7 +59,7 @@ if(showToken) { console.log(token || '(auth is off)'); process.exit(0); }
 
 const log = (...a) => dev && console.log(new Date().toISOString().slice(11, 23), ...a);
 const dir = import.meta.dirname ?? import.meta.url.replace(/^file:\/\//, '').replace(/\/[^/]*$/, '');
-const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png' };
+const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', webmanifest: 'application/manifest+json', json: 'application/json', svg: 'image/svg+xml', png: 'image/png' };
 const binary = new Set(['png']);
 /* a socket of a session can close after its browser left; qjsm throws on a closed ws, bun does not */
 const send = (ws, msg) => { try { ws.send(JSON.stringify(msg)); } catch {} };
@@ -535,7 +535,7 @@ const server = Bun.serve({
 
     const name = path == '/' ? 'console.html' : path.slice(1);
 
-    if(!/^[\w.-]+\.(html|js|css|webmanifest|svg|png)$/.test(name)) {
+    if(!/^[\w.-]+\.(html|js|css|webmanifest|json|svg|png)$/.test(name)) {
       log('  404 (rejected name)', name);
       return new Response('not found', { status: 404 });
     }
@@ -546,7 +546,7 @@ const server = Bun.serve({
       const ext = name.split('.').pop();
       const body = fs.readFileSync(file, binary.has(ext) ? undefined : 'utf8');
       log('  200', file, body.length, binary.has(ext) ? 'bytes' : 'chars');
-      return new Response(body, { headers: { 'content-type': types[ext] + (binary.has(ext) ? '' : '; charset=utf-8') } });
+      return new Response(body, { headers: { 'content-type': types[ext] + (binary.has(ext) ? '' : '; charset=utf-8'), ...(ext == 'json' ? { 'cache-control': 'no-store' } : {}) } });
     } catch(e) {
       log('  404', e.message ?? e);
       return new Response('not found', { status: 404 });

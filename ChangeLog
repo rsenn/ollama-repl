@@ -1,3 +1,22 @@
+2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
+
+	* web/style.css (#pane-network .content): no 16em cap; the Net view
+	fills the pane and scrolls as a whole.
+	* cmake/web-version.cmake, CMakeLists.txt: cmake --install writes
+	web/version.json {build, hash, notes}; build goes up by one when the
+	installed web files changed; notes come from web/update-notes.txt.
+	* web/app.js (applyUpdate, checkUpdate, popup): the page polls
+	version.json (load, every 5 min, on becoming visible); a higher build
+	loads the shell files with a progress bar and reloads (waits while the
+	input holds text); after the reload a popup shows the new build number
+	and the notes.
+	* web/server.js, web/style.css, web/sw.js: serve version.json
+	(no-store), popup style, shell cache name bumped.
+
+	* web/style.css (#grid > #middle): the phone layout's bottom padding
+	was overridden by the pane rule (64px), so the last lines sat under the
+	input bar and tab bar; now 150px plus the safe-area inset.
+
 2026-12-11  Roman Senn  <roman.l.senn@gmail.com>
 
 	* repl.js (likelyModelsNow, /model next, /model skip): the chooser rows

@@ -97,7 +97,7 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
   #grid { display:block; height:100dvh; }
   #grid > .pane { display:none; width:100%; height:100dvh; border:0; padding:12px 12px 64px; overflow-y:auto; overflow-x:hidden; }
   #grid > .pane.active { display:block; }
-  #middle { padding-bottom:128px; }
+  #grid > #middle { padding-bottom:calc(150px + env(safe-area-inset-bottom)); }
   #modal { margin-top:12px; padding:10px; }
   #diff { overflow-wrap:anywhere; }
   #diff div, .prompt, .reason { white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -243,7 +243,7 @@ button { font:inherit; padding:6px 18px; border-radius:4px; border:1px solid var
 
 /* network pane: one line per lws socket, like /split net */
 #pane-network { background:none; border:0; box-shadow:none; }
-#pane-network .content { font-size:11px; line-height:1.5; max-height:16em; overflow-y:auto; }
+#pane-network .content { font-size:11px; line-height:1.5; }
 #pane-network .sock { white-space:pre-wrap; overflow-wrap:anywhere; padding:2px 0; border-bottom:1px solid var(--line); }
 /* a card per connection on the colour of its kind, as in /split net (lib/palette.js net.<kind>: border, fill); the web
    sees only the port, so model, cdp, http and tcp (the TUI also knows sub-agent, standby, ... from the request) */
@@ -351,3 +351,12 @@ body.web-verbose .vlong { display:inline; }
 @supports not selector(::-webkit-scrollbar) {
   * { scrollbar-width:thin; scrollbar-color:var(--mute) var(--bg); }
 }
+
+/* update popup: top centre, over everything */
+#updpop { position:fixed; top:12px; left:50%; transform:translateX(-50%); z-index:50; width:min(92vw, 360px);
+  padding:10px 14px; background:#111; border:1px solid var(--amber); border-radius:8px; box-shadow:0 4px 20px #000a; }
+#updpop b { color:var(--amber); }
+#updpop p { margin:4px 0 0; color:var(--fg); white-space:pre-wrap; overflow-wrap:anywhere; }
+#updpop .bar { height:8px; margin-top:8px; border:1px solid var(--line); border-radius:4px; overflow:hidden; background:#000; }
+#updpop .bar[hidden], #updpop p[hidden] { display:none; }
+#updpop .bar i { display:block; height:100%; width:0; background:linear-gradient(90deg, #1fbf6a, #6dfba8); transition:width .2s ease-out; }

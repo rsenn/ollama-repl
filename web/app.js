@@ -1147,3 +1147,91 @@ setInterval(() => {
   if(v?.netReq?.some(r => !r.done)) updateNet(v.net ?? [], v.netReq, v.netCards);
 }, 1000);
 setInterval(() => sendMsg({ type: 'list' }), 5000);   // sessions started later show up
+
+/* ---- self update: web/version.json {build, notes}, written by cmake --install ---- */
+
+const SHELL_FILES = ['./', 'app.js', 'style.css', 'quips.js', 'sw.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const BUILD_KEY = 'phalanx.build';
+let runningBuild = 0;
+let updating = false;
+
+const store = {
+  get: k => { try { return localStorage.getItem(k); } catch(e) { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch(e) {} },
+};
+
+async function fetchVersion() {
+  try {
+    const r = await fetch('version.json', { cache: 'no-store' });
+    const j = r.ok ? await r.json() : null;
+    return j && Number.isInteger(j.build) ? j : null;
+  } catch(e) {
+    return null;
+  }
+}
+
+/* popup(title, text, pct?, ms?): pct shows the bar; ms removes it after that long */
+let popupTimer;
+function popup(title, text, pct, ms) {
+  let el = $('updpop');
+
+  if(!el) {
+    el = document.createElement('div');
+    el.id = 'updpop';
+    el.innerHTML = '<b></b><p></p><div class="bar"><i></i></div>';
+    document.body.appendChild(el);
+  }
+
+  el.querySelector('b').textContent = title;
+  el.querySelector('p').textContent = text ?? '';
+  el.querySelector('p').hidden = !text;
+  el.querySelector('.bar').hidden = pct == null;
+  if(pct != null) el.querySelector('.bar i').style.width = `${pct}%`;
+  clearTimeout(popupTimer);
+  if(ms) popupTimer = setTimeout(() => el.remove(), ms);
+}
+
+/* a newer build is on the server: load its files (with a bar), then reload */
+async function applyUpdate(v) {
+  updating = true;
+  popup(`updating to build ${v.build}`, '', 0);
+
+  for(let i = 0; i < SHELL_FILES.length; i++) {
+    try { await fetch(SHELL_FILES[i], { cache: 'reload' }); } catch(e) {}
+    popup(`updating to build ${v.build}`, SHELL_FILES[i], Math.round(100 * (i + 1) / SHELL_FILES.length));
+  }
+
+  try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch(e) {}
+
+  /* not while a message is being typed: it would be lost */
+  const wait = setInterval(() => {
+    if($('input')?.value) return popup(`build ${v.build} loaded`, 'reloads when the input is empty', 100);
+    clearInterval(wait);
+    location.reload();
+  }, 500);
+}
+
+async function checkUpdate() {
+  if(updating || new URLSearchParams(location.search).has('demo')) return;
+  const v = await fetchVersion();
+
+  if(!v) return;
+  if(!runningBuild) runningBuild = v.build;
+  else if(v.build > runningBuild) applyUpdate(v);
+}
+
+/* at load: the build we run is the server's; a higher one than last time means an update just happened */
+(async () => {
+  const v = await fetchVersion();
+
+  if(!v) return;
+  runningBuild = v.build;
+
+  const prev = +store.get(BUILD_KEY) || 0;
+
+  if(prev && v.build > prev) popup(`updated to build ${v.build}`, v.notes, null, 7000);
+  store.set(BUILD_KEY, v.build);
+})();
+
+setInterval(checkUpdate, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if(!document.hidden) checkUpdate(); });

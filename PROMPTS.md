@@ -837,3 +837,15 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-11 09:25 - roman
 
 > also the "/model next" chooser should scroll as soon as the highlighted row is below the last displayed one (it currently doesn't)
+
+## 2026-12-10 20:15 - roman
+
+> We can't scroll fully to the bottom.. fix it.. reinstall phalanx and restart the service (use password less sudo)
+
+## 2026-12-10 20:30 - roman
+
+> The Web UI should have an update mechanism, so the installed PWA will be updated when there is a new version.. establish an incrementable build number...  let the PWA check for it and let it update itself.. in case an update has happened show a short duration popup with a load progress bar (for loading updated files) and stating that an update has been done (and showing the build number, and optional text about the changes)
+
+## 2026-12-10 20:25 - roman
+
+> The Net sidepane isn't the full height... fix it.. forge an update..    reinstall and restart server.. then commit and push
