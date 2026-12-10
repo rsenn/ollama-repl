@@ -767,3 +767,7 @@ Prompts are verbatim, secrets replaced by `[redacted]`.
 ## 2026-12-11 03:00 - roman
 
 > in the Web UI instead of system-scrollbars i want custom ones which are minimal brutalist-styled and which match the theme
+
+## 2026-12-11 03:20 - roman
+
+> [Image #24] suggest a different on-hover color for the scrollbar,

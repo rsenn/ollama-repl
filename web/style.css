@@ -333,12 +333,13 @@ body.web-verbose .vlong { display:inline; }
 /* unicode art: its paragraph in a fixed-width font that has the box and block glyphs, same size as the text around */
 .art, pre.art { max-width:100%; overflow:hidden; font-family:'DejaVuSansM Nerd Font', 'DejaVuSansMono Nerd Font', 'DejaVu Sans Mono', monospace; font-size:inherit; line-height:1.2; white-space:pre; display:inline-block; vertical-align:top; font-variant-ligatures:none; }
 
-/* scrollbars: flat, square, thin, in the theme's colours (--bg, --line, --mute; --tool-color on hover).
+/* scrollbars: flat, square, thin, in the theme's colours (--bg, --line, --mute; --fg on hover, --amber while dragged).
    Chromium and Safari take the pseudo elements; Firefox only has the two standard properties (thin, two colours) */
 ::-webkit-scrollbar { width:8px; height:8px; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:var(--bg); border-left:1px solid var(--line); border-radius:0; }
 ::-webkit-scrollbar-thumb { background:var(--mute); border:0; border-radius:0; min-height:24px; min-width:24px; }
-::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background:var(--tool-color); }
+::-webkit-scrollbar-thumb:hover { background:var(--fg); }
+::-webkit-scrollbar-thumb:active { background:var(--amber); }
 ::-webkit-scrollbar-button { display:none; width:0; height:0; }
 @supports not selector(::-webkit-scrollbar) {
   * { scrollbar-width:thin; scrollbar-color:var(--mute) var(--bg); }

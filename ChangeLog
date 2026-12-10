@@ -1,5 +1,8 @@
 2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
 
+	* web/style.css: the scrollbar thumb is --fg on hover and --amber while
+	dragged (the blue clashed with the pink and teal accents).
+
 	* web/style.css: flat square scrollbars in the theme colours (Chromium:
 	8 px, thumb --mute, --tool-color on hover; Firefox: thin, the same
 	two colours).
