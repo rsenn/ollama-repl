@@ -328,3 +328,6 @@ body.web-verbose .vlong { display:inline; }
 .qwin .bar i { display:block; height:100%; background:#58a6ff; }
 .qwin .bar i.hot { background:#e5534b; }
 .qwin .n { color:var(--mute); text-align:right; white-space:nowrap; }
+
+/* unicode art: its paragraph in a fixed-width font that has the box and block glyphs, same size as the text around */
+.art, pre.art { font-family:'DejaVuSansM Nerd Font', 'DejaVuSansMono Nerd Font', 'DejaVu Sans Mono', monospace; font-size:inherit; line-height:1.2; white-space:pre; display:inline-block; vertical-align:top; font-variant-ligatures:none; }

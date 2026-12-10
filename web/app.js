@@ -202,6 +202,14 @@ function feed(v, chunk) {
   }
 }
 
+/* unicode art (box drawing, block elements, braille) gets a fixed-width font of its own, per paragraph: the paragraph
+   is wrapped in sentinels, ansiHtml and artHtml turn them into <span class="art"> */
+const ART_ON = '\uE000', ART_OFF = '\uE001';
+const ART = /[\u2500-\u259F\u2800-\u28FF]/g;
+const isArt = t => (t.match(ART) ?? []).length >= 3;
+const markArt = text => String(text).split(/(\n[ \t]*\n)/).map(p => isArt(p) ? `${ART_ON}${p}${ART_OFF}` : p).join('');
+const artHtml = html => html.replace(/\uE000/g, '<span class="art">').replace(/\uE001/g, '</span>');
+
 /* ---- monitor: activity events as coloured blocks (the TUI's palette) ---- */
 
 /* `code` spans and numbers in escaped text */
@@ -214,18 +222,18 @@ const codeLine = l => /^\s*#/.test(l) ? `<span class="cmt">${esc(l)}</span>` : e
 function hl(text) {
   let out = '', prose = [], code = null;
 
-  const flush = () => { if(prose.length) out += inline(prose.join('\n')); prose = []; };
+  const flush = () => { if(prose.length) out += artHtml(inline(markArt(prose.join('\n')))); prose = []; };
 
   for(const l of text.split('\n')) {
     const f = /^\s*```(\S*)\s*$/.exec(l);
 
     if(code) {
-      if(f) { out += `<div class="fence"><span class="label">${esc(code.lang || 'code')}</span><pre>${code.lines.map(codeLine).join('\n')}</pre></div>`; code = null; } else code.lines.push(l);
+      if(f) { out += `<div class="fence"><span class="label">${esc(code.lang || 'code')}</span><pre${isArt(code.lines.join('\n')) ? ' class="art"' : ''}>${code.lines.map(codeLine).join('\n')}</pre></div>`; code = null; } else code.lines.push(l);
     } else if(f) { flush(); code = { lang: f[1], lines: [] }; } else prose.push(l);
   }
 
   flush();
-  if(code) out += `<div class="fence open"><span class="label">${esc(code.lang || 'code')}</span><pre>${code.lines.map(codeLine).join('\n')}</pre></div>`;
+  if(code) out += `<div class="fence open"><span class="label">${esc(code.lang || 'code')}</span><pre${isArt(code.lines.join('\n')) ? ' class="art"' : ''}>${code.lines.map(codeLine).join('\n')}</pre></div>`;
   return out;
 }
 
@@ -244,7 +252,7 @@ function mon(v, cls, html) {
    Verbose switch works on what is already printed */
 function resultText(v, text, ansi) {
   const lines = (text ?? '').split('\n');
-  const fmt = (n, note) => (ansi ? ansiHtml(ansi.split('\n').slice(0, n).join('\n')) : esc(lines.slice(0, n).join('\n')).replace(/\b\d+\b/g, '<span class="num">$&</span>')) + note;
+  const fmt = (n, note) => (ansi ? ansiHtml(ansi.split('\n').slice(0, n).join('\n')) : artHtml(esc(markArt(lines.slice(0, n).join('\n'))).replace(/\b\d+\b/g, '<span class="num">$&</span>'))) + note;
   const more = lines.length > 3 ? `\n\u2026 ${lines.length - 3} more lines (Verbose shows them)` : '';
 
   return lines.length <= 3 ? fmt(3, '') : `<span class="vshort">${fmt(3, more)}</span><span class="vlong">${fmt(12, '')}</span>`;
@@ -688,7 +696,12 @@ function ansiHtml(text) {
   let out = '', st = {}, open = false;
   const css = () => [st.fg && `color:${st.fg}`, st.bg && `background:${st.bg}`, st.bold && 'font-weight:700', st.dim && 'opacity:.6'].filter(Boolean).join(';');
 
-  for(const part of String(text).split(/(\x1b\[[0-9;]*[A-Za-z])/)) {
+  for(const part of markArt(text).split(/(\x1b\[[0-9;]*[A-Za-z]|[\uE000\uE001])/)) {
+    if(part == ART_ON || part == ART_OFF) {
+      out += (open ? '</span>' : '') + (part == ART_ON ? '<span class="art">' : '</span>') + (open ? `<span style="${css()}">` : '');
+      continue;
+    }
+
     const m = /^\x1b\[([0-9;]*)([A-Za-z])$/.exec(part);
     if(!m) { out += esc(part); continue; }
     if(m[2] != 'm') continue;
