@@ -102,6 +102,7 @@ import { diagnose } from './lib/agent/diagnose.js';
 import { modelHeadroom, platformShares } from './lib/gateway/headroom.js';
 import { editRejection, isCommentOnly, repeatsChange } from './lib/agent/edit-check.js';
 import { contextPaneLines } from './lib/tui/context-pane.js';
+import { quotaPaneLines } from './lib/tui/quota-pane.js';
 import { changedKeys, inspectPayload } from './lib/agent/inspect.js';
 import { PROFILE_NOTES, profileFor, toolLimits } from './lib/agent/model-profiles.js';
 import { COMPACT_HINT_TOKENS, CONTINUE_ROUNDS, continueStatus, createCoverage, createProgress, createReadStreak, createStopGate, isBareContinue, itemMissed, shouldNudge, shouldRetryItem, stopGateText, stopLine, wantsChange } from './lib/agent/loop-control.js';
@@ -1090,6 +1091,8 @@ function paneLinesNow(width, height) {
     const u = inspectPayload({ messages: paneAgent.messages, baseMessageCount: paneAgent.baseMessageCount, tools: TOOLS.filter(x => toolAllowed(paneOpts?.mode ?? opts.mode, x.name)), window: ctxWindowNow ?? 0, compactAt: paneOpts?.compactAt ?? opts.compactAt, last: paneAgent.stats?.last() });
     return contextPaneLines(width, u.context);
   }
+
+  if(split.mode === 'quota') return quotaPaneLines(width, gateway?.enabled ? gateway.quotaData() : null);
 
   if(split.mode === 'net') return netPaneLines(width, split.sockets, net.records, Date.now(), netRoute);
 
@@ -2933,7 +2936,7 @@ const HELP_TEXT = `/reset          - clear conversation history (keeps the initi
 /exit, /quit    - quit
 /help           - this text
 /keys, /shortcuts [WORD] - the keyboard shortcuts; a word shows only the sections whose title contains it (split, theme, input ...)
-/split [diff|git|status|net|context|off|next|prev] - (keys: F2 next view, Shift-F2 previous, Alt-1..5 diff/git/status/net/context, Alt-0 off, Alt-\\ on/off; Ctrl-X then d g s n o or Tab) a pane right of the transcript: this session's file changes as diffs (default), git diff of the project, the live status (what happens now, the request, sockets with their traffic, memory), or net: a box per TCP connection (also to local models) with state, traffic rates, the request on it, its progress and a peek at what flows. /split alone toggles
+/split [diff|git|status|net|quota|context|off|next|prev] - (keys: F2 next view, Shift-F2 previous, Alt-1..6 diff/git/status/net/quota/context, Alt-0 off, Alt-\\ on/off; Ctrl-X then d g s n q c o or Tab) a pane right of the transcript: this session's file changes as diffs (default), git diff of the project, the live status (what happens now, the request, sockets with their traffic, memory), net: a box per TCP connection (also to local models) with state, traffic rates, the request on it, its progress and a peek at what flows, or quota: the gateway's month budget and a meter per model and limit window. /split alone toggles
 /proxy [on|off|auto [on|off]|probe|exit|keyless [apply|clear|fix]] - the socks proxy the gateway sends upstream requests through: settings, latency it adds (probe measures direct vs proxied, 3 runs each), time to first byte per platform; on/off switches it for the gateway's upstream requests (the URL stays saved); exit asks for a new exit (tor-change-exitnode.sh) and measures again; keyless lists the keyless providers (quotas counted per IP address) that are limited now and could work again through another address, keyless apply sends their keys through the anonymizing socks proxy (127.0.0.1:9050, asks first, can clear their cooldowns), keyless fix does the whole round (proxy their keys, NEWNYM on the control port 127.0.0.1:9051, probe that the exit address really changed, clear cooldowns, one request per provider to see it answers again, a second address if not), keyless clear takes them off the proxy
 /view [N]       - panel N (the last one) full-screen in a pager: arrows, PgUp/PgDn, Home/End, mouse wheel, q back
 /mouse [on|off] - the mouse wheel scrolls the transcript (on, the default: select text with Shift-drag) or the terminal handles the mouse (off)
@@ -3505,7 +3508,7 @@ function completeArgs(cmd, args, word) {
       if(n === 0) return ['on', 'off', 'auto', 'probe', 'exit', 'keyless'];
       return n === 1 && args[0] === 'keyless' ? ['apply', 'clear', 'fix'] : n === 1 && args[0] === 'auto' ? ['on', 'off'] : [];
     case '/split':
-      return n === 0 ? ['diff', 'git', 'status', 'net', 'context', 'off'] : [];
+      return n === 0 ? ['diff', 'git', 'status', 'net', 'quota', 'context', 'off'] : [];
     case '/provider':
       return n === 0 ? ['ollama', 'gemini', 'openai', 'freellm', 'bridge'] : [];
     case '/fallback':
@@ -5359,17 +5362,17 @@ async function main() {
 
       let arg = prompt.slice('/split'.length).trim() || (split.mode ? 'off' : 'diff');
       if(arg === 'next' || arg === 'prev') {
-        const views = ['off', 'diff', 'git', 'status', 'net', 'context'];
+        const views = ['off', 'diff', 'git', 'status', 'net', 'quota', 'context'];
         arg = views[(views.indexOf(split.mode ?? 'off') + (arg === 'next' ? 1 : views.length - 1)) % views.length];
       }
-      if(!['diff', 'git', 'status', 'net', 'context', 'off'].includes(arg)) return void console.log('usage: /split [diff|git|status|net|context|off|next|prev]');
+      if(!['diff', 'git', 'status', 'net', 'quota', 'context', 'off'].includes(arg)) return void console.log('usage: /split [diff|git|status|net|quota|context|off|next|prev]');
 
       clearTimeout(split.timer);
       split.timer = null;
       split.mode = arg === 'off' ? null : arg;
 
       if(arg === 'git') await refreshGit();
-      if(arg === 'status' || arg === 'net' || arg === 'context') {
+      if(arg === 'status' || arg === 'net' || arg === 'quota' || arg === 'context') {
         const poll = async () => {
           if(split.mode !== arg) return;
           if(arg === 'net') {

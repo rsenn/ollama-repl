@@ -253,6 +253,7 @@ restart snapshot of an installed copy keeps that shape: `snap/bin/phalanx`, `sna
 | `lib/ansi.js` | `piped` (stdout is not a tty), `red`, `yellow`, ... |
 | `lib/session/usage-stats.js` | `UsageStats` (session ledger), `fitTable`, `formatTable`, `fmtNum`, `fmtMs`, `routeLine`, `routeName`, `formatMeta`. |
 | `lib/clients/pricing.js` | `PRICES`, `priceOf`, `estimateCost`, `fmtUsd` (cost estimate for endpoints that report none). |
+| `lib/tui/quota-pane.js` | `quotaPaneLines`: the `/split quota` pane (Alt-5) from `gateway.quotaData()`. |
 | `lib/tui/context-pane.js` | `contextPaneLines`: the `/split context` pane (window rows, messages) from `inspectPayload().context`. |
 | `lib/tui/net-pane.js` | `netPaneLines`, `hopsOf`, `kindOf`, `TYPES`, `annotateRates`: the `/split net` pane. |
 | `lib/events.js` | `emit`, `setSink`, `setNamer`, `eventLine`, `eventsText`, `recent`: the background event channel. |
